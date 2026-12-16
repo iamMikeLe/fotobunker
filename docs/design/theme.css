@@ -1,0 +1,75 @@
+/* App theme: every screen reads these tokens. Add a theme by copying a block. */
+.theme-light {
+  --color-background: #F6F5F2;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #F2F1EC;
+  --color-chip: #ECEAE4;
+  --color-track: #E7E5E0;
+  --color-border: #E7E5E0;
+  --color-border-strong: #D4D1CA;
+  --color-divider: #EEECE7;
+  --color-text: #16181D;
+  --color-text-muted: #5B616E;
+  --color-accent: #0F766E;
+  --color-on-accent: #FFFFFF;
+  --color-accent-on-dark: #5FC4B5;
+  --color-switch-off: #C9C6BF;
+  --color-knob: #FFFFFF;
+  --tile-1: #C9D6CF; --tile-2: #D8CBB8; --tile-3: #B9C4D6;
+  --tile-4: #E0D3C3; --tile-5: #A9B8AE; --tile-6: #CDBFD4;
+  --tile-7: #D6C7B0; --tile-8: #BCCAD1; --tile-9: #C4B6A6;
+  --font-body: Inter, sans-serif;
+  --font-heading: 'Space Grotesk', sans-serif;
+  --radius-card: 14px;
+  --radius-control: 10px;
+}
+
+.theme-dark {
+  --color-background: #111316;
+  --color-surface: #1B1E23;
+  --color-surface-muted: #23272D;
+  --color-chip: #2A2E35;
+  --color-track: #33373F;
+  --color-border: #2C3037;
+  --color-border-strong: #3A3F47;
+  --color-divider: #262A30;
+  --color-text: #EEF0F3;
+  --color-text-muted: #A3A9B4;
+  --color-accent: #4FC1B0;
+  --color-on-accent: #0B1F1C;
+  --color-accent-on-dark: #4FC1B0;
+  --color-switch-off: #4A4F58;
+  --color-knob: #FFFFFF;
+  --tile-1: #3E4A44; --tile-2: #4D4436; --tile-3: #39424F;
+  --tile-4: #514738; --tile-5: #33403A; --tile-6: #463D4D;
+  --tile-7: #4A412F; --tile-8: #36444B; --tile-9: #45392D;
+  --font-body: Inter, sans-serif;
+  --font-heading: 'Space Grotesk', sans-serif;
+  --radius-card: 14px;
+  --radius-control: 10px;
+}
+
+.theme-sand {
+  --color-background: #FBF7F0;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #F5EEE2;
+  --color-chip: #EFE6D8;
+  --color-track: #EADFCF;
+  --color-border: #EADFCF;
+  --color-border-strong: #D9CBB6;
+  --color-divider: #F1E9DD;
+  --color-text: #2A211A;
+  --color-text-muted: #6B5D50;
+  --color-accent: #B4531A;
+  --color-on-accent: #FFFFFF;
+  --color-accent-on-dark: #F0A070;
+  --color-switch-off: #D2C4B0;
+  --color-knob: #FFFFFF;
+  --tile-1: #E3CDB4; --tile-2: #D6B89A; --tile-3: #C9B8A6;
+  --tile-4: #E8D6BF; --tile-5: #C7A98A; --tile-6: #D9C3B0;
+  --tile-7: #E0C6A4; --tile-8: #CDB49B; --tile-9: #BFA187;
+  --font-body: Inter, sans-serif;
+  --font-heading: Fraunces, serif;
+  --radius-card: 6px;
+  --radius-control: 4px;
+}
