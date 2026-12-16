@@ -1,0 +1,147 @@
+# Repo layout and backlog
+
+Fotobunker is an open-source, self-hosted photo and video library that optimises media on the phone
+before upload, so both phone and server stay small. Each person runs their own copy on their own
+server: the project publishes code, Docker images and an Android app, and never hosts anyone's photos.
+
+See [decisions.md](decisions.md) for the open questions that touch this backlog (issues 18 and 25, and
+where `openapi/api.yaml` comes from).
+
+## How people use it
+
+- The server is published as a Docker image (amd64 and arm64) on GitHub Container Registry. Anyone runs
+  it with `docker compose up` on their own machine, VPS, NAS or Raspberry Pi.
+- The Android app is published on GitHub Releases and F-Droid. At sign-in it asks for the server address,
+  so each user connects to their own server.
+- The maintainer's own instance is deployed from the same public images. Its domain, `.env` and data stay
+  in a private deployment repo, never in the public one.
+
+## What sets it apart
+
+- Optimises on the phone: 4000 px WebP photos, Ultra HDR JPEG for HDR photos, 1440p HEVC video by default.
+- Light: one container plus SQLite by default; no machine learning, no Redis.
+- No lock-in: files are stored in plain dated folders that stay usable without the app.
+
+## Repository layout
+
+One public monorepo holds the server, the Android app and the docs, so an API change and its client
+change land in one PR. The OpenAPI spec is the contract between them; the Android API client is
+generated from it.
+
+```text
+fotobunker/
+├── README.md                 what it is, screenshots, 3-line quick start
+├── LICENSE                   AGPL-3.0
+├── CONTRIBUTING.md
+├── SECURITY.md               how to report a vulnerability privately
+├── CHANGELOG.md
+├── docker-compose.yml        quick start: server + SQLite
+├── docker-compose.postgres.yml
+├── .env.example
+├── .github/
+│   ├── workflows/            server-ci, android-ci, release-images, release-apk
+│   ├── ISSUE_TEMPLATE/
+│   └── pull_request_template.md
+├── openapi/
+│   └── api.yaml              API contract v1, source of truth for clients
+├── server/
+│   ├── Dockerfile
+│   ├── package.json
+│   ├── src/
+│   │   ├── main.ts           start-up
+│   │   ├── config/           environment variables, validated at start
+│   │   ├── database/         schema and migrations (SQLite and Postgres)
+│   │   ├── auth/             sign-in, sessions, rate limits, first-run admin setup
+│   │   ├── users/            admin user management
+│   │   ├── uploads/          tus resumable uploads, duplicate check
+│   │   ├── media/            timeline listing, metadata, delete
+│   │   ├── albums/
+│   │   ├── presets/          optimisation presets the apps download
+│   │   ├── processing/       job queue: thumbnails, posters, server-side optimising
+│   │   ├── storage/          storage interface + local disk driver
+│   │   └── streaming/        authenticated file serving with range requests
+│   └── test/                 tests against a temporary SQLite file and folder
+├── android/
+│   ├── build.gradle.kts
+│   └── app/src/main/kotlin/app/fotobunker/
+│       ├── api/              client generated from openapi/api.yaml
+│       ├── signin/           server address, sign-in, secure token storage
+│       ├── library/          timeline grid
+│       ├── viewer/           photo zoom, video player (Media3)
+│       ├── albums/
+│       ├── upload/           picker, queue, background uploads (WorkManager)
+│       ├── optimise/         photo (WebP, Ultra HDR) and video (Media3 Transformer)
+│       └── settings/         presets, backup rules, admin screens
+├── docs/
+│   ├── install.md            Docker, reverse proxy examples (Caddy, nginx, Traefik)
+│   ├── configuration.md
+│   ├── backups.md
+│   ├── optimisation.md       what each preset does and why
+│   └── architecture.md
+└── scripts/                  development helpers: seed data, regenerate API client
+```
+
+**Files on disk** follow `library/<user>/<year>/<month>/<file>`, for example
+`library/anna/2026/12/IMG_20261212_1410.webp`. Thumbnails sit in a separate `cache/` folder that the
+server can rebuild, so backups only need `library/` and the database.
+
+## Backlog
+
+The first public release is 27 issues in five waves, about 34 developer-days, or roughly 2.5–3.5 weeks
+with parallel agents. Wave 0 runs in order; inside later waves the issues touch separate folders and run
+in parallel. Every estimate includes a test for the main path and one failure case.
+
+### Wave 0 · Foundation (in order)
+
+| # | Issue | Days |
+| --- | --- | --- |
+| 1 | Repo: skeleton, AGPL-3.0 license, README stub, server and Android CI | 0.5 |
+| 2 | API: OpenAPI contract v1 for auth, users, uploads, media, albums, presets | 1 |
+| 3 | Server: database schema and migrations for SQLite and Postgres | 1 |
+
+### Wave 1 · Server core and app skeleton
+
+| # | Issue | Days |
+| --- | --- | --- |
+| 4 | Server: config from environment variables, Docker image, compose quick start | 1 |
+| 5 | Server: sign-in, sessions, rate limits, first-run admin setup, no sign-up route | 1.5 |
+| 6 | Server: admin user management (create, disable, reset password) | 1 |
+| 7 | Server: storage interface and local disk driver with dated folders | 1 |
+| 8 | Android: Compose skeleton, navigation, sign-in with server address, secure token storage | 1.5 |
+| 9 | Android: API client generated from the OpenAPI spec | 0.5 |
+
+### Wave 2 · Upload and browse
+
+| # | Issue | Days |
+| --- | --- | --- |
+| 10 | Server: resumable uploads (tus), duplicate check by checksum, metadata saved | 1.5 |
+| 11 | Server: job queue for thumbnails and video posters (sharp, ffmpeg) | 1 |
+| 12 | Server: timeline listing with paging, delete, authenticated serving with range requests | 1.5 |
+| 13 | Android: library timeline grid with thumbnails | 1.5 |
+| 14 | Android: upload queue with picker, background uploads, resume, Wi-Fi and charging rules | 2.5 |
+
+### Wave 3 · Optimise and view
+
+| # | Issue | Days |
+| --- | --- | --- |
+| 15 | Server: presets endpoint with admin-set defaults (Space saver, Balanced, High quality) | 0.5 |
+| 16 | Android: photo optimising to WebP, Ultra HDR JPEG kept for HDR photos, EXIF copied | 1.5 |
+| 17 | Android: video optimising with Media3 Transformer (1440p HEVC, HDR kept, same fps, audio copied) | 2.5 |
+| 18 | Server: fallback optimiser for uploads that arrive unoptimised | 1.5 |
+| 19 | Android: viewer with photo zoom, video seeking and info panel | 1.5 |
+| 20 | Android: free up phone space after the server confirms each upload | 1 |
+| 21 | Server and Android: albums | 2 |
+
+### Wave 4 · Release readiness
+
+| # | Issue | Days |
+| --- | --- | --- |
+| 22 | Android: settings and admin screens | 1 |
+| 23 | Docs: install, reverse proxy examples, configuration, backups, presets | 1.5 |
+| 24 | Repo: release pipeline (multi-arch images to GHCR, signed APK to GitHub Releases, changelog) | 1 |
+| 25 | Android: F-Droid metadata and a build without Google Play Services | 1 |
+| 26 | Server: security pass on auth, file access and upload limits; SECURITY.md | 1 |
+| 27 | Repo: README with screenshots, quick start and demo seed data | 0.5 |
+
+Left for after the first release: web viewer, iOS app, search, map view, S3-compatible storage, public
+share links, AVIF photos.
