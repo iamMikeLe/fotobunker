@@ -51,7 +51,7 @@ Rules for every preset:
 
 - Sketch of the six screens (sign in, library, upload, viewer, albums, settings and admin):
   [Fotobunker — app sketch](https://claude.ai/artifact/QvrcuHSeLcousFxhLMtyqB) (private claude.ai
-  artifact).
+  artifact). The screen files are in [design/](design/README.md).
 - Colours, fonts and corner radii are theme tokens in [design/theme.css](design/theme.css), with three
   themes: light (teal accent `#0F766E`), dark, and sand (burnt-orange accent, Fraunces headings, smaller
   radii). Every screen reads the tokens, so a new theme is one more block. The Android app maps the same

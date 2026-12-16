@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings and admin</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./theme.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;family=Fraunces:opsz,wght@9..144,600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+button{font:inherit}
+</style>
+</helmet>
+<div class="theme-{{theme}}" style="width: 390px; height: 844px; box-sizing: border-box; background: var(--color-background); color: var(--color-text); font-family: var(--font-body); display: flex; flex-direction: column; overflow: hidden">
+  <div style="padding: 20px 16px 12px; display: flex; align-items: center; justify-content: space-between">
+    <h1 style="margin: 0; font-family: var(--font-heading); font-size: 28px; font-weight: 600">Settings</h1>
+    <a href="Login.dc.html" style="font-size: 14px; font-weight: 600; color: var(--color-text-muted); padding: 12px 4px">Sign out</a>
+  </div>
+
+  <div style="flex: 1; overflow: hidden; padding: 0 16px; display: flex; flex-direction: column; gap: 16px">
+    <section style="display: flex; flex-direction: column; gap: 6px">
+      <h2 style="margin: 0 4px; font-size: 12px; font-weight: 600; color: var(--color-text-muted); letter-spacing: 0.04em">OPTIMISATION</h2>
+      <div style="background: var(--color-surface); border-radius: var(--radius-card); padding: 0 16px">
+        <div style="padding: 12px 0; border-bottom: 1px solid var(--color-divider)">
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: var(--radius-control); background: var(--color-surface-muted)">
+            <sc-for list="{{presets}}" as="p" hint-placeholder-count="3">
+              <button aria-pressed="{{p.pressed}}" onClick="{{p.pick}}" style="height: 36px; border: 0; border-radius: 8px; background: {{p.bg}}; font-size: 13px; font-weight: {{p.weight}}; color: {{p.color}}">{{p.label}}</button>
+            </sc-for>
+          </div>
+          <p style="margin: 10px 2px 0; font-size: 12px; line-height: 17px; color: var(--color-text-muted)">{{current.note}}</p>
+        </div>
+        <div style="height: 48px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--color-divider); font-size: 14px"><span>Photos</span><span style="color: var(--color-text-muted)">{{current.photos}}</span></div>
+        <div style="height: 48px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--color-divider); font-size: 14px"><span>HDR photos</span><span style="color: var(--color-text-muted)">{{current.hdr}}</span></div>
+        <div style="height: 48px; display: flex; justify-content: space-between; align-items: center; font-size: 14px"><span>Videos</span><span style="color: var(--color-text-muted)">{{current.videos}}</span></div>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 6px">
+      <h2 style="margin: 0 4px; font-size: 12px; font-weight: 600; color: var(--color-text-muted); letter-spacing: 0.04em">BACKUP</h2>
+      <div style="background: var(--color-surface); border-radius: var(--radius-card); padding: 0 16px">
+        <sc-for list="{{toggles}}" as="tg" hint-placeholder-count="3">
+          <div style="height: 48px; display: flex; justify-content: space-between; align-items: center; border-bottom: {{tg.border}}; font-size: 14px">
+            <span>{{tg.label}}</span>
+            <button aria-label="{{tg.label}}" aria-pressed="{{tg.pressed}}" style="width: 48px; height: 28px; border: 0; border-radius: var(--radius-card); background: {{tg.track}}; position: relative; padding: 0"><span style="position: absolute; left: {{tg.knob}}; top: 3px; width: 22px; height: 22px; border-radius: 11px; background: var(--color-knob)"></span></button>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 6px">
+      <h2 style="margin: 0 4px; font-size: 12px; font-weight: 600; color: var(--color-text-muted); letter-spacing: 0.04em">ADMIN</h2>
+      <div style="background: var(--color-surface); border-radius: var(--radius-card); padding: 0 16px">
+        <div style="height: 48px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--color-divider); font-size: 14px"><span>Users</span><span style="color: var(--color-text-muted)">3 accounts</span></div>
+        <button style="width: 100%; height: 48px; border: 0; background: transparent; padding: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--color-accent)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Add user</button>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 6px">
+      <h2 style="margin: 0 4px; font-size: 12px; font-weight: 600; color: var(--color-text-muted); letter-spacing: 0.04em">SERVER STORAGE</h2>
+      <div style="background: var(--color-surface); border-radius: var(--radius-card); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; justify-content: space-between; font-size: 14px"><span>9.7 GB used</span><span style="color: var(--color-text-muted)">of 500 GB</span></div>
+        <div style="height: 6px; border-radius: 3px; background: var(--color-track); overflow: hidden"><div style="width: 4%; height: 100%; background: var(--color-accent)"></div></div>
+      </div>
+    </section>
+  </div>
+
+  <nav aria-label="Main" style="height: 76px; flex-shrink: 0; background: var(--color-surface); border-top: 1px solid var(--color-border); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr))">
+    <a href="Main.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; color: var(--color-text-muted)">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>Library</a>
+    <a href="Albums.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; color: var(--color-text-muted)">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"></path></svg>Albums</a>
+    <a href="Upload.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; color: var(--color-text-muted)">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"></path></svg>Upload</a>
+    <a href="Settings.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--color-accent)">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"></path></svg>Settings</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark","sand"],"default":"light"},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const rows = [
+      { label: 'Upload on Wi-Fi only', on: true },
+      { label: 'Only while charging', on: false },
+      { label: 'Remove from phone after upload', on: true }
+    ];
+    const presetList = [
+      { id: 'saver', label: 'Space saver', photos: '2560 px · WebP 85', hdr: 'Ultra HDR JPEG 85', videos: '1080p · HEVC · 6–8 Mbps', note: 'Smallest files. Sharp at the phone’s default 2340 × 1080 setting.' },
+      { id: 'balanced', label: 'Balanced', photos: '4000 px · WebP 90', hdr: 'Ultra HDR JPEG 90', videos: '1440p · HEVC · 12–18 Mbps', note: 'Matches a 3120 × 1440 screen. Same fps as the original, audio copied.' },
+      { id: 'high', label: 'High quality', photos: 'Full size · WebP 92', hdr: 'Ultra HDR JPEG 92', videos: '4K · HEVC · 25–30 Mbps', note: 'For TVs and monitors. Roughly twice the space of Balanced.' }
+    ];
+    const selected = (this.state && this.state.preset) || 'balanced';
+    return {
+      theme: this.props.theme ?? 'light',
+      current: presetList.find((p) => p.id === selected),
+      presets: presetList.map((p) => ({
+        label: p.label,
+        pressed: p.id === selected ? 'true' : 'false',
+        bg: p.id === selected ? 'var(--color-surface)' : 'transparent',
+        weight: p.id === selected ? '600' : '500',
+        color: p.id === selected ? 'var(--color-accent)' : 'var(--color-text)',
+        pick: () => this.setState({ preset: p.id })
+      })),
+      toggles: rows.map((row, i) => ({
+        label: row.label,
+        pressed: row.on ? 'true' : 'false',
+        track: row.on ? 'var(--color-accent)' : 'var(--color-switch-off)',
+        knob: row.on ? '23px' : '3px',
+        border: i < rows.length - 1 ? '1px solid var(--color-divider)' : '0'
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>
