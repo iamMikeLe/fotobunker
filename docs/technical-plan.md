@@ -70,7 +70,7 @@ to run.
 | --- | --- | --- |
 | Runtime | Node 24, TypeScript (strict) | Same language as the maintainer's other servers |
 | HTTP framework | Fastify | Fast, schema-first, generates OpenAPI |
-| Validation and API contract | TypeBox schemas, served as OpenAPI 3.1 | One source for validation, docs and the Android client |
+| Validation and API contract | TypeBox schemas, served as OpenAPI 3.1 and committed to `openapi/api.yaml` | One source for validation, docs and the Android client; CI fails when the committed file is out of date |
 | Database | SQLite by default (`better-sqlite3`), PostgreSQL optional; Drizzle ORM and migrations | One file for small installs, Postgres for larger ones |
 | Uploads | tus protocol (`@tus/server` with the file store) | Resumable multi-GB uploads over mobile data |
 | Thumbnails and previews | `sharp` for photos, `ffmpeg` for a video poster frame | Only small images are made on the server |
@@ -224,7 +224,8 @@ services:
 - **Size:** measure RAM use once Wave 1 runs. A Raspberry Pi 5 or the smallest VPS is enough, since the
   phone does the transcoding.
 - **Releases:** GitHub Actions builds the image for amd64 and arm64 on each tag, and the APK is attached
-  to the GitHub release. F-Droid and Google Play come after version 1.
+  to the GitHub release. The APK is built without Google Play Services; F-Droid metadata and submission,
+  and Google Play, come after version 1.
 
 ## Testing
 
@@ -243,7 +244,7 @@ lives in the repo with Git LFS, so every check uses the same input.
 ## Milestones and risks
 
 Version 1 ships in four milestones, each checked on the phone. They group the waves in the
-[backlog](backlog.md) (about 34 dev-days); the mapping is in
+[backlog](backlog.md) (about 32 dev-days); the mapping is in
 [decisions.md](decisions.md#milestones-and-waves).
 
 | Milestone | Builds | Done when |

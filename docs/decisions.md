@@ -46,6 +46,9 @@ Rules for every preset:
 | Licence | AGPL-3.0 | Free to use and fork; anyone hosting a modified version must share their changes |
 | Development machine | MacBook (Apple Silicon) with Android Studio and an S24 Ultra for on-device tests | Everything builds on macOS; only hardware encoding and HDR need the real phone |
 | Name | Fotobunker | Checked 2026-12-15: no GitHub repos and the `fotobunker` org name was free; nothing on F-Droid, npm or Docker Hub; fotobunker.app and .dev had no DNS records; fotobunker.com is parked. Unrelated businesses use the name (a photo studio in Saarland, a company in Moscow, a gallery in Slovenia), and an iOS vault app is called "Photo Bunker" |
+| Server-side optimising | None in version 1: the phone does all optimising, and the server makes thumbnails and poster frames only | Keeps the server small enough for a Raspberry Pi or small VPS. The planned fallback optimiser for unoptimised uploads (backlog issue 18) is dropped from version 1 |
+| API contract | Generated from the server: TypeBox schemas produce OpenAPI, and the output is committed to `openapi/api.yaml`, which the Android client is generated from | One source for validation, docs and clients, while the Android build still reads a plain file. A CI check fails when the committed file is out of date |
+| F-Droid | Version 1 ships the build without Google Play Services, with the APK on GitHub Releases. F-Droid metadata and submission come after version 1 | The Play-Services-free build is cheap to keep from the start; the F-Droid listing and its review can wait until the app is stable |
 
 ## Design
 
@@ -58,22 +61,7 @@ Rules for every preset:
   tokens to a Compose colour scheme.
 - The viewer is always dark, whatever the theme.
 
-## Open questions
-
-The technical plan and the backlog were written a day apart and disagree in three places. Settle these
-before the backlog becomes issues.
-
-1. **Server-side optimising.** The backlog has issue 18, "fallback optimiser for uploads that arrive
-   unoptimised". The technical plan keeps transcoding on the phone only and has the server make
-   thumbnails and poster frames. Recommendation: drop issue 18 from version 1.
-2. **Where the API contract comes from.** The backlog has a hand-written `openapi/api.yaml`. The technical
-   plan generates OpenAPI from TypeBox schemas in the server. Recommendation: generate it from the server
-   and commit the output to `openapi/api.yaml`, so the Android client still builds from a file.
-3. **F-Droid timing.** The backlog puts F-Droid metadata in Wave 4 (issue 25). The technical plan puts
-   F-Droid after version 1. Recommendation: keep the Play-Services-free build in version 1 and submit to
-   F-Droid after.
-
-Still to do outside the code:
+## Still to do outside the code
 
 - [ ] Check trademarks for "Fotobunker" on TMview and USPTO, and the name on Google Play.
 - [ ] Register the `fotobunker` GitHub organisation and fotobunker.app or fotobunker.dev.

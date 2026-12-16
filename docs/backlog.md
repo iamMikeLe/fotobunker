@@ -4,15 +4,15 @@ Fotobunker is an open-source, self-hosted photo and video library that optimises
 before upload, so both phone and server stay small. Each person runs their own copy on their own
 server: the project publishes code, Docker images and an Android app, and never hosts anyone's photos.
 
-See [decisions.md](decisions.md) for the open questions that touch this backlog (issues 18 and 25, and
-where `openapi/api.yaml` comes from).
+See [decisions.md](decisions.md) for the decisions behind this backlog, including why there is no
+server-side optimising, where `openapi/api.yaml` comes from, and when F-Droid is added.
 
 ## How people use it
 
 - The server is published as a Docker image (amd64 and arm64) on GitHub Container Registry. Anyone runs
   it with `docker compose up` on their own machine, VPS, NAS or Raspberry Pi.
-- The Android app is published on GitHub Releases and F-Droid. At sign-in it asks for the server address,
-  so each user connects to their own server.
+- The Android app is published on GitHub Releases (F-Droid comes after version 1). At sign-in it asks
+  for the server address, so each user connects to their own server.
 - The maintainer's own instance is deployed from the same public images. Its domain, `.env` and data stay
   in a private deployment repo, never in the public one.
 
@@ -25,8 +25,8 @@ where `openapi/api.yaml` comes from).
 ## Repository layout
 
 One public monorepo holds the server, the Android app and the docs, so an API change and its client
-change land in one PR. The OpenAPI spec is the contract between them; the Android API client is
-generated from it.
+change land in one PR. The OpenAPI spec is the contract between them: the server generates it from its
+TypeBox schemas into `openapi/api.yaml`, and the Android API client is generated from that file.
 
 ```text
 fotobunker/
@@ -43,7 +43,7 @@ fotobunker/
 │   ├── ISSUE_TEMPLATE/
 │   └── pull_request_template.md
 ├── openapi/
-│   └── api.yaml              API contract v1, source of truth for clients
+│   └── api.yaml              API contract v1, generated from the server, committed
 ├── server/
 │   ├── Dockerfile
 │   ├── package.json
@@ -57,7 +57,7 @@ fotobunker/
 │   │   ├── media/            timeline listing, metadata, delete
 │   │   ├── albums/
 │   │   ├── presets/          optimisation presets the apps download
-│   │   ├── processing/       job queue: thumbnails, posters, server-side optimising
+│   │   ├── processing/       job queue: thumbnails and video posters
 │   │   ├── storage/          storage interface + local disk driver
 │   │   └── streaming/        authenticated file serving with range requests
 │   └── test/                 tests against a temporary SQLite file and folder
@@ -87,7 +87,7 @@ server can rebuild, so backups only need `library/` and the database.
 
 ## Backlog
 
-The first public release is 27 issues in five waves, about 34 developer-days, or roughly 2.5–3.5 weeks
+The first public release is 26 issues in five waves, about 32 developer-days, or roughly 2.5–3.5 weeks
 with parallel agents. Wave 0 runs in order; inside later waves the issues touch separate folders and run
 in parallel. Every estimate includes a test for the main path and one failure case.
 
@@ -96,7 +96,7 @@ in parallel. Every estimate includes a test for the main path and one failure ca
 | # | Issue | Days |
 | --- | --- | --- |
 | 1 | Repo: skeleton, AGPL-3.0 license, README stub, server and Android CI | 0.5 |
-| 2 | API: OpenAPI contract v1 for auth, users, uploads, media, albums, presets | 1 |
+| 2 | API: TypeBox schemas for auth, users, uploads, media, albums, presets; OpenAPI generated and committed to `openapi/api.yaml`; CI fails when the committed file is out of date | 1 |
 | 3 | Server: database schema and migrations for SQLite and Postgres | 1 |
 
 ### Wave 1 · Server core and app skeleton
@@ -127,7 +127,6 @@ in parallel. Every estimate includes a test for the main path and one failure ca
 | 15 | Server: presets endpoint with admin-set defaults (Space saver, Balanced, High quality) | 0.5 |
 | 16 | Android: photo optimising to WebP, Ultra HDR JPEG kept for HDR photos, EXIF copied | 1.5 |
 | 17 | Android: video optimising with Media3 Transformer (1440p HEVC, HDR kept, same fps, audio copied) | 2.5 |
-| 18 | Server: fallback optimiser for uploads that arrive unoptimised | 1.5 |
 | 19 | Android: viewer with photo zoom, video seeking and info panel | 1.5 |
 | 20 | Android: free up phone space after the server confirms each upload | 1 |
 | 21 | Server and Android: albums | 2 |
@@ -139,9 +138,12 @@ in parallel. Every estimate includes a test for the main path and one failure ca
 | 22 | Android: settings and admin screens | 1 |
 | 23 | Docs: install, reverse proxy examples, configuration, backups, presets | 1.5 |
 | 24 | Repo: release pipeline (multi-arch images to GHCR, signed APK to GitHub Releases, changelog) | 1 |
-| 25 | Android: F-Droid metadata and a build without Google Play Services | 1 |
+| 25 | Android: build without Google Play Services, APK shipped on GitHub Releases | 1 |
 | 26 | Server: security pass on auth, file access and upload limits; SECURITY.md | 1 |
 | 27 | Repo: README with screenshots, quick start and demo seed data | 0.5 |
 
+Issue 18 (a server-side fallback optimiser) was dropped from version 1; numbers are kept so references
+stay valid. See [decisions.md](decisions.md#decisions).
+
 Left for after the first release: web viewer, iOS app, search, map view, S3-compatible storage, public
-share links, AVIF photos.
+share links, AVIF photos, F-Droid metadata and submission.
