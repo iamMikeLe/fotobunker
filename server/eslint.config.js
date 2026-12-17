@@ -18,6 +18,11 @@ export default tseslint.config(
     },
   },
   {
+    // drizzle-kit and ESLint read these configs through their default export
+    files: ["drizzle.*.config.ts"],
+    rules: { "no-restricted-exports": "off" },
+  },
+  {
     files: ["eslint.config.js"],
     ...tseslint.configs.disableTypeChecked,
     rules: { ...tseslint.configs.disableTypeChecked.rules, "no-restricted-exports": "off" },

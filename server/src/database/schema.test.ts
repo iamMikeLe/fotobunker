@@ -1,4 +1,4 @@
-import { getTableColumns, getTableName, type InferSelectModel, type Table } from "drizzle-orm";
+import { getTableColumns, getTableName, is, Table, type InferSelectModel } from "drizzle-orm";
 import { getTableConfig as getPostgresTableConfig } from "drizzle-orm/pg-core";
 import { getTableConfig as getSqliteTableConfig } from "drizzle-orm/sqlite-core";
 import { describe, expect, expectTypeOf, it } from "vitest";
@@ -6,10 +6,7 @@ import * as postgresSchema from "./schema.postgres.js";
 import * as sqliteSchema from "./schema.sqlite.js";
 
 function describeTables(schema: Record<string, unknown>) {
-  const tables = Object.values(schema).filter(
-    (value): value is Table =>
-      typeof value === "object" && value !== null && "getSQL" in value === false,
-  );
+  const tables = Object.values(schema).filter((value): value is Table => is(value, Table));
   return Object.fromEntries(
     tables.map((table) => [
       getTableName(table),
@@ -36,8 +33,8 @@ describe("schemas", () => {
   });
 
   it("define the same indexes and primary keys for both dialects", () => {
-    const names = (config: { indexes: { config: { name: string } }[] }) =>
-      config.indexes.map((index) => index.config.name).sort();
+    const names = (config: { indexes: { config: { name?: string } }[] }) =>
+      config.indexes.map((index) => index.config.name ?? "").sort();
     for (const [key, sqliteTable] of Object.entries(sqliteSchema)) {
       const postgresTable = postgresSchema[key as keyof typeof postgresSchema];
       expect(names(getPostgresTableConfig(postgresTable))).toEqual(
