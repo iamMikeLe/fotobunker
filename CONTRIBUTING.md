@@ -3,7 +3,7 @@
 ## Setup
 
 - Node 24 (`.nvmrc`), then `npm --prefix server ci`.
-- JDK 21 and the Android SDK (platform 35) for the app. Open `android/` in Android Studio, or use
+- JDK 21 and the Android SDK (platform 37.2) for the app. Open `android/` in Android Studio, or use
   `./gradlew -p android assembleDebug` (set `ANDROID_HOME` or add a `local.properties`, which is not
   committed).
 
