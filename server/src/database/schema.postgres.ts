@@ -13,7 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { Gps, JobPayload } from "./types.js";
 
-// Keep in step with schema.postgres.ts: same tables and columns, dialect-specific builders.
+// Keep in step with schema.sqlite.ts: same tables and columns, dialect-specific builders.
 const timestamp = (name: string) => pgTimestamp(name, { withTimezone: true, mode: "date" });
 
 export const users = pgTable("users", {
