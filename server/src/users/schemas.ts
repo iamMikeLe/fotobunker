@@ -23,9 +23,17 @@ export const User = userComponent.ref;
 export const userListComponent = component("UserList", Type.Object({ users: Type.Array(User) }));
 export const UserList = userListComponent.ref;
 
+/** Lowercase letters, digits, dot, underscore and hyphen; starts with a letter or digit, never ends with a dot. */
+export const usernamePattern = "^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9_-])?$";
+export const UsernameSchema = Type.String({
+  pattern: usernamePattern,
+  minLength: 1,
+  maxLength: 64,
+});
+
 export const CreateUserBody = Type.Object(
   {
-    username: Type.String({ minLength: 1, maxLength: 64 }),
+    username: UsernameSchema,
     password: Type.String({ minLength: 8 }),
     role: Type.Optional(RoleSchema),
     quotaBytes: Type.Optional(Type.Union([Bytes, Type.Null()])),
