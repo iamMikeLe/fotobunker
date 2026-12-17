@@ -36,6 +36,19 @@ export function notImplemented(reply: Pick<FastifyReply, "code">): ErrorBody {
   return { code: "not_implemented", message: "This route is not built yet" };
 }
 
+// Clients see these codes, never Fastify's own `FST_ERR_*` names.
+const codesByStatus: Record<number, string> = {
+  400: "bad_request",
+  401: "unauthorized",
+  403: "forbidden",
+  404: "not_found",
+  405: "method_not_allowed",
+  409: "conflict",
+  413: "payload_too_large",
+  415: "unsupported_media_type",
+  429: "too_many_requests",
+};
+
 /** Makes validation failures, unknown routes and thrown errors all answer with the error shape. */
 export function registerErrorHandling(app: FastifyInstance): void {
   app.setErrorHandler((error: FastifyError, _request, reply) => {
@@ -48,7 +61,9 @@ export function registerErrorHandling(app: FastifyInstance): void {
         .code(statusCode)
         .send({ code: "internal_error", message: "Something went wrong on the server" });
     }
-    return reply.code(statusCode).send({ code: error.code.toLowerCase(), message: error.message });
+    return reply
+      .code(statusCode)
+      .send({ code: codesByStatus[statusCode] ?? "request_failed", message: error.message });
   });
   app.setNotFoundHandler((_request, reply) =>
     reply.code(404).send({ code: "not_found", message: "No such route" }),
