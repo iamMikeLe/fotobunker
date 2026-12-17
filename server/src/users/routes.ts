@@ -9,6 +9,7 @@ export const userRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["users"],
+        operationId: "listUsers",
         summary: "List users (admin only)",
         response: { 200: UserList, ...adminErrors },
       },
@@ -21,6 +22,7 @@ export const userRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["users"],
+        operationId: "createUser",
         summary: "Add a user (admin only; there is no sign-up)",
         body: CreateUserBody,
         response: { 201: User, 409: ErrorResponse, ...adminErrors },
@@ -34,6 +36,7 @@ export const userRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["users"],
+        operationId: "updateUser",
         summary: "Disable or enable a user, reset the password or change the quota (admin only)",
         params: IdParameters,
         body: UpdateUserBody,

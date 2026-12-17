@@ -1,7 +1,7 @@
 import type { RoutePlugin } from "../api/plugin.js";
 import { ErrorResponse, authenticatedErrors, notImplemented } from "../api/errors.js";
 import { NoContent } from "../api/shared-schemas.js";
-import { LoginBody, RefreshBody, TokenPair } from "./schemas.js";
+import { LoginBody, LogoutBody, RefreshBody, TokenPair } from "./schemas.js";
 
 export const authRoutes: RoutePlugin = (app, _options, done) => {
   app.post(
@@ -9,6 +9,7 @@ export const authRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["auth"],
+        operationId: "login",
         summary: "Sign in with username and password",
         security: [],
         body: LoginBody,
@@ -29,6 +30,7 @@ export const authRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["auth"],
+        operationId: "refreshSession",
         summary: "Rotate the refresh token and get a new access token",
         security: [],
         body: RefreshBody,
@@ -43,8 +45,9 @@ export const authRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["auth"],
+        operationId: "logout",
         summary: "Revoke the refresh token",
-        body: RefreshBody,
+        body: LogoutBody,
         response: { 204: NoContent, ...authenticatedErrors },
       },
     },

@@ -1,6 +1,7 @@
 import swagger from "@fastify/swagger";
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
+import { refineOpenapiDocument } from "./openapi-document.js";
 
 export function registerOpenapi(app: FastifyInstance): void {
   app.register(swagger, {
@@ -9,6 +10,8 @@ export function registerOpenapi(app: FastifyInstance): void {
       buildLocalReference: (json, _baseUri, _fragment, index) =>
         typeof json.$id === "string" ? json.$id : `def-${String(index)}`,
     },
+    transformObject: (input) =>
+      "openapiObject" in input ? refineOpenapiDocument(input.openapiObject) : input.swaggerObject,
     openapi: {
       openapi: "3.1.0",
       info: {
@@ -31,6 +34,7 @@ export const openapiRoutes = (app: FastifyInstance): void => {
     "/openapi.json",
     {
       schema: {
+        hide: true, // the generated client has no use for the spec itself
         summary: "API contract",
         security: [],
         response: { 200: Type.Object({}, { additionalProperties: true }) },

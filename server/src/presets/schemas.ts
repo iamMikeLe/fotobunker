@@ -9,13 +9,17 @@ export const PresetNameSchema = Type.Union(
 export const presetNameComponent = component("PresetName", PresetNameSchema);
 export const PresetName = presetNameComponent.ref;
 
-const BitrateRange = Type.Object(
-  {
-    minMegabitsPerSecond: Type.Number({ minimum: 0 }),
-    maxMegabitsPerSecond: Type.Number({ minimum: 0 }),
-  },
-  { description: "Variable bitrate range; min equals max when the preset names one value" },
+export const bitrateRangeComponent = component(
+  "BitrateRange",
+  Type.Object(
+    {
+      minMegabitsPerSecond: Type.Number({ minimum: 0 }),
+      maxMegabitsPerSecond: Type.Number({ minimum: 0 }),
+    },
+    { description: "Variable bitrate range; min equals max when the preset names one value" },
+  ),
 );
+const BitrateRange = bitrateRangeComponent.ref;
 
 export const presetComponent = component(
   "Preset",
@@ -38,12 +42,19 @@ export const presetComponent = component(
 );
 export const Preset = presetComponent.ref;
 
-export const PresetList = Type.Object({
-  defaultPreset: PresetName,
-  presets: Type.Array(Preset),
-});
+export const presetListComponent = component(
+  "PresetList",
+  Type.Object({ defaultPreset: PresetName, presets: Type.Array(Preset) }),
+);
+export const PresetList = presetListComponent.ref;
 
-export const AdminSettings = Type.Object({ defaultPreset: PresetName });
-export const UpdateAdminSettingsBody = Type.Object({
-  defaultPreset: Type.Optional(PresetNameSchema),
-});
+export const adminSettingsComponent = component(
+  "AdminSettings",
+  Type.Object({ defaultPreset: PresetName }),
+);
+export const AdminSettings = adminSettingsComponent.ref;
+
+export const UpdateAdminSettingsBody = Type.Object(
+  { defaultPreset: Type.Optional(PresetNameSchema) },
+  { title: "UpdateAdminSettingsRequest" },
+);

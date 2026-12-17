@@ -8,6 +8,7 @@ export const storageRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["storage"],
+        operationId: "getMyStorage",
         summary: "Space used, space saved by optimising, and the quota",
         response: { 200: OwnStorage, ...authenticatedErrors },
       },
@@ -20,6 +21,7 @@ export const storageRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["storage"],
+        operationId: "getAdminStorage",
         summary: "Storage use of the whole server and of each user (admin only)",
         response: { 200: AdminStorage, ...adminErrors },
       },

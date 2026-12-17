@@ -8,6 +8,7 @@ export const presetRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["presets"],
+        operationId: "listPresets",
         summary: "The optimisation presets and the default the admin chose",
         response: { 200: PresetList, ...authenticatedErrors },
       },
@@ -20,6 +21,7 @@ export const presetRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["presets"],
+        operationId: "getAdminSettings",
         summary: "Server settings (admin only)",
         response: { 200: AdminSettings, ...adminErrors },
       },
@@ -32,6 +34,7 @@ export const presetRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["presets"],
+        operationId: "updateAdminSettings",
         summary: "Change the default preset (admin only)",
         body: UpdateAdminSettingsBody,
         response: { 200: AdminSettings, ...adminErrors },

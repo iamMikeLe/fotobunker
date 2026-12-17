@@ -17,6 +17,7 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["albums"],
+        operationId: "listAlbums",
         summary: "List albums",
         response: { 200: AlbumList, ...authenticatedErrors },
       },
@@ -29,6 +30,7 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["albums"],
+        operationId: "createAlbum",
         summary: "Create an album",
         body: CreateAlbumBody,
         response: { 201: Album, ...authenticatedErrors },
@@ -42,6 +44,7 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["albums"],
+        operationId: "getAlbum",
         summary: "One album",
         params: IdParameters,
         response: { 200: Album, 404: ErrorResponse, ...authenticatedErrors },
@@ -55,6 +58,7 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["albums"],
+        operationId: "updateAlbum",
         summary: "Rename an album or change its cover",
         params: IdParameters,
         body: UpdateAlbumBody,
@@ -69,6 +73,7 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["albums"],
+        operationId: "deleteAlbum",
         summary: "Delete an album; its media stays in the library",
         params: IdParameters,
         response: { 204: NoContent, 404: ErrorResponse, ...authenticatedErrors },
@@ -82,6 +87,7 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["albums"],
+        operationId: "listAlbumMedia",
         summary: "Media in an album, newest first",
         params: IdParameters,
         querystring: PageQuery,
@@ -96,6 +102,7 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["albums"],
+        operationId: "addMediaToAlbum",
         summary: "Add media to an album",
         params: IdParameters,
         body: AddAlbumMediaBody,
@@ -110,6 +117,7 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["albums"],
+        operationId: "removeMediaFromAlbum",
         summary: "Remove one item from an album",
         params: AlbumMediaParameters,
         response: { 204: NoContent, 404: ErrorResponse, ...authenticatedErrors },

@@ -1,7 +1,5 @@
-import { Type } from "typebox";
 import type { RoutePlugin } from "../api/plugin.js";
-
-const HealthResponse = Type.Object({ status: Type.Literal("ok") });
+import { HealthResponse } from "./schemas.js";
 
 export const healthRoutes: RoutePlugin = (app, _options, done) => {
   app.get(
@@ -9,6 +7,7 @@ export const healthRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["health"],
+        operationId: "getHealth",
         summary: "Health check",
         security: [],
         response: { 200: HealthResponse },

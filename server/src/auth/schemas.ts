@@ -1,14 +1,19 @@
 import { Type } from "typebox";
 import { component } from "../api/components.js";
 import { Id } from "../api/shared-schemas.js";
+import { Role } from "../users/schemas.js";
 
-export const LoginBody = Type.Object({
-  username: Type.String({ minLength: 1 }),
-  password: Type.String({ minLength: 1 }),
-  deviceName: Type.Optional(
-    Type.String({ maxLength: 100, description: "Shown in the session list" }),
-  ),
-});
+// Request bodies use plain schemas; the title names the generated client type.
+export const LoginBody = Type.Object(
+  {
+    username: Type.String({ minLength: 1 }),
+    password: Type.String({ minLength: 1 }),
+    deviceName: Type.Optional(
+      Type.String({ maxLength: 100, description: "Shown in the session list" }),
+    ),
+  },
+  { title: "LoginRequest" },
+);
 
 export const tokenPairComponent = component(
   "TokenPair",
@@ -17,9 +22,16 @@ export const tokenPairComponent = component(
     refreshToken: Type.String({ description: "Rotates on every use" }),
     expiresInSeconds: Type.Integer({ minimum: 1 }),
     userId: Id,
-    role: Type.Union([Type.Literal("admin"), Type.Literal("user")]),
+    role: Role,
   }),
 );
 export const TokenPair = tokenPairComponent.ref;
 
-export const RefreshBody = Type.Object({ refreshToken: Type.String({ minLength: 1 }) });
+export const RefreshBody = Type.Object(
+  { refreshToken: Type.String({ minLength: 1 }) },
+  { title: "RefreshRequest" },
+);
+export const LogoutBody = Type.Object(
+  { refreshToken: Type.String({ minLength: 1 }) },
+  { title: "LogoutRequest" },
+);

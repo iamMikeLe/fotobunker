@@ -25,6 +25,7 @@ export const uploadRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["uploads"],
+        operationId: "createUpload",
         summary: "Start a resumable upload (tus creation)",
         headers: CreateUploadHeaders,
         response: { 201: UploadCreated, 413: ErrorResponse, ...authenticatedErrors },
@@ -36,8 +37,11 @@ export const uploadRoutes: RoutePlugin = (app, _options, done) => {
   app.head(
     "/uploads/:id",
     {
+      // The spec leaves HEAD routes out unless a route asks; this is the tus offset request.
+      config: { swagger: { exposeHeadRoute: true } },
       schema: {
         tags: ["uploads"],
+        operationId: "getUploadOffset",
         summary: "How many bytes of the upload the server has (tus offset)",
         params: UploadParameters,
         headers: OffsetHeaders,
@@ -52,6 +56,7 @@ export const uploadRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["uploads"],
+        operationId: "uploadChunk",
         summary: "Send the next chunk (tus patch)",
         params: UploadParameters,
         headers: ChunkHeaders,
