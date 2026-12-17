@@ -1,7 +1,7 @@
-import { and, count, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { media, sessions, users } from "../database/schema.postgres.js";
-import type { UserStore } from "./store.js";
+import type { ChangeResult, UserStore } from "./store.js";
 
 // Keep in step with store.sqlite.ts.
 export function createPostgresUserStore(db: NodePgDatabase): UserStore {
@@ -11,26 +11,34 @@ export function createPostgresUserStore(db: NodePgDatabase): UserStore {
       const [row] = await db.select().from(users).where(eq(users.id, id));
       return row;
     },
-    findUserByUsername: async (username) => {
-      const [row] = await db.select().from(users).where(eq(users.username, username));
-      return row;
-    },
     insertUser: async (user) => {
-      await db.insert(users).values(user);
+      const inserted = await db
+        .insert(users)
+        .values(user)
+        .onConflictDoNothing()
+        .returning({ id: users.id });
+      return inserted.length > 0;
     },
-    updateUser: async (id, change) => {
-      await db.update(users).set(change).where(eq(users.id, id));
-    },
-    countActiveAdmins: async () => {
-      const [row] = await db
-        .select({ total: count() })
-        .from(users)
-        .where(and(eq(users.role, "admin"), isNull(users.disabledAt)));
-      return row?.total ?? 0;
-    },
-    deleteSessionsOfUser: async (userId) => {
-      await db.delete(sessions).where(eq(sessions.userId, userId));
-    },
+    applyUserChange: (id, change, { revokeSessions, keepAnAdmin }) =>
+      db.transaction(async (tx): Promise<ChangeResult> => {
+        if (keepAnAdmin) {
+          // Locking the active admins makes a second change wait, then see the first one's result.
+          const admins = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(and(eq(users.role, "admin"), isNull(users.disabledAt)))
+            .for("update");
+          if (!admins.some((admin) => admin.id !== id)) return "last_admin";
+        }
+        const updated = await tx
+          .update(users)
+          .set(change)
+          .where(eq(users.id, id))
+          .returning({ id: users.id });
+        if (updated.length === 0) return "missing";
+        if (revokeSessions) await tx.delete(sessions).where(eq(sessions.userId, id));
+        return "applied";
+      }),
     // sum() of a bigint comes back as text on Postgres, hence mapWith(Number).
     usageByUser: () =>
       db

@@ -69,26 +69,56 @@ function describeStore(
 
     it("lists, finds and updates users", async () => {
       const id = await addUser("user");
+      const keep = { revokeSessions: false, keepAnAdmin: false };
       expect(await store.listUsers()).toHaveLength(1);
       expect((await store.findUserById(id))?.role).toBe("user");
-      await store.updateUser(id, { role: "admin", quotaBytes: 5_000_000_000, disabledAt: now });
+      await store.applyUserChange(
+        id,
+        { role: "admin", quotaBytes: 5_000_000_000, disabledAt: now },
+        keep,
+      );
       expect(await store.findUserById(id)).toMatchObject({
         role: "admin",
         quotaBytes: 5_000_000_000,
         disabledAt: now,
       });
-      await store.updateUser(id, { quotaBytes: null, disabledAt: null });
+      await store.applyUserChange(id, { quotaBytes: null, disabledAt: null }, keep);
       expect(await store.findUserById(id)).toMatchObject({ quotaBytes: null, disabledAt: null });
+      expect(await store.applyUserChange(randomUUID(), {}, keep)).toBe("missing");
     });
 
-    it("counts only active admins", async () => {
-      await addUser("admin");
+    it("refuses to disable or demote the only active admin", async () => {
+      const only = await addUser("admin");
       await addUser("admin", now);
-      await addUser("user");
-      expect(await store.countActiveAdmins()).toBe(1);
+      const guard = { revokeSessions: false, keepAnAdmin: true };
+      expect(await store.applyUserChange(only, { disabledAt: now }, guard)).toBe("last_admin");
+      expect(await store.applyUserChange(only, { role: "user" }, guard)).toBe("last_admin");
+      expect(await store.findUserById(only)).toMatchObject({ role: "admin", disabledAt: null });
     });
 
-    it("deletes every session of one user", async () => {
+    it("lets only one of two simultaneous changes remove an admin", async () => {
+      const first = await addUser("admin");
+      const second = await addUser("admin");
+      const guard = { revokeSessions: false, keepAnAdmin: true };
+      const results = await Promise.all([
+        store.applyUserChange(first, { disabledAt: now }, guard),
+        store.applyUserChange(second, { role: "user" }, guard),
+      ]);
+      expect([...results].sort()).toEqual(["applied", "last_admin"]);
+      const active = (await store.listUsers()).filter(
+        (user) => user.role === "admin" && user.disabledAt === null,
+      );
+      expect(active).toHaveLength(1);
+    });
+
+    it("refuses a username that is already taken", async () => {
+      const id = await addUser("user");
+      const existing = await store.findUserById(id);
+      if (existing === undefined) throw new Error("no user");
+      expect(await store.insertUser({ ...existing, id: randomUUID() })).toBe(false);
+    });
+
+    it("deletes the sessions of the changed user only, when asked", async () => {
       const auth = createAuthStore(database);
       const first = await addUser("user");
       const second = await addUser("user");
@@ -102,7 +132,9 @@ function describeStore(
           lastUsedAt: now,
         });
       }
-      await store.deleteSessionsOfUser(first);
+      const change = { revokeSessions: false, keepAnAdmin: false };
+      await store.applyUserChange(first, {}, change);
+      await store.applyUserChange(first, { quotaBytes: 1 }, { ...change, revokeSessions: true });
       const remaining =
         database.dialect === "sqlite"
           ? database.db.select().from(sqliteSchema.sessions).all()

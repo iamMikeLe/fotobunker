@@ -6,6 +6,15 @@ import { createSqliteUserStore } from "./store.sqlite.js";
 /** What an admin can change on a user; the username is not here because it never changes. */
 export type UserChange = Partial<Pick<User, "passwordHash" | "role" | "quotaBytes" | "disabledAt">>;
 
+export interface ChangeOptions {
+  /** Delete the user's sessions in the same transaction. */
+  revokeSessions: boolean;
+  /** The change disables or demotes an active admin: refuse it if no other active admin would remain. */
+  keepAnAdmin: boolean;
+}
+
+export type ChangeResult = "applied" | "missing" | "last_admin";
+
 export interface UserUsage {
   userId: string;
   usedBytes: number;
@@ -16,12 +25,14 @@ export interface UserUsage {
 export interface UserStore {
   listUsers: () => Promise<User[]>;
   findUserById: (id: string) => Promise<User | undefined>;
-  findUserByUsername: (username: string) => Promise<User | undefined>;
-  insertUser: (user: NewUser) => Promise<void>;
-  updateUser: (id: string, change: UserChange) => Promise<void>;
-  /** Admins that are not disabled. */
-  countActiveAdmins: () => Promise<number>;
-  deleteSessionsOfUser: (userId: string) => Promise<void>;
+  /** False when the username is already taken, including by a request that ran at the same time. */
+  insertUser: (user: NewUser) => Promise<boolean>;
+  /** The admin check, the update and the session delete run in one transaction. */
+  applyUserChange: (
+    id: string,
+    change: UserChange,
+    options: ChangeOptions,
+  ) => Promise<ChangeResult>;
   /** Media bytes, trash included, and bytes saved by optimising; only users with media appear. */
   usageByUser: () => Promise<UserUsage[]>;
 }

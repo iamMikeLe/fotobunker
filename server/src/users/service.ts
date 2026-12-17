@@ -29,9 +29,6 @@ export function createUserService(store: UserStore, now = () => new Date()): Use
     list: () => store.listUsers(),
 
     async create(request) {
-      if ((await store.findUserByUsername(request.username)) !== undefined) {
-        throw new HttpError(409, "That username is taken");
-      }
       const user: User = {
         id: randomUUID(),
         username: request.username,
@@ -41,7 +38,8 @@ export function createUserService(store: UserStore, now = () => new Date()): Use
         createdAt: now(),
         disabledAt: null,
       };
-      await store.insertUser(user);
+      // The unique username decides, so two requests for the same name cannot both succeed.
+      if (!(await store.insertUser(user))) throw new HttpError(409, "That username is taken");
       return user;
     },
 
@@ -50,16 +48,8 @@ export function createUserService(store: UserStore, now = () => new Date()): Use
       if (user === undefined) throw new HttpError(404, "No such user");
       const disabling = request.disabled === true && user.disabledAt === null;
       const demoting = request.role === "user" && user.role === "admin";
-      // The check and the update are separate statements; two admins removing each other at the
-      // same instant could slip through, which a single-admin household server accepts.
-      if (
-        (disabling || demoting) &&
-        user.role === "admin" &&
-        user.disabledAt === null &&
-        (await store.countActiveAdmins()) <= 1
-      ) {
-        throw new HttpError(409, "There must be at least one active admin");
-      }
+      const keepAnAdmin =
+        user.role === "admin" && user.disabledAt === null && (disabling || demoting);
       const change: UserChange = {};
       if (request.role !== undefined) change.role = request.role;
       if (request.quotaBytes !== undefined) change.quotaBytes = request.quotaBytes;
@@ -69,10 +59,13 @@ export function createUserService(store: UserStore, now = () => new Date()): Use
       if (request.disabled !== undefined) {
         change.disabledAt = request.disabled ? (user.disabledAt ?? now()) : null;
       }
-      if (Object.keys(change).length > 0) await store.updateUser(id, change);
-      if (request.password !== undefined || request.disabled === true) {
-        await store.deleteSessionsOfUser(id);
-      }
+      const result = await store.applyUserChange(id, change, {
+        revokeSessions: request.password !== undefined || request.disabled === true,
+        keepAnAdmin,
+      });
+      if (result === "last_admin")
+        throw new HttpError(409, "There must be at least one active admin");
+      if (result === "missing") throw new HttpError(404, "No such user");
       const updated = await store.findUserById(id);
       if (updated === undefined) throw new HttpError(404, "No such user");
       return updated;

@@ -1,35 +1,40 @@
-import { and, count, eq, isNull, sql } from "drizzle-orm";
+import { and, count, eq, isNull, ne, sql } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { media, sessions, users } from "../database/schema.sqlite.js";
-import type { UserStore } from "./store.js";
+import type { ChangeResult, UserStore } from "./store.js";
 
 // Keep in step with store.postgres.ts.
 export function createSqliteUserStore(db: BetterSQLite3Database): UserStore {
   return {
     listUsers: () => Promise.resolve(db.select().from(users).orderBy(users.createdAt).all()),
     findUserById: (id) => Promise.resolve(db.select().from(users).where(eq(users.id, id)).get()),
-    findUserByUsername: (username) =>
-      Promise.resolve(db.select().from(users).where(eq(users.username, username)).get()),
-    insertUser: (user) => {
-      db.insert(users).values(user).run();
-      return Promise.resolve();
-    },
-    updateUser: (id, change) => {
-      db.update(users).set(change).where(eq(users.id, id)).run();
-      return Promise.resolve();
-    },
-    countActiveAdmins: () =>
+    insertUser: (user) =>
       Promise.resolve(
-        db
-          .select({ total: count() })
-          .from(users)
-          .where(and(eq(users.role, "admin"), isNull(users.disabledAt)))
-          .get()?.total ?? 0,
+        db.insert(users).values(user).onConflictDoNothing().returning({ id: users.id }).all()
+          .length > 0,
       ),
-    deleteSessionsOfUser: (userId) => {
-      db.delete(sessions).where(eq(sessions.userId, userId)).run();
-      return Promise.resolve();
-    },
+    // better-sqlite3 is synchronous, so nothing else runs between the check and the update.
+    applyUserChange: (id, change, { revokeSessions, keepAnAdmin }) =>
+      Promise.resolve(
+        db.transaction((tx): ChangeResult => {
+          if (tx.select({ id: users.id }).from(users).where(eq(users.id, id)).get() === undefined) {
+            return "missing";
+          }
+          if (keepAnAdmin) {
+            const others = tx
+              .select({ total: count() })
+              .from(users)
+              .where(and(eq(users.role, "admin"), isNull(users.disabledAt), ne(users.id, id)))
+              .get();
+            if ((others?.total ?? 0) === 0) return "last_admin";
+          }
+          if (Object.keys(change).length > 0) {
+            tx.update(users).set(change).where(eq(users.id, id)).run();
+          }
+          if (revokeSessions) tx.delete(sessions).where(eq(sessions.userId, id)).run();
+          return "applied";
+        }),
+      ),
     usageByUser: () =>
       Promise.resolve(
         db

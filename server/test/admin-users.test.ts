@@ -92,7 +92,16 @@ describe("updating users", () => {
       refreshToken: string;
     }>();
 
+    const ownRoute = (accessToken: string) =>
+      app.inject({
+        method: "GET",
+        url: "/api/v1/me/storage",
+        headers: { authorization: `Bearer ${accessToken}` },
+      });
+    expect((await ownRoute(tokens.accessToken)).statusCode).toBe(501);
+
     const disabled = await request("PATCH", `/admin/users/${user.id}`, { disabled: true });
+    expect((await ownRoute(tokens.accessToken)).statusCode).toBe(401);
     expect(disabled.statusCode).toBe(200);
     expect(disabled.json<UserResponse>().disabledAt).not.toBeNull();
 
@@ -111,14 +120,21 @@ describe("updating users", () => {
   it("resets the password and revokes the old sessions", async () => {
     const { app, request, login, createUser } = await start();
     const user = await createUser("ana");
-    const { refreshToken } = (await login("ana", "a-long-password")).json<{
+    const { refreshToken, accessToken } = (await login("ana", "a-long-password")).json<{
       refreshToken: string;
+      accessToken: string;
     }>();
 
     const reset = await request("PATCH", `/admin/users/${user.id}`, {
       password: "another-long-password",
     });
     expect(reset.statusCode).toBe(200);
+    const oldToken = await app.inject({
+      method: "GET",
+      url: "/api/v1/me/storage",
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    expect(oldToken.statusCode).toBe(401);
     expect((await login("ana", "a-long-password")).statusCode).toBe(401);
     expect((await login("ana", "another-long-password")).statusCode).toBe(200);
     const refresh = await app.inject({
