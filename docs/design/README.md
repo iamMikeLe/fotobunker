@@ -1,7 +1,6 @@
 # Design sketch
 
-Sketch of the Android app's six screens, made as a claude.ai design canvas:
-[Fotobunker — app sketch](https://claude.ai/artifact/QvrcuHSeLcousFxhLMtyqB) (private artifact).
+Sketch of the Android app's six screens, made as a design canvas.
 
 | File | Screen |
 | --- | --- |
