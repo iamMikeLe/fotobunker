@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { dirname } from "node:path";
 import { link, rm } from "node:fs/promises";
 import BetterSqlite3 from "better-sqlite3";
 
@@ -23,8 +24,15 @@ export async function backupSqliteDatabase(
       },
     });
     await link(temporary, destination).catch((error: unknown) => {
-      if (error instanceof Error && "code" in error && error.code === "EEXIST") {
-        throw new Error(`${destination} already exists; choose a new file name`);
+      if (error instanceof Error && "code" in error) {
+        if (error.code === "EEXIST") {
+          throw new Error(`${destination} already exists; choose a new file name`);
+        }
+        if (error.code === "EPERM" || error.code === "ENOTSUP") {
+          throw new Error(
+            `The filesystem of ${dirname(destination)} does not support hard links; choose a folder on the data volume`,
+          );
+        }
       }
       throw error;
     });

@@ -32,7 +32,9 @@ export function buildApp(config: Config) {
   const app = Fastify({ logger: false }).withTypeProvider<TypeBoxTypeProvider>();
   mkdirSync(join(config.dataDirectory, "library"), { recursive: true });
   mkdirSync(join(config.dataDirectory, "cache"), { recursive: true });
-  const database = openDatabase(config.databaseUrl);
+  const database = openDatabase(config.databaseUrl, (error) => {
+    app.log.error({ err: error }, "database connection failed");
+  });
   app.decorate("config", config);
   app.decorate("database", { getter: () => database });
   app.addHook("onReady", () => migrateDatabase(database));

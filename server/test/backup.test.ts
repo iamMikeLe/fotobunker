@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import BetterSqlite3 from "better-sqlite3";
@@ -43,6 +43,7 @@ describe("backupSqliteDatabase", () => {
     const row = restored.prepare("SELECT COUNT(*) AS total FROM notes").get();
     restored.close();
     expect(written).toBeGreaterThan(0);
+    expect((await readdir(folder)).filter((name) => name.includes("partial"))).toEqual([]);
     expect(row).toSatisfy((value: { total: number }) => value.total >= 500 && value.total <= 600);
   });
 
@@ -52,6 +53,8 @@ describe("backupSqliteDatabase", () => {
     const existing = join(folder, "existing.db");
     await writeFile(existing, "keep me");
     await expect(backupSqliteDatabase(source, existing)).rejects.toThrow(/already exists/);
+    expect(await readFile(existing, "utf8")).toBe("keep me");
+    expect((await readdir(folder)).filter((name) => name.includes("partial"))).toEqual([]);
   });
 
   it("fails when the database does not exist and leaves no file behind", async () => {
@@ -59,13 +62,6 @@ describe("backupSqliteDatabase", () => {
       backupSqliteDatabase(join(folder, "missing.db"), join(folder, "copy.db")),
     ).rejects.toThrow();
     expect(await readdir(folder)).toEqual([]);
-  });
-
-  it("leaves only the finished copy next to the database", async () => {
-    const source = join(folder, "fotobunker.db");
-    createDatabase(source).close();
-    await backupSqliteDatabase(source, join(folder, "copy.db"));
-    expect((await readdir(folder)).filter((name) => name.includes("partial"))).toEqual([]);
   });
 });
 

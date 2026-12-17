@@ -77,7 +77,8 @@ jobs:
       - name: native modules load and image size
         run: |
           docker run --rm --entrypoint node fotobunker-server:ci \
-            -e "import('sharp'); import('@node-rs/argon2'); import('better-sqlite3')"
+            --input-type=module \
+            -e "await Promise.all([import('sharp'), import('@node-rs/argon2'), import('better-sqlite3')])"
           docker image ls fotobunker-server:ci --format 'image size: {{.Size}}'
 
       - name: image starts and answers the health check
