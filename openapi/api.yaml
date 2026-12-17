@@ -25,6 +25,23 @@ components:
           type: string
           description: Human-readable explanation
       description: The one error shape every route uses
+    HealthStatus:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+    Role:
+      anyOf:
+        - type: string
+          enum:
+            - admin
+        - type: string
+          enum:
+            - user
     TokenPair:
       type: object
       required:
@@ -48,13 +65,7 @@ components:
           format: uuid
           description: Identifier
         role:
-          anyOf:
-            - type: string
-              enum:
-                - admin
-            - type: string
-              enum:
-                - user
+          $ref: "#/components/schemas/Role"
     User:
       type: object
       required:
@@ -72,17 +83,12 @@ components:
         username:
           type: string
         role:
-          anyOf:
-            - type: string
-              enum:
-                - admin
-            - type: string
-              enum:
-                - user
+          $ref: "#/components/schemas/Role"
         quotaBytes:
           anyOf:
             - type: integer
               minimum: 0
+              format: int64
             - type: "null"
           description: Null means no limit
         createdAt:
@@ -142,33 +148,9 @@ components:
           minimum: 1
           description: HEVC output height
         videoBitrate30fps:
-          type: object
-          required:
-            - minMegabitsPerSecond
-            - maxMegabitsPerSecond
-          properties:
-            minMegabitsPerSecond:
-              type: number
-              minimum: 0
-            maxMegabitsPerSecond:
-              type: number
-              minimum: 0
-          description: Variable bitrate range; min equals max when the preset names one
-            value
+          $ref: "#/components/schemas/BitrateRange"
         videoBitrate60fps:
-          type: object
-          required:
-            - minMegabitsPerSecond
-            - maxMegabitsPerSecond
-          properties:
-            minMegabitsPerSecond:
-              type: number
-              minimum: 0
-            maxMegabitsPerSecond:
-              type: number
-              minimum: 0
-          description: Variable bitrate range; min equals max when the preset names one
-            value
+          $ref: "#/components/schemas/BitrateRange"
     MediaItem:
       type: object
       required:
@@ -208,9 +190,11 @@ components:
         bytes:
           type: integer
           minimum: 0
+          format: int64
         originalBytes:
           type: integer
           minimum: 0
+          format: int64
         width:
           type: integer
           minimum: 1
@@ -303,9 +287,130 @@ components:
         createdAt:
           type: string
           format: date-time
+    AlbumList:
+      type: object
+      required:
+        - albums
+      properties:
+        albums:
+          type: array
+          items:
+            $ref: "#/components/schemas/Album"
+    BitrateRange:
+      type: object
+      required:
+        - minMegabitsPerSecond
+        - maxMegabitsPerSecond
+      properties:
+        minMegabitsPerSecond:
+          type: number
+          minimum: 0
+        maxMegabitsPerSecond:
+          type: number
+          minimum: 0
+      description: Variable bitrate range; min equals max when the preset names one value
+    PresetList:
+      type: object
+      required:
+        - defaultPreset
+        - presets
+      properties:
+        defaultPreset:
+          $ref: "#/components/schemas/PresetName"
+        presets:
+          type: array
+          items:
+            $ref: "#/components/schemas/Preset"
+    AdminSettings:
+      type: object
+      required:
+        - defaultPreset
+      properties:
+        defaultPreset:
+          $ref: "#/components/schemas/PresetName"
+    StorageUsage:
+      type: object
+      required:
+        - usedBytes
+        - savedBytes
+        - quotaBytes
+      properties:
+        usedBytes:
+          type: integer
+          minimum: 0
+          format: int64
+        savedBytes:
+          type: integer
+          minimum: 0
+          format: int64
+        quotaBytes:
+          anyOf:
+            - type: integer
+              minimum: 0
+              format: int64
+            - type: "null"
+          description: Null means no limit
+    UserStorageUsage:
+      type: object
+      required:
+        - userId
+        - username
+        - usedBytes
+        - savedBytes
+        - quotaBytes
+      properties:
+        userId:
+          type: string
+          format: uuid
+          description: Identifier
+        username:
+          type: string
+        usedBytes:
+          type: integer
+          minimum: 0
+          format: int64
+        savedBytes:
+          type: integer
+          minimum: 0
+          format: int64
+        quotaBytes:
+          anyOf:
+            - type: integer
+              minimum: 0
+              format: int64
+            - type: "null"
+    AdminStorageUsage:
+      type: object
+      required:
+        - totalUsedBytes
+        - freeBytes
+        - users
+      properties:
+        totalUsedBytes:
+          type: integer
+          minimum: 0
+          format: int64
+        freeBytes:
+          type: integer
+          minimum: 0
+          format: int64
+        users:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserStorageUsage"
+    UserList:
+      type: object
+      required:
+        - users
+      properties:
+        users:
+          type: array
+          items:
+            $ref: "#/components/schemas/User"
 paths:
   /api/v1/health:
     get:
+      operationId: getHealth
       summary: Health check
       tags:
         - health
@@ -316,29 +421,10 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required:
-                  - status
-                properties:
-                  status:
-                    type: string
-                    enum:
-                      - ok
-  /api/v1/openapi.json:
-    get:
-      summary: API contract
-      security: []
-      responses:
-        "200":
-          description: Default Response
-          content:
-            application/json:
-              schema:
-                type: object
-                properties: {}
-                additionalProperties: true
+                $ref: "#/components/schemas/HealthStatus"
   /api/v1/auth/login:
     post:
+      operationId: login
       summary: Sign in with username and password
       tags:
         - auth
@@ -362,6 +448,7 @@ paths:
                   type: string
                   maxLength: 100
                   description: Shown in the session list
+              title: LoginRequest
       security: []
       responses:
         "200":
@@ -396,6 +483,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/auth/refresh:
     post:
+      operationId: refreshSession
       summary: Rotate the refresh token and get a new access token
       tags:
         - auth
@@ -411,6 +499,7 @@ paths:
                 refreshToken:
                   type: string
                   minLength: 1
+              title: RefreshRequest
       security: []
       responses:
         "200":
@@ -439,6 +528,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/auth/logout:
     post:
+      operationId: logout
       summary: Revoke the refresh token
       tags:
         - auth
@@ -454,6 +544,7 @@ paths:
                 refreshToken:
                   type: string
                   minLength: 1
+              title: LogoutRequest
       responses:
         "204":
           description: No content
@@ -477,6 +568,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/admin/users:
     get:
+      operationId: listUsers
       summary: List users (admin only)
       tags:
         - users
@@ -486,14 +578,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required:
-                  - users
-                properties:
-                  users:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/User"
+                $ref: "#/components/schemas/UserList"
         "400":
           description: The one error shape every route uses
           content:
@@ -519,6 +604,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
     post:
+      operationId: createUser
       summary: Add a user (admin only; there is no sign-up)
       tags:
         - users
@@ -551,7 +637,9 @@ paths:
                   anyOf:
                     - type: integer
                       minimum: 0
+                      format: int64
                     - type: "null"
+              title: CreateUserRequest
       responses:
         "201":
           description: Default Response
@@ -591,6 +679,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/admin/users/{id}:
     patch:
+      operationId: updateUser
       summary: Disable or enable a user, reset the password or change the quota (admin
         only)
       tags:
@@ -612,7 +701,9 @@ paths:
                   anyOf:
                     - type: integer
                       minimum: 0
+                      format: int64
                     - type: "null"
+              title: UpdateUserRequest
       parameters:
         - schema:
             type: string
@@ -660,6 +751,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/uploads:
     post:
+      operationId: createUpload
       summary: Start a resumable upload (tus creation)
       tags:
         - uploads
@@ -723,6 +815,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/uploads/{id}:
     patch:
+      operationId: uploadChunk
       summary: Send the next chunk (tus patch)
       tags:
         - uploads
@@ -800,6 +893,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/media:
     get:
+      operationId: listMedia
       summary: Timeline page, newest first
       tags:
         - media
@@ -845,6 +939,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/media/trash:
     get:
+      operationId: listTrash
       summary: Items in the trash, most recently deleted first
       tags:
         - media
@@ -890,6 +985,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/media/{id}/thumb:
     get:
+      operationId: getMediaThumbnail
       summary: Thumbnail
       tags:
         - media
@@ -948,6 +1044,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/media/{id}/preview:
     get:
+      operationId: getMediaPreview
       summary: Screen-size preview
       tags:
         - media
@@ -1006,6 +1103,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/media/{id}/file:
     get:
+      operationId: getMediaFile
       summary: The full file; videos support HTTP range requests
       tags:
         - media
@@ -1072,6 +1170,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/media/{id}:
     delete:
+      operationId: deleteMedia
       summary: Move to the trash, where it stays for 30 days
       tags:
         - media
@@ -1112,6 +1211,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/media/{id}/restore:
     post:
+      operationId: restoreMedia
       summary: Bring an item back from the trash
       tags:
         - media
@@ -1156,6 +1256,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/albums:
     get:
+      operationId: listAlbums
       summary: List albums
       tags:
         - albums
@@ -1165,14 +1266,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required:
-                  - albums
-                properties:
-                  albums:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Album"
+                $ref: "#/components/schemas/AlbumList"
         "400":
           description: The one error shape every route uses
           content:
@@ -1192,6 +1286,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
     post:
+      operationId: createAlbum
       summary: Create an album
       tags:
         - albums
@@ -1208,6 +1303,7 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 100
+              title: CreateAlbumRequest
       responses:
         "201":
           description: Default Response
@@ -1235,6 +1331,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/albums/{id}:
     get:
+      operationId: getAlbum
       summary: One album
       tags:
         - albums
@@ -1278,6 +1375,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
     patch:
+      operationId: updateAlbum
       summary: Rename an album or change its cover
       tags:
         - albums
@@ -1298,6 +1396,7 @@ paths:
                       format: uuid
                       description: Identifier
                     - type: "null"
+              title: UpdateAlbumRequest
       parameters:
         - schema:
             type: string
@@ -1338,6 +1437,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
     delete:
+      operationId: deleteAlbum
       summary: Delete an album; its media stays in the library
       tags:
         - albums
@@ -1378,6 +1478,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/albums/{id}/media:
     get:
+      operationId: listAlbumMedia
       summary: Media in an album, newest first
       tags:
         - albums
@@ -1435,6 +1536,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
     post:
+      operationId: addMediaToAlbum
       summary: Add media to an album
       tags:
         - albums
@@ -1455,6 +1557,7 @@ paths:
                     description: Identifier
                   minItems: 1
                   maxItems: 500
+              title: AddMediaToAlbumRequest
       parameters:
         - schema:
             type: string
@@ -1492,6 +1595,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/albums/{id}/media/{mediaId}:
     delete:
+      operationId: removeMediaFromAlbum
       summary: Remove one item from an album
       tags:
         - albums
@@ -1539,6 +1643,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/presets:
     get:
+      operationId: listPresets
       summary: The optimisation presets and the default the admin chose
       tags:
         - presets
@@ -1548,17 +1653,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required:
-                  - defaultPreset
-                  - presets
-                properties:
-                  defaultPreset:
-                    $ref: "#/components/schemas/PresetName"
-                  presets:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Preset"
+                $ref: "#/components/schemas/PresetList"
         "400":
           description: The one error shape every route uses
           content:
@@ -1579,6 +1674,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/admin/settings:
     get:
+      operationId: getAdminSettings
       summary: Server settings (admin only)
       tags:
         - presets
@@ -1588,12 +1684,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required:
-                  - defaultPreset
-                properties:
-                  defaultPreset:
-                    $ref: "#/components/schemas/PresetName"
+                $ref: "#/components/schemas/AdminSettings"
         "400":
           description: The one error shape every route uses
           content:
@@ -1619,6 +1710,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
     patch:
+      operationId: updateAdminSettings
       summary: Change the default preset (admin only)
       tags:
         - presets
@@ -1641,18 +1733,14 @@ paths:
                       enum:
                         - high_quality
                   description: The preset the phone uses to shrink a file
+              title: UpdateAdminSettingsRequest
       responses:
         "200":
           description: Default Response
           content:
             application/json:
               schema:
-                type: object
-                required:
-                  - defaultPreset
-                properties:
-                  defaultPreset:
-                    $ref: "#/components/schemas/PresetName"
+                $ref: "#/components/schemas/AdminSettings"
         "400":
           description: The one error shape every route uses
           content:
@@ -1679,6 +1767,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/me/storage:
     get:
+      operationId: getMyStorage
       summary: Space used, space saved by optimising, and the quota
       tags:
         - storage
@@ -1688,24 +1777,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required:
-                  - usedBytes
-                  - savedBytes
-                  - quotaBytes
-                properties:
-                  usedBytes:
-                    type: integer
-                    minimum: 0
-                  savedBytes:
-                    type: integer
-                    minimum: 0
-                  quotaBytes:
-                    anyOf:
-                      - type: integer
-                        minimum: 0
-                      - type: "null"
-                    description: Null means no limit
+                $ref: "#/components/schemas/StorageUsage"
         "400":
           description: The one error shape every route uses
           content:
@@ -1726,6 +1798,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/admin/storage:
     get:
+      operationId: getAdminStorage
       summary: Storage use of the whole server and of each user (admin only)
       tags:
         - storage
@@ -1735,46 +1808,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required:
-                  - totalUsedBytes
-                  - freeBytes
-                  - users
-                properties:
-                  totalUsedBytes:
-                    type: integer
-                    minimum: 0
-                  freeBytes:
-                    type: integer
-                    minimum: 0
-                  users:
-                    type: array
-                    items:
-                      type: object
-                      required:
-                        - userId
-                        - username
-                        - usedBytes
-                        - savedBytes
-                        - quotaBytes
-                      properties:
-                        userId:
-                          type: string
-                          format: uuid
-                          description: Identifier
-                        username:
-                          type: string
-                        usedBytes:
-                          type: integer
-                          minimum: 0
-                        savedBytes:
-                          type: integer
-                          minimum: 0
-                        quotaBytes:
-                          anyOf:
-                            - type: integer
-                              minimum: 0
-                            - type: "null"
+                $ref: "#/components/schemas/AdminStorageUsage"
         "400":
           description: The one error shape every route uses
           content:

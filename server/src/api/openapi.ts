@@ -31,6 +31,7 @@ export const openapiRoutes = (app: FastifyInstance): void => {
     "/openapi.json",
     {
       schema: {
+        hide: true, // the generated client has no use for the spec itself
         summary: "API contract",
         security: [],
         response: { 200: Type.Object({}, { additionalProperties: true }) },

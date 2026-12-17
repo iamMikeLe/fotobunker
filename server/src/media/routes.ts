@@ -17,6 +17,7 @@ export const mediaRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["media"],
+        operationId: "checkMedia",
         summary: "Answers 200 when this user already has a file with this checksum, 404 when not",
         querystring: CheckQuery,
         response: {
@@ -36,6 +37,7 @@ export const mediaRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["media"],
+        operationId: "listMedia",
         summary: "Timeline page, newest first",
         querystring: PageQuery,
         response: { 200: MediaPage, ...authenticatedErrors },
@@ -49,6 +51,7 @@ export const mediaRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["media"],
+        operationId: "listTrash",
         summary: "Items in the trash, most recently deleted first",
         querystring: PageQuery,
         response: { 200: MediaPage, ...authenticatedErrors },
@@ -57,16 +60,22 @@ export const mediaRoutes: RoutePlugin = (app, _options, done) => {
     (_request, reply) => notImplemented(reply),
   );
 
-  for (const [name, summary, contentTypes] of [
-    ["thumb", "Thumbnail", ["image/webp"]],
-    ["preview", "Screen-size preview", ["image/webp"]],
-    ["file", "The full file; videos support HTTP range requests", ["image/*", "video/*"]],
+  for (const [name, operationId, summary, contentTypes] of [
+    ["thumb", "getMediaThumbnail", "Thumbnail", ["image/webp"]],
+    ["preview", "getMediaPreview", "Screen-size preview", ["image/webp"]],
+    [
+      "file",
+      "getMediaFile",
+      "The full file; videos support HTTP range requests",
+      ["image/*", "video/*"],
+    ],
   ] as const) {
     app.get(
       `/media/:id/${name}`,
       {
         schema: {
           tags: ["media"],
+          operationId,
           summary,
           params: MediaParameters,
           headers: RangeHeaders,
@@ -87,6 +96,7 @@ export const mediaRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["media"],
+        operationId: "deleteMedia",
         summary: "Move to the trash, where it stays for 30 days",
         params: MediaParameters,
         response: { 204: NoContent, 404: ErrorResponse, ...authenticatedErrors },
@@ -100,6 +110,7 @@ export const mediaRoutes: RoutePlugin = (app, _options, done) => {
     {
       schema: {
         tags: ["media"],
+        operationId: "restoreMedia",
         summary: "Bring an item back from the trash",
         params: MediaParameters,
         response: { 200: MediaItem, 404: ErrorResponse, ...authenticatedErrors },

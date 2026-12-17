@@ -7,5 +7,6 @@ export const Sha256 = Type.String({
   pattern: "^[0-9a-f]{64}$",
   description: "Lowercase hex SHA-256",
 });
-export const Bytes = Type.Integer({ minimum: 0 });
+// 64-bit so the Android client reads byte counts as `Long`; the database stores them as numbers.
+export const Bytes = Type.Integer({ minimum: 0, format: "int64" });
 export const NoContent = Type.Null({ description: "No content" });

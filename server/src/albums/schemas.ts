@@ -14,13 +14,26 @@ export const albumComponent = component(
 );
 export const Album = albumComponent.ref;
 
-export const AlbumList = Type.Object({ albums: Type.Array(Album) });
-export const CreateAlbumBody = Type.Object({ name: Type.String({ minLength: 1, maxLength: 100 }) });
-export const UpdateAlbumBody = Type.Object({
-  name: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
-  coverMediaId: Type.Optional(Type.Union([Id, Type.Null()])),
-});
-export const AddAlbumMediaBody = Type.Object({
-  mediaIds: Type.Array(Id, { minItems: 1, maxItems: 500 }),
-});
+export const albumListComponent = component(
+  "AlbumList",
+  Type.Object({ albums: Type.Array(Album) }),
+);
+export const AlbumList = albumListComponent.ref;
+
+// Request bodies use plain schemas; the title names the generated client type.
+export const CreateAlbumBody = Type.Object(
+  { name: Type.String({ minLength: 1, maxLength: 100 }) },
+  { title: "CreateAlbumRequest" },
+);
+export const UpdateAlbumBody = Type.Object(
+  {
+    name: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
+    coverMediaId: Type.Optional(Type.Union([Id, Type.Null()])),
+  },
+  { title: "UpdateAlbumRequest" },
+);
+export const AddAlbumMediaBody = Type.Object(
+  { mediaIds: Type.Array(Id, { minItems: 1, maxItems: 500 }) },
+  { title: "AddMediaToAlbumRequest" },
+);
 export const AlbumMediaParameters = Type.Object({ id: Id, mediaId: Id });

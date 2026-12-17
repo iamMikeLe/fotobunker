@@ -1,9 +1,21 @@
 import type { FastifyInstance } from "fastify";
-import { albumComponent } from "../albums/schemas.js";
+import { albumComponent, albumListComponent } from "../albums/schemas.js";
 import { tokenPairComponent } from "../auth/schemas.js";
 import { mediaItemComponent, mediaPageComponent } from "../media/schemas.js";
-import { presetComponent, presetNameComponent } from "../presets/schemas.js";
-import { userComponent } from "../users/schemas.js";
+import { healthStatusComponent } from "../health/schemas.js";
+import {
+  adminSettingsComponent,
+  bitrateRangeComponent,
+  presetComponent,
+  presetListComponent,
+  presetNameComponent,
+} from "../presets/schemas.js";
+import {
+  adminStorageUsageComponent,
+  storageUsageComponent,
+  userStorageUsageComponent,
+} from "../storage/schemas.js";
+import { roleComponent, userComponent, userListComponent } from "../users/schemas.js";
 import { registerComponents } from "./components.js";
 import { errorResponseComponent } from "./errors.js";
 
@@ -11,6 +23,8 @@ import { errorResponseComponent } from "./errors.js";
 export function registerApiComponents(app: FastifyInstance): void {
   registerComponents(app, [
     errorResponseComponent,
+    healthStatusComponent,
+    roleComponent,
     tokenPairComponent,
     userComponent,
     presetNameComponent,
@@ -18,5 +32,13 @@ export function registerApiComponents(app: FastifyInstance): void {
     mediaItemComponent,
     mediaPageComponent,
     albumComponent,
+    albumListComponent,
+    bitrateRangeComponent,
+    presetListComponent,
+    adminSettingsComponent,
+    storageUsageComponent,
+    userStorageUsageComponent,
+    adminStorageUsageComponent,
+    userListComponent,
   ]);
 }

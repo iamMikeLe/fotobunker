@@ -3,8 +3,9 @@ package app.fotobunker.api
 import app.fotobunker.api.generated.api.AuthApi
 import app.fotobunker.api.generated.api.HealthApi
 import app.fotobunker.api.generated.model.Album
-import app.fotobunker.api.generated.model.ApiV1AuthLoginPostRequest
-import app.fotobunker.api.generated.model.TokenPair
+import app.fotobunker.api.generated.model.LoginRequest
+import app.fotobunker.api.generated.model.Role
+import app.fotobunker.api.generated.model.StorageUsage
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.decodeFromString
@@ -40,7 +41,7 @@ class ApiClientTest {
             server.enqueue(MockResponse().setBody("""{"status":"ok","extra":"ignored"}"""))
 
             val api = factory.create(server.url("/").toString(), HealthApi::class.java)
-            val response = api.apiV1HealthGet()
+            val response = api.getHealth()
 
             assertEquals(200, response.code())
             assertEquals("ok", response.body()?.status?.value)
@@ -53,7 +54,7 @@ class ApiClientTest {
             server.enqueue(MockResponse().setBody("""{"status":"ok"}"""))
 
             val api = factory.create(server.url("/").toString().trimEnd('/'), HealthApi::class.java)
-            api.apiV1HealthGet()
+            api.getHealth()
 
             assertEquals("/api/v1/health", server.takeRequest().path)
         }
@@ -66,7 +67,7 @@ class ApiClientTest {
             val api = factory.create(server.url("/").toString(), HealthApi::class.java)
 
             try {
-                api.apiV1HealthGet()
+                api.getHealth()
                 fail("expected the reply to be rejected")
             } catch (expected: SerializationException) {
                 // the reply does not match the contract
@@ -84,10 +85,10 @@ class ApiClientTest {
             )
 
             val api = factory.create(server.url("/").toString(), AuthApi::class.java)
-            val tokens = api.apiV1AuthLoginPost(ApiV1AuthLoginPostRequest("ana", "secret")).body()
+            val tokens = api.login(LoginRequest("ana", "secret")).body()
 
             assertEquals(UUID.fromString("3f2b8c1e-9d4a-4e6f-8a1b-2c3d4e5f6a7b"), tokens?.userId)
-            assertEquals(TokenPair.Role.ADMIN, tokens?.role)
+            assertEquals(Role.ADMIN, tokens?.role)
         }
 
     @Test
@@ -100,6 +101,16 @@ class ApiClientTest {
     fun `a malformed id or date-time is rejected as a serialization error`() {
         assertThrows(SerializationException::class.java) { album(id = "nope") }
         assertThrows(SerializationException::class.java) { album(createdAt = "yesterday") }
+    }
+
+    @Test
+    fun `a byte count above 32 bits is read as a Long`() {
+        val usage =
+            ApiModule.provideJson().decodeFromString<StorageUsage>(
+                """{"usedBytes":5000000000,"savedBytes":1,"quotaBytes":null}""",
+            )
+
+        assertEquals(5_000_000_000L, usage.usedBytes)
     }
 
     private fun album(
