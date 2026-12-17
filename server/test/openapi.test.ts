@@ -231,6 +231,10 @@ describe("named schemas", () => {
       "#/components/schemas/Gps",
     );
     expect(Object.keys(document.components.schemas)).toContain("MediaCheck");
+    const settings = JSON.stringify(
+      document.paths["/api/v1/admin/settings"]?.["patch"]?.requestBody?.content["application/json"],
+    );
+    expect(settings).toContain('"defaultPreset":{"$ref":"#/components/schemas/PresetName"}');
   });
 
   it("titles each request body so the client types are named after it", async () => {
