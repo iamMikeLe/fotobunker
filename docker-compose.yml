@@ -9,6 +9,7 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL in .env}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      TRUST_PROXY: ${TRUST_PROXY:-}
     volumes:
       - ${DATA_PATH:-./data}:/data
     ports:

@@ -84,7 +84,9 @@ jobs:
       - name: image starts and answers the health check
         run: |
           docker run -d --name fotobunker -p 3000:3000 \
-            -e PUBLIC_URL=http://localhost:3000 fotobunker-server:ci
+            -e PUBLIC_URL=http://localhost:3000 \
+            -e ADMIN_USERNAME=admin -e ADMIN_PASSWORD=ci-smoke-test-password \
+            fotobunker-server:ci
           for attempt in $(seq 1 20); do
             curl -fsS http://localhost:3000/api/v1/health && exit 0
             sleep 1

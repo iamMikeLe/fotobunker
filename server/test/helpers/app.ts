@@ -8,6 +8,8 @@ export interface TestApp {
   app: ReturnType<typeof buildApp>;
   dataDirectory: string;
   databasePath: string;
+  /** Signs in as the default admin and returns an `Authorization` header value. */
+  adminAuthorization: () => Promise<string>;
   close: () => Promise<void>;
 }
 
@@ -36,6 +38,14 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   );
   return {
     app,
+    adminAuthorization: async () => {
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: { username: "admin", password: "correct-horse" },
+      });
+      return `Bearer ${response.json<{ accessToken: string }>().accessToken}`;
+    },
     dataDirectory,
     databasePath,
     close: async () => {

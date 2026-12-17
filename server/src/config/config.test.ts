@@ -10,6 +10,7 @@ describe("loadConfig", () => {
       dataDirectory: "/data",
       databaseUrl: "/data/fotobunker.db",
       admin: undefined,
+      trustProxy: false,
       host: "0.0.0.0",
       port: 3000,
       uploadLimitBytes: 4 * 1024 ** 3,
@@ -57,5 +58,41 @@ describe("loadConfig", () => {
     [{ ...valid, ADMIN_PASSWORD: "secret" }, /ADMIN_USERNAME/],
   ])("rejects a bad value and names the variable", (environment, message) => {
     expect(() => loadConfig(environment)).toThrow(message);
+  });
+});
+
+describe("TRUST_PROXY", () => {
+  it("is off unless set, and a hop count or a list of addresses otherwise", () => {
+    expect(loadConfig(valid).trustProxy).toBe(false);
+    expect(loadConfig({ ...valid, TRUST_PROXY: "1" }).trustProxy).toBe(1);
+    expect(loadConfig({ ...valid, TRUST_PROXY: "loopback, 10.0.0.0/8, ::1" }).trustProxy).toEqual([
+      "loopback",
+      "10.0.0.0/8",
+      "::1",
+    ]);
+  });
+
+  it.each(["true", "0", "11", "10.0.0.0/40", "nonsense,loopback", "1.2.3.4/5/6"])(
+    "rejects %s",
+    (value) => {
+      expect(() => loadConfig({ ...valid, TRUST_PROXY: value })).toThrow(/TRUST_PROXY/);
+    },
+  );
+});
+
+describe("the admin account", () => {
+  it("lowercases the username and keeps the password exactly as written", () => {
+    const config = loadConfig({
+      ...valid,
+      ADMIN_USERNAME: " Admin ",
+      ADMIN_PASSWORD: " a secret ",
+    });
+    expect(config.admin).toEqual({ username: "admin", password: " a secret " });
+  });
+
+  it("rejects a username the users module would not accept", () => {
+    expect(() => loadConfig({ ...valid, ADMIN_USERNAME: "bad name", ADMIN_PASSWORD: "x" })).toThrow(
+      /ADMIN_USERNAME/,
+    );
   });
 });

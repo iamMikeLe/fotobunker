@@ -1,7 +1,6 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { ErrorResponse, HttpError, authenticatedErrors } from "../api/errors.js";
 import { NoContent } from "../api/shared-schemas.js";
-import { requireUser } from "./hooks.js";
 import { loginRateLimit } from "./rate-limit.js";
 import { LoginBody, LogoutBody, RefreshBody, TokenPair } from "./schemas.js";
 
@@ -13,6 +12,7 @@ export const authRoutes: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/auth/login",
     {
+      config: { auth: "public" },
       preHandler: limit,
       schema: {
         tags: ["auth"],
@@ -40,6 +40,7 @@ export const authRoutes: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/auth/refresh",
     {
+      config: { auth: "public" },
       schema: {
         tags: ["auth"],
         operationId: "refreshSession",
@@ -59,7 +60,6 @@ export const authRoutes: FastifyPluginAsyncTypebox = async (app) => {
   app.post(
     "/auth/logout",
     {
-      preHandler: requireUser,
       schema: {
         tags: ["auth"],
         operationId: "logout",
@@ -70,7 +70,11 @@ export const authRoutes: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (request, reply) => {
       if (request.auth === undefined) throw new HttpError(401, "Sign in to continue");
-      await app.auth.logout(request.auth.user.id, request.body.refreshToken);
+      await app.auth.logout(
+        request.auth.user.id,
+        request.auth.sessionId,
+        request.body.refreshToken,
+      );
       return reply.code(204).send(null);
     },
   );

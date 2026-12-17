@@ -53,6 +53,7 @@ async function setup(now = () => new Date("2026-01-01T00:00:00Z")) {
     createdAt: now(),
   });
   const service = createAuthService({ store, now });
+  await service.start();
   return { store, service };
 }
 
@@ -142,9 +143,38 @@ describe("access tokens", () => {
     const userId = store.users[0]?.id;
     if (tokens === undefined || userId === undefined) throw new Error("setup failed");
 
-    await service.logout(userId, tokens.refreshToken);
+    const session = store.sessions[0];
+    if (session === undefined) throw new Error("no session");
+    await service.logout(userId, session.id, tokens.refreshToken);
 
     expect(await service.authenticate(tokens.accessToken)).toBeUndefined();
     expect(await service.refresh(tokens.refreshToken)).toBeUndefined();
+  });
+});
+
+describe("startup", () => {
+  it("fails, and can be retried, when the signing key cannot be stored", async () => {
+    const store = createMemoryStore();
+    const ensureSetting = store.ensureSetting;
+    store.ensureSetting = () => Promise.reject(new Error("database is down"));
+    const service = createAuthService({ store });
+
+    await expect(service.start()).rejects.toThrow("database is down");
+
+    store.ensureSetting = ensureSetting;
+    await service.start();
+    expect(await service.authenticate("v1.x.y")).toBeUndefined();
+  });
+
+  it("refuses to authenticate before it was started", async () => {
+    const service = createAuthService({ store: createMemoryStore() });
+    await expect(service.authenticate("v1.x.y")).rejects.toThrow("not started");
+  });
+});
+
+describe("usernames", () => {
+  it("are matched without regard to case", async () => {
+    const { service } = await setup();
+    expect(await service.login(" ADA ", "correct-horse", "Pixel")).toBeDefined();
   });
 });

@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { User } from "../database/types.js";
-import { verifyPassword } from "./passwords.js";
+import { prepareDecoyHash, verifyPassword } from "./passwords.js";
 import type { AuthStore } from "./store.js";
 import {
   accessTokenSeconds,
@@ -26,12 +26,14 @@ export interface Authenticated {
 }
 
 export interface AuthService {
+  /** Loads the token signing key and the decoy hash; call once, after the migrations. */
+  start: () => Promise<void>;
   /** Tokens for a right password, `undefined` for anything else (the caller cannot tell which part failed). */
   login: (username: string, password: string, deviceName: string) => Promise<TokenSet | undefined>;
   /** Rotates the refresh token. A token that was already used revokes its session. */
   refresh: (refreshToken: string) => Promise<TokenSet | undefined>;
-  /** Revokes the session the refresh token belongs to, if it is the user's own. */
-  logout: (userId: string, refreshToken: string) => Promise<void>;
+  /** Revokes the caller's own session, and the one the refresh token names if it is theirs too. */
+  logout: (userId: string, sessionId: string, refreshToken: string) => Promise<void>;
   /** The user behind an access token, if the token, its session and the user are all still good. */
   authenticate: (accessToken: string) => Promise<Authenticated | undefined>;
 }
@@ -44,18 +46,15 @@ interface Options {
 const signingKeySetting = "access_token_signing_key";
 
 export function createAuthService({ store, now = () => new Date() }: Options): AuthService {
-  let signingKey: Promise<string> | undefined;
-  // The key is created once and kept in the database, so tokens survive a restart.
-  const secret = () =>
-    (signingKey ??= store.ensureSetting(
-      signingKeySetting,
-      randomBytes(32).toString("base64url"),
-      now(),
-    ));
+  let signingKey: string | undefined;
+  const secret = () => {
+    if (signingKey === undefined) throw new Error("The auth service was not started");
+    return signingKey;
+  };
 
-  async function issue(user: User, sessionId: string, refreshToken: string): Promise<TokenSet> {
+  function issue(user: User, sessionId: string, refreshToken: string): TokenSet {
     return {
-      accessToken: createAccessToken(await secret(), { userId: user.id, sessionId }, now()),
+      accessToken: createAccessToken(secret(), { userId: user.id, sessionId }, now()),
       refreshToken,
       expiresInSeconds: accessTokenSeconds,
       userId: user.id,
@@ -64,8 +63,18 @@ export function createAuthService({ store, now = () => new Date() }: Options): A
   }
 
   return {
+    async start() {
+      // Created once and kept in the database, so tokens survive a restart.
+      signingKey = await store.ensureSetting(
+        signingKeySetting,
+        randomBytes(32).toString("base64url"),
+        now(),
+      );
+      await prepareDecoyHash();
+    },
+
     async login(username, password, deviceName) {
-      const user = await store.findUserByUsername(username);
+      const user = await store.findUserByUsername(username.trim().toLowerCase());
       const passwordMatches = await verifyPassword(user?.passwordHash, password);
       if (user === undefined || !passwordMatches || user.disabledAt !== null) return undefined;
       const sessionId = randomUUID();
@@ -108,13 +117,14 @@ export function createAuthService({ store, now = () => new Date() }: Options): A
       return issue(user, session.id, next.token);
     },
 
-    async logout(userId, refreshToken) {
+    async logout(userId, sessionId, refreshToken) {
+      await store.deleteSession(sessionId, userId);
       const presented = readRefreshToken(refreshToken);
       if (presented !== undefined) await store.deleteSession(presented.sessionId, userId);
     },
 
     async authenticate(accessToken) {
-      const claims = readAccessToken(await secret(), accessToken, now());
+      const claims = readAccessToken(secret(), accessToken, now());
       if (claims === undefined) return undefined;
       const session = await store.findSession(claims.sessionId);
       if (session?.userId !== claims.userId) return undefined;

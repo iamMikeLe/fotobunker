@@ -126,7 +126,91 @@ describe("POST /auth/refresh and /auth/logout", () => {
   });
 });
 
+describe("sign-in limits", () => {
+  it("sends Retry-After and refuses a correct password while limited", async () => {
+    const { app } = await start();
+    for (let attempt = 0; attempt < 10; attempt += 1) await login(app, "admin", "wrong-password");
+    const blocked = await login(app, "admin", "correct-horse");
+    expect(blocked.statusCode).toBe(429);
+    expect(Number(blocked.headers["retry-after"])).toBeGreaterThan(0);
+  });
+
+  it("does not let one address lock another address out of the same account", async () => {
+    const { app } = await start();
+    for (let attempt = 0; attempt < 11; attempt += 1) {
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        remoteAddress: "10.1.1.1",
+        payload: { username: "admin", password: "wrong-password" },
+      });
+    }
+    const other = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      remoteAddress: "10.2.2.2",
+      payload: { username: "admin", password: "correct-horse" },
+    });
+    expect(other.statusCode).toBe(200);
+  });
+
+  it("limits guessing at one account spread over many addresses", async () => {
+    const { app } = await start();
+    let last = 0;
+    for (let attempt = 0; attempt < 101; attempt += 1) {
+      last = (
+        await app.inject({
+          method: "POST",
+          url: "/api/v1/auth/login",
+          remoteAddress: `10.3.${String(Math.floor(attempt / 200))}.${String(attempt + 1)}`,
+          payload: { username: "admin", password: "wrong-password" },
+        })
+      ).statusCode;
+    }
+    expect(last).toBe(429);
+  }, 60_000);
+
+  it("treats the username without regard to case", async () => {
+    const { app } = await start();
+    expect((await login(app, "ADMIN")).statusCode).toBe(200);
+  });
+});
+
+describe("logout of the caller's own session", () => {
+  it("revokes the signed-in session even when the body token is malformed", async () => {
+    const { app } = await start();
+    const tokens = (await login(app)).json<Tokens>();
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/logout",
+      headers: { authorization: `Bearer ${tokens.accessToken}` },
+      payload: { refreshToken: "not-a-token" },
+    });
+    expect(response.statusCode).toBe(204);
+    const after = await app.inject({
+      method: "GET",
+      url: "/api/v1/albums",
+      headers: { authorization: `Bearer ${tokens.accessToken}` },
+    });
+    expect(after.statusCode).toBe(401);
+    const refresh = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/refresh",
+      payload: { refreshToken: tokens.refreshToken },
+    });
+    expect(refresh.statusCode).toBe(401);
+  });
+});
+
 describe("first run", () => {
+  it.each([
+    ["the example value", "change-me"],
+    ["a password under 12 characters", "short-pass"],
+  ])("refuses %s as the admin password", async (_name, password) => {
+    const created = await start({ environment: { ADMIN_PASSWORD: password } });
+    await expect(created.app.ready()).rejects.toThrow(/ADMIN_PASSWORD/);
+  });
+
   it("stops with a message when there are no users and no admin variables", async () => {
     const created = await start({
       environment: { ADMIN_USERNAME: undefined, ADMIN_PASSWORD: undefined },

@@ -8,6 +8,11 @@ export function hashPassword(password: string): Promise<string> {
 
 let decoyHash: Promise<string> | undefined;
 
+/** Computes the hash used for unknown usernames; call it at startup so a failure stops the server. */
+export function prepareDecoyHash(): Promise<string> {
+  return (decoyHash ??= hash(randomBytes(16).toString("hex")));
+}
+
 /**
  * Checks a password against a stored hash. With no hash (an unknown user) it still does the same
  * amount of work, so the response time does not reveal whether the username exists.
@@ -16,9 +21,8 @@ export async function verifyPassword(
   storedHash: string | undefined,
   password: string,
 ): Promise<boolean> {
-  decoyHash ??= hash(randomBytes(16).toString("hex"));
   try {
-    const matches = await verify(storedHash ?? (await decoyHash), password);
+    const matches = await verify(storedHash ?? (await prepareDecoyHash()), password);
     return storedHash !== undefined && matches;
   } catch {
     return false; // a malformed stored hash never signs anyone in

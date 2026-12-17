@@ -96,8 +96,13 @@ describe("request validation", () => {
 
 describe("routes that are not built yet", () => {
   it("answer 501 with the error shape", async () => {
-    const { app } = await start();
-    const response = await app.inject({ method: "GET", url: "/api/v1/albums" });
+    const { app, adminAuthorization } = await start();
+    const authorization = await adminAuthorization();
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/v1/albums",
+      headers: { authorization },
+    });
     expect(response.statusCode).toBe(501);
     expect(response.json()).toEqual({
       code: "not_implemented",
@@ -106,11 +111,13 @@ describe("routes that are not built yet", () => {
   });
 
   it("answer 501 for a tus chunk upload", async () => {
-    const { app } = await start();
+    const { app, adminAuthorization } = await start();
+    const authorization = await adminAuthorization();
     const response = await app.inject({
       method: "PATCH",
       url: "/api/v1/uploads/3f2b7c1e-8d4a-4b6e-9c1d-2a5e7f0b9d11",
       headers: {
+        authorization,
         "content-type": "application/offset+octet-stream",
         "tus-resumable": "1.0.0",
         "upload-offset": "0",
@@ -123,20 +130,23 @@ describe("routes that are not built yet", () => {
 
 describe("admin settings request body", () => {
   it("accepts a known preset and reaches the 501 stub", async () => {
-    const { app } = await start();
+    const { app, adminAuthorization } = await start();
+    const authorization = await adminAuthorization();
     const response = await app.inject({
       method: "PATCH",
       url: "/api/v1/admin/settings",
+      headers: { authorization },
       payload: { defaultPreset: "balanced" },
     });
     expect(response.statusCode).toBe(501);
   });
 
   it("rejects an unknown preset with validation_failed", async () => {
-    const { app } = await start();
+    const { app, adminAuthorization } = await start();
     const response = await app.inject({
       method: "PATCH",
       url: "/api/v1/admin/settings",
+      headers: { authorization: await adminAuthorization() },
       payload: { defaultPreset: "nope" },
     });
     expect(response.statusCode).toBe(400);
@@ -263,10 +273,12 @@ describe("byte counts", () => {
   });
 
   it("still accept a byte count above 32 bits in a request", async () => {
-    const { app } = await start();
+    const { app, adminAuthorization } = await start();
+    const authorization = await adminAuthorization();
     const response = await app.inject({
       method: "POST",
       url: "/api/v1/admin/users",
+      headers: { authorization },
       payload: { username: "ana", password: "long-enough", quotaBytes: 5_000_000_000 },
     });
     expect(response.statusCode).toBe(501);
@@ -277,17 +289,24 @@ describe("duplicate check", () => {
   const sha256 = "a".repeat(64);
 
   it("reaches the 501 stub for a valid checksum", async () => {
-    const { app } = await start();
+    const { app, adminAuthorization } = await start();
+    const authorization = await adminAuthorization();
     const response = await app.inject({
       method: "GET",
       url: `/api/v1/media/check?sha256=${sha256}`,
+      headers: { authorization },
     });
     expect(response.statusCode).toBe(501);
   });
 
   it("answers 400 for a checksum that is not 64 lowercase hex characters", async () => {
-    const { app } = await start();
-    const response = await app.inject({ method: "GET", url: "/api/v1/media/check?sha256=XYZ" });
+    const { app, adminAuthorization } = await start();
+    const authorization = await adminAuthorization();
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/v1/media/check?sha256=XYZ",
+      headers: { authorization },
+    });
     expect(response.statusCode).toBe(400);
     expect(response.json<{ code: string }>().code).toBe("validation_failed");
   });

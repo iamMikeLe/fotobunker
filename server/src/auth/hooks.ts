@@ -1,11 +1,15 @@
-import type { FastifyRequest, preHandlerAsyncHookHandler } from "fastify";
+import type { FastifyRequest, onRequestAsyncHookHandler } from "fastify";
 import { HttpError } from "../api/errors.js";
 import type { Authenticated } from "./service.js";
 
 declare module "fastify" {
   interface FastifyRequest {
-    /** Set by `requireUser` and `requireAdmin`. */
+    /** Set for every route that is not public. */
     auth: Authenticated | undefined;
+  }
+  interface FastifyContextConfig {
+    /** `public`: no sign-in needed. `admin`: admins only. Missing: any signed-in user. */
+    auth?: "public" | "admin";
   }
 }
 
@@ -15,17 +19,19 @@ async function authenticate(request: FastifyRequest): Promise<Authenticated> {
   const authenticated =
     token === undefined ? undefined : await request.server.auth.authenticate(token);
   if (authenticated === undefined) throw new HttpError(401, "Sign in to continue");
-  request.auth = authenticated;
   return authenticated;
 }
 
-/** Route hook: the request needs a valid access token of an enabled user. */
-export const requireUser: preHandlerAsyncHookHandler = async (request) => {
-  await authenticate(request);
-};
-
-/** Route hook: like `requireUser`, and the user must be an admin. */
-export const requireAdmin: preHandlerAsyncHookHandler = async (request) => {
-  const { user } = await authenticate(request);
-  if (user.role !== "admin") throw new HttpError(403, "Only an admin can do this");
+/**
+ * Register this on the API scope: every route in it needs a signed-in user, unless its config
+ * says `auth: "public"`, and `auth: "admin"` also needs the admin role.
+ */
+export const authenticateRequest: onRequestAsyncHookHandler = async (request) => {
+  const level = request.routeOptions.config.auth;
+  if (level === "public") return;
+  const authenticated = await authenticate(request);
+  if (level === "admin" && authenticated.user.role !== "admin") {
+    throw new HttpError(403, "Only an admin can do this");
+  }
+  request.auth = authenticated;
 };

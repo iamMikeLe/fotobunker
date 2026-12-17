@@ -33,6 +33,7 @@ export const openapiRoutes = (app: FastifyInstance): void => {
   app.get(
     "/openapi.json",
     {
+      config: { auth: "public" },
       schema: {
         hide: true, // the generated client has no use for the spec itself
         summary: "API contract",
