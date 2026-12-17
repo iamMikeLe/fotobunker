@@ -642,7 +642,8 @@ paths:
                   maxLength: 64
                 password:
                   type: string
-                  minLength: 8
+                  minLength: 12
+                  maxLength: 1024
                 role:
                   $ref: "#/components/schemas/Role"
                 quotaBytes:
@@ -692,10 +693,12 @@ paths:
   /api/v1/admin/users/{id}:
     patch:
       operationId: updateUser
-      summary: Disable or enable a user, reset the password or change the quota (admin
-        only)
+      summary: Disable or enable a user, reset the password, change the role or the
+        quota (admin only)
       tags:
         - users
+      description: The username cannot be changed. The last active admin cannot be
+        disabled or demoted.
       requestBody:
         required: true
         content:
@@ -705,10 +708,14 @@ paths:
               properties:
                 disabled:
                   type: boolean
+                  description: Disabling revokes the user's sessions
                 password:
                   type: string
-                  minLength: 8
+                  minLength: 12
+                  maxLength: 1024
                   description: Resets the password and revokes sessions
+                role:
+                  $ref: "#/components/schemas/Role"
                 quotaBytes:
                   anyOf:
                     - type: integer
@@ -750,6 +757,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
           description: The one error shape every route uses
           content:
             application/json:

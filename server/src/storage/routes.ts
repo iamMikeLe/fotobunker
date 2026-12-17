@@ -1,8 +1,12 @@
 import { adminErrors, authenticatedErrors, notImplemented } from "../api/errors.js";
 import type { RoutePlugin } from "../api/plugin.js";
+import { createUserStore } from "../users/store.js";
+import { buildAdminStorageReport } from "./admin-report.js";
 import { AdminStorage, OwnStorage } from "./schemas.js";
 
 export const storageRoutes: RoutePlugin = (app, _options, done) => {
+  const userStore = createUserStore(app.database);
+
   app.get(
     "/me/storage",
     {
@@ -27,7 +31,7 @@ export const storageRoutes: RoutePlugin = (app, _options, done) => {
         response: { 200: AdminStorage, ...adminErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    () => buildAdminStorageReport(userStore, app.config.dataDirectory),
   );
   done();
 };

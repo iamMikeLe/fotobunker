@@ -157,7 +157,7 @@ describe("updating users", () => {
   });
 
   it("keeps at least one active admin", async () => {
-    const { request, createUser } = await start();
+    const { app, request, login, createUser } = await start();
     const admins = (await request("GET", "/admin/users")).json<{ users: UserResponse[] }>().users;
     const only = admins.find((user) => user.username === "admin");
     if (only === undefined) throw new Error("no admin");
@@ -171,7 +171,16 @@ describe("updating users", () => {
     expect((await request("PATCH", `/admin/users/${only.id}`, { disabled: true })).statusCode).toBe(
       200,
     );
-    const last = await request("PATCH", `/admin/users/${second.id}`, { role: "user" });
+    // The first admin's own sessions are gone now, so the last admin acts for themselves.
+    const { accessToken } = (await login("second", "a-long-password")).json<{
+      accessToken: string;
+    }>();
+    const last = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/admin/users/${second.id}`,
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: { role: "user" },
+    });
     expect(last.statusCode).toBe(409);
   });
 });
@@ -236,7 +245,12 @@ describe("storage report", () => {
     const report = response.json<{
       totalUsedBytes: number;
       freeBytes: number;
-      users: { username: string; usedBytes: number; savedBytes: number; quotaBytes: number | null }[];
+      users: {
+        username: string;
+        usedBytes: number;
+        savedBytes: number;
+        quotaBytes: number | null;
+      }[];
     }>();
     expect(report.totalUsedBytes).toBe(357);
     expect(report.freeBytes).toBeGreaterThan(0);

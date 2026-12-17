@@ -103,9 +103,10 @@ function describeStore(
         });
       }
       await store.deleteSessionsOfUser(first);
-      const remaining = database.dialect === "sqlite"
-        ? database.db.select().from(sqliteSchema.sessions).all()
-        : await database.db.select().from(postgresSchema.sessions);
+      const remaining =
+        database.dialect === "sqlite"
+          ? database.db.select().from(sqliteSchema.sessions).all()
+          : await database.db.select().from(postgresSchema.sessions);
       expect(remaining.map((session) => session.userId)).toEqual([second]);
     });
 

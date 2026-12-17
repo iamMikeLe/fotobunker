@@ -1,9 +1,25 @@
-import { adminErrors, ErrorResponse, notImplemented } from "../api/errors.js";
+import { adminErrors, ErrorResponse } from "../api/errors.js";
 import type { RoutePlugin } from "../api/plugin.js";
 import { IdParameters } from "../api/shared-schemas.js";
+import type { User as UserRow } from "../database/types.js";
+import { createUserService } from "./service.js";
 import { CreateUserBody, UpdateUserBody, User, UserList } from "./schemas.js";
+import { createUserStore } from "./store.js";
+
+function toResponse(user: UserRow) {
+  return {
+    id: user.id,
+    username: user.username,
+    role: user.role,
+    quotaBytes: user.quotaBytes,
+    createdAt: user.createdAt.toISOString(),
+    disabledAt: user.disabledAt?.toISOString() ?? null,
+  };
+}
 
 export const userRoutes: RoutePlugin = (app, _options, done) => {
+  const service = createUserService(createUserStore(app.database));
+
   app.get(
     "/admin/users",
     {
@@ -15,7 +31,7 @@ export const userRoutes: RoutePlugin = (app, _options, done) => {
         response: { 200: UserList, ...adminErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async () => ({ users: (await service.list()).map(toResponse) }),
   );
 
   app.post(
@@ -30,7 +46,7 @@ export const userRoutes: RoutePlugin = (app, _options, done) => {
         response: { 201: User, 409: ErrorResponse, ...adminErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request, reply) => reply.code(201).send(toResponse(await service.create(request.body))),
   );
 
   app.patch(
@@ -40,13 +56,16 @@ export const userRoutes: RoutePlugin = (app, _options, done) => {
       schema: {
         tags: ["users"],
         operationId: "updateUser",
-        summary: "Disable or enable a user, reset the password or change the quota (admin only)",
+        summary:
+          "Disable or enable a user, reset the password, change the role or the quota (admin only)",
+        description:
+          "The username cannot be changed. The last active admin cannot be disabled or demoted.",
         params: IdParameters,
         body: UpdateUserBody,
-        response: { 200: User, 404: ErrorResponse, ...adminErrors },
+        response: { 200: User, 404: ErrorResponse, 409: ErrorResponse, ...adminErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request) => toResponse(await service.update(request.params.id, request.body)),
   );
   done();
 };

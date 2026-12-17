@@ -279,9 +279,9 @@ describe("byte counts", () => {
       method: "POST",
       url: "/api/v1/admin/users",
       headers: { authorization },
-      payload: { username: "ana", password: "long-enough", quotaBytes: 5_000_000_000 },
+      payload: { username: "ana", password: "long-enough-password", quotaBytes: 5_000_000_000 },
     });
-    expect(response.statusCode).toBe(501);
+    expect(response.statusCode).toBe(201);
   });
 });
 
