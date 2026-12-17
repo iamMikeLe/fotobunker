@@ -34,10 +34,18 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      # The server tests read the sample photo and videos stored in Git LFS (about 30 MB)
       - uses: actions/checkout@v4
+
+      # The server tests read the sample photo and videos stored in Git LFS (about 30 MB); the
+      # downloaded objects are cached by the content ids of the files, so a run only downloads
+      # them when a sample changes
+      - name: list the LFS files
+        run: git lfs ls-files --long | cut -d ' ' -f1 | sort > .lfs-files-id
+      - uses: actions/cache@v4
         with:
-          lfs: true
+          path: .git/lfs
+          key: lfs-${{ hashFiles('.lfs-files-id') }}
+      - run: git lfs pull
 
       # The thumbnail and poster tests run ffmpeg and ffprobe, as the Docker image does
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
@@ -86,6 +94,9 @@ jobs:
             --input-type=module \
             -e "await Promise.all([import('sharp'), import('@node-rs/argon2'), import('better-sqlite3')])"
           docker image ls fotobunker-server:ci --format 'image size: {{.Size}}'
+
+      - name: ffmpeg can tone map HDR posters
+        run: docker run --rm --entrypoint ffmpeg fotobunker-server:ci -hide_banner -filters | grep -q zscale
 
       - name: image starts and answers the health check
         run: |

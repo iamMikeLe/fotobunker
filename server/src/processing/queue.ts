@@ -38,7 +38,7 @@ export function createJobQueue(options: JobQueueOptions): JobQueue {
   const pollIntervalMs = options.pollIntervalMs ?? 1000;
   const shutdownGraceMs = options.shutdownGraceMs ?? 10_000;
   const running = new Set<Promise<void>>();
-  const abortController = new AbortController();
+  let abortController = new AbortController();
   let started = false;
   let timer: NodeJS.Timeout | undefined;
   let filling: Promise<void> | undefined;
@@ -94,6 +94,7 @@ export function createJobQueue(options: JobQueueOptions): JobQueue {
     async start() {
       if (started) return;
       await store.recoverRunning(new Date(), retryPolicy.maxAttempts);
+      abortController = new AbortController();
       started = true;
       timer = setInterval(wake, pollIntervalMs);
       timer.unref();

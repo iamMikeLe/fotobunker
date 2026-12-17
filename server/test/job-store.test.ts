@@ -36,20 +36,28 @@ function describeStore(
     const add = (id: string, runAfter = now) =>
       store.insert({ id, type: "test", payload: { id }, runAfter });
 
-    it("claims due jobs once each, oldest first, and counts the attempt", async () => {
-      await add("b", new Date("2025-12-31T00:00:00Z"));
+    it("hands each due job to one claimer when claims run in parallel", async () => {
       await add("a", new Date("2025-12-30T00:00:00Z"));
+      await add("b", new Date("2025-12-31T00:00:00Z"));
       await add("future", later);
-      const [first, second, third] = await Promise.all([
+      // On Postgres these race on separate connections, so which call gets which job is arbitrary.
+      const results = await Promise.all([
         store.claimNext(now),
         store.claimNext(now),
         store.claimNext(now),
       ]);
-      const claimed = [first, second].map((job) => job?.id).sort();
-      expect(claimed).toEqual(["a", "b"]);
-      expect(third).toBeUndefined();
-      expect(first?.status).toBe("running");
-      expect(first?.attempts).toBe(1);
+      const claimed = results.filter((job) => job !== undefined);
+      expect(claimed.map((job) => job.id).sort()).toEqual(["a", "b"]);
+      expect(results.filter((job) => job === undefined)).toHaveLength(1);
+      for (const job of claimed) expect(job).toMatchObject({ status: "running", attempts: 1 });
+    });
+
+    it("claims the job that has waited longest first", async () => {
+      await add("newer", new Date("2025-12-31T00:00:00Z"));
+      await add("older", new Date("2025-12-30T00:00:00Z"));
+      expect((await store.claimNext(now))?.id).toBe("older");
+      expect((await store.claimNext(now))?.id).toBe("newer");
+      expect(await store.claimNext(now)).toBeUndefined();
     });
 
     it("reschedules, completes and fails jobs", async () => {

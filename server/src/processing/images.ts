@@ -1,7 +1,7 @@
 import sharp, { type Sharp } from "sharp";
 
-export const thumbnailLongSide = 400;
-export const previewLongSide = 2048;
+const thumbnailLongSide = 400;
+const previewLongSide = 2048;
 
 const quality = 80;
 

@@ -1,6 +1,7 @@
 import { TypeBoxValidatorCompiler, type TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import Fastify from "fastify";
 import { mkdirSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { albumRoutes } from "./albums/routes.js";
 import { registerApiComponents } from "./api/register-components.js";
@@ -54,9 +55,10 @@ export function buildApp(config: Config) {
   const authService = createAuthService({ store: authStore });
   app.decorate("auth", authService);
   app.decorateRequest("auth", undefined);
+  const temporaryDirectory = join(config.dataDirectory, "cache", ".tmp");
   const jobQueue = createJobQueue({
     database,
-    handlers: createMediaHandlers(createLocalDiskStorage(config.dataDirectory)),
+    handlers: createMediaHandlers(createLocalDiskStorage(config.dataDirectory), temporaryDirectory),
   });
   app.decorate("jobQueue", jobQueue);
   app.addHook("onReady", () => migrateDatabase(database));
@@ -64,7 +66,11 @@ export function buildApp(config: Config) {
     await authService.start();
     await createFirstAdmin(authStore, config.admin, new Date());
   });
-  app.addHook("onReady", () => jobQueue.start());
+  app.addHook("onReady", async () => {
+    // Leftovers of a job that was killed mid-way
+    await rm(temporaryDirectory, { recursive: true, force: true });
+    await jobQueue.start();
+  });
   // Closing runs the hooks in reverse order: the queue stops before the database closes.
   app.addHook("onClose", () => database.close());
   app.addHook("onClose", () => jobQueue.stop());

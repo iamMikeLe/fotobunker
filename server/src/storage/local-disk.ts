@@ -70,6 +70,13 @@ export function createLocalDiskStorage(dataDirectory: string): Storage {
       }
     },
 
+    async localPath(key) {
+      const path = await locate(key);
+      const info = await lstat(path);
+      if (!info.isFile()) throw new StoragePathError("Storage path is not a regular file");
+      return path;
+    },
+
     async delete(key) {
       const path = await locate(key);
       try {

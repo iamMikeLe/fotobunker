@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
@@ -11,6 +11,7 @@ import {
 } from "../src/processing/media-jobs.js";
 import { createJobStore } from "../src/processing/store.js";
 import { createLocalDiskStorage } from "../src/storage/local-disk.js";
+import type { Storage } from "../src/storage/storage.js";
 import { createTestApp, type TestApp } from "./helpers/app.js";
 
 const samples = join(dirname(fileURLToPath(import.meta.url)), "../../samples");
@@ -76,6 +77,26 @@ describe("media jobs", () => {
     expect(thumb).toMatchObject({ width: 400, height: 225 });
   });
 
+  it("turns a photo with EXIF orientation 6 into a portrait thumbnail", async () => {
+    const testApp = await startApp();
+    const rotated = await sharp({
+      create: { width: 600, height: 300, channels: 3, background: "#336699" },
+    })
+      .jpeg()
+      .withMetadata({ orientation: 6 })
+      .toBuffer();
+    await mkdir(join(testApp.dataDirectory, "library/alice"), { recursive: true });
+    await writeFile(join(testApp.dataDirectory, "library/alice/rotated.jpg"), rotated);
+    const id = await enqueueMediaJob(testApp.app.jobQueue, {
+      mediaId: "r1",
+      sourceKey: "library/alice/rotated.jpg",
+      kind: "photo",
+    });
+    expect((await waitForJob(testApp, id)).status).toBe("done");
+    const thumb = await sharp(join(testApp.dataDirectory, "cache/r1/thumb.webp")).metadata();
+    expect(thumb).toMatchObject({ width: 200, height: 400 });
+  });
+
   it("ends a corrupt file as a failed job with its error saved", async () => {
     const testApp = await startApp();
     await mkdir(join(testApp.dataDirectory, "library/alice"), { recursive: true });
@@ -86,7 +107,7 @@ describe("media jobs", () => {
     const storage = createLocalDiskStorage(testApp.dataDirectory);
     const queue = createJobQueue({
       database: testApp.app.database,
-      handlers: createMediaHandlers(storage),
+      handlers: createMediaHandlers(storage, join(testApp.dataDirectory, "cache/.tmp")),
       retryPolicy: { maxAttempts: 2, baseDelayMs: 0, maxDelayMs: 0 },
       pollIntervalMs: 20,
     });
@@ -101,6 +122,38 @@ describe("media jobs", () => {
     expect(job).toMatchObject({ status: "failed", attempts: 2 });
     expect(job.error).toBeTruthy();
     expect(await storage.stat("cache/bad/thumb.webp")).toBeUndefined();
+  });
+
+  it("copies a video below cache/.tmp when the storage has no local path", async () => {
+    const testApp = await startApp();
+    await mkdir(join(testApp.dataDirectory, "library/alice"), { recursive: true });
+    await copyFile(
+      join(samples, "video-portrait.mp4"),
+      join(testApp.dataDirectory, "library/alice/clip.mp4"),
+    );
+    const disk = createLocalDiskStorage(testApp.dataDirectory);
+    const storage: Storage = {
+      write: (key, content) => disk.write(key, content),
+      read: (key, range) => disk.read(key, range),
+      stat: (key) => disk.stat(key),
+      delete: (key) => disk.delete(key),
+    };
+    const queue = createJobQueue({
+      database: testApp.app.database,
+      handlers: createMediaHandlers(storage, join(testApp.dataDirectory, "cache/.tmp")),
+      pollIntervalMs: 20,
+    });
+    await queue.start();
+    const id = await enqueueMediaJob(queue, {
+      mediaId: "c1",
+      sourceKey: "library/alice/clip.mp4",
+      kind: "video",
+    });
+    const job = await waitForJob(testApp, id);
+    await queue.stop();
+    expect(job.status).toBe("done");
+    expect(await storage.stat("cache/c1/thumb.webp")).toBeDefined();
+    expect(await readdir(join(testApp.dataDirectory, "cache/.tmp"))).toEqual([]);
   });
 
   it("rebuilds a cache file that went missing", async () => {

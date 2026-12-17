@@ -1,10 +1,6 @@
 import { execFile } from "node:child_process";
-import { createWriteStream } from "node:fs";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
-import type { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -17,16 +13,22 @@ const toneMapFilter =
   "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0," +
   "zscale=t=bt709:m=bt709:r=tv,format=yuv420p";
 
+const ffmpegTimeoutMs = 120_000;
+const ffprobeTimeoutMs = 30_000;
+
 /**
  * Grabs one frame about a second in (the first frame for a shorter clip) as a PNG. HDR video is tone
- * mapped to SDR, and rotation metadata is applied so the frame is upright. ffmpeg needs a seekable
- * file, so the video is copied to a temporary folder for the duration of the call.
+ * mapped to SDR, and rotation metadata is applied so the frame is upright. A tool that runs past its
+ * timeout is killed and the call fails like any other failure.
  */
-export async function grabPoster(video: Readable, signal: AbortSignal): Promise<Buffer> {
-  const folder = await mkdtemp(join(tmpdir(), "fotobunker-poster-"));
+export async function grabPoster(
+  videoPath: string,
+  temporaryDirectory: string,
+  signal: AbortSignal,
+): Promise<Buffer> {
+  await mkdir(temporaryDirectory, { recursive: true });
+  const folder = await mkdtemp(join(temporaryDirectory, "poster-"));
   try {
-    const videoPath = join(folder, "video");
-    await pipeline(video, createWriteStream(videoPath), { signal });
     const filter = (await isHdr(videoPath, signal)) ? ["-vf", toneMapFilter] : [];
     const posterPath = join(folder, "poster.png");
     for (const seek of ["1", "0"]) {
@@ -45,7 +47,7 @@ export async function grabPoster(video: Readable, signal: AbortSignal): Promise<
           "1",
           posterPath,
         ],
-        { signal },
+        { signal, timeout: ffmpegTimeoutMs, killSignal: "SIGKILL" },
       );
       if ((await stat(posterPath).catch(() => undefined))?.size) return await readFile(posterPath);
     }
@@ -69,7 +71,7 @@ async function isHdr(videoPath: string, signal: AbortSignal): Promise<boolean> {
       "csv=p=0",
       videoPath,
     ],
-    { signal },
+    { signal, timeout: ffprobeTimeoutMs, killSignal: "SIGKILL" },
   );
   return hdrTransfers.has(stdout.trim());
 }

@@ -1,5 +1,9 @@
+import { createWriteStream } from "node:fs";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { Readable } from "node:stream";
 import { buffer } from "node:stream/consumers";
+import { pipeline } from "node:stream/promises";
 import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
 import type { Job } from "../database/types.js";
@@ -48,19 +52,42 @@ export async function enqueueMissingMediaJob(
   return found.every((file) => file !== undefined) ? undefined : enqueueMediaJob(queue, target);
 }
 
-/** The handlers for the queue: one per job type. */
-export function createMediaHandlers(storage: Storage): Record<string, JobHandler> {
+/**
+ * The handlers for the queue: one per job type. ffmpeg needs a seekable file: a storage on a local
+ * disk gives its path, and any other driver's video is copied below `temporaryDirectory` first.
+ */
+export function createMediaHandlers(
+  storage: Storage,
+  temporaryDirectory: string,
+): Record<string, JobHandler> {
   const handle =
     (kind: MediaKind): JobHandler =>
     async (job, signal) => {
       const { mediaId, sourceKey } = readPayload(job);
-      const original = await storage.read(sourceKey);
-      const image = kind === "photo" ? await buffer(original) : await grabPoster(original, signal);
+      const image =
+        kind === "photo"
+          ? await buffer(await storage.read(sourceKey))
+          : await posterOf(sourceKey, signal);
       const { thumbnail, preview } = await makeDerivatives(image);
       const keys = cacheKeys(mediaId);
       await storage.write(keys.preview, Readable.from([preview]));
       await storage.write(keys.thumbnail, Readable.from([thumbnail]));
     };
+  async function posterOf(sourceKey: string, signal: AbortSignal): Promise<Buffer> {
+    if (storage.localPath) {
+      return grabPoster(await storage.localPath(sourceKey), temporaryDirectory, signal);
+    }
+    await mkdir(temporaryDirectory, { recursive: true });
+    const folder = await mkdtemp(join(temporaryDirectory, "copy-"));
+    try {
+      const copyPath = join(folder, "video");
+      await pipeline(await storage.read(sourceKey), createWriteStream(copyPath), { signal });
+      return await grabPoster(copyPath, temporaryDirectory, signal);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
+
   return { [jobTypes.photo]: handle("photo"), [jobTypes.video]: handle("video") };
 }
 
