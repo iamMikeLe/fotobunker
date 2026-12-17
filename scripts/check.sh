@@ -10,7 +10,7 @@ step() {
 step "server: install"
 npm --prefix server ci
 
-for script in typecheck lint format:check test; do
+for script in typecheck lint format:check openapi:check test; do
   step "server: $script"
   npm --prefix server run "$script"
 done

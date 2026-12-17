@@ -14,5 +14,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "test", "eslint.config.js", "drizzle.*.config.ts"]
+  "include": ["src", "test", "scripts", "eslint.config.js", "drizzle.*.config.ts"]
 }
