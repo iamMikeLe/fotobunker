@@ -37,6 +37,8 @@ export const uploadRoutes: RoutePlugin = (app, _options, done) => {
   app.head(
     "/uploads/:id",
     {
+      // The spec leaves HEAD routes out unless a route asks; this is the tus offset request.
+      config: { swagger: { exposeHeadRoute: true } },
       schema: {
         tags: ["uploads"],
         operationId: "getUploadOffset",

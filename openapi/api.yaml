@@ -151,6 +151,29 @@ components:
           $ref: "#/components/schemas/BitrateRange"
         videoBitrate60fps:
           $ref: "#/components/schemas/BitrateRange"
+    Gps:
+      type: object
+      required:
+        - latitude
+        - longitude
+      properties:
+        latitude:
+          type: number
+        longitude:
+          type: number
+    MediaCheck:
+      type: object
+      required:
+        - mediaId
+      properties:
+        mediaId:
+          anyOf:
+            - type: string
+              format: uuid
+              description: Identifier
+            - type: "null"
+          description: The existing item with this checksum; null when the file is not on
+            the server
     MediaItem:
       type: object
       required:
@@ -226,15 +249,7 @@ components:
           description: Null when the original was uploaded unchanged
         gps:
           anyOf:
-            - type: object
-              required:
-                - latitude
-                - longitude
-              properties:
-                latitude:
-                  type: number
-                longitude:
-                  type: number
+            - $ref: "#/components/schemas/Gps"
             - type: "null"
         createdAt:
           type: string
@@ -626,13 +641,7 @@ paths:
                   type: string
                   minLength: 8
                 role:
-                  anyOf:
-                    - type: string
-                      enum:
-                        - admin
-                    - type: string
-                      enum:
-                        - user
+                  $ref: "#/components/schemas/Role"
                 quotaBytes:
                   anyOf:
                     - type: integer
@@ -814,6 +823,65 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/uploads/{id}:
+    head:
+      operationId: getUploadOffset
+      summary: How many bytes of the upload the server has (tus offset)
+      tags:
+        - uploads
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: Upload id from the Location header of the creating request
+        - schema:
+            type: string
+            enum:
+              - 1.0.0
+          in: header
+          name: tus-resumable
+          required: true
+          description: tus protocol version
+      responses:
+        "200":
+          description: Current offset of the upload
+          headers:
+            Upload-Offset:
+              schema:
+                type: string
+              description: Bytes stored so far
+            Upload-Length:
+              schema:
+                type: string
+              description: Total size in bytes
+            Tus-Resumable:
+              schema:
+                type: string
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
     patch:
       operationId: uploadChunk
       summary: Send the next chunk (tus patch)
@@ -880,6 +948,45 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/media/check:
+    get:
+      operationId: checkMedia
+      summary: Skip the upload when this user already has a file with this checksum
+      tags:
+        - media
+      parameters:
+        - schema:
+            type: string
+            pattern: ^[0-9a-f]{64}$
+          in: query
+          name: sha256
+          required: true
+          description: Lowercase hex SHA-256
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaCheck"
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
           description: The one error shape every route uses
           content:
             application/json:
@@ -1722,17 +1829,7 @@ paths:
               type: object
               properties:
                 defaultPreset:
-                  anyOf:
-                    - type: string
-                      enum:
-                        - space_saver
-                    - type: string
-                      enum:
-                        - balanced
-                    - type: string
-                      enum:
-                        - high_quality
-                  description: The preset the phone uses to shrink a file
+                  $ref: "#/components/schemas/PresetName"
               title: UpdateAdminSettingsRequest
       responses:
         "200":

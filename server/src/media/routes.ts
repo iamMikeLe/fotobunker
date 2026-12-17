@@ -4,6 +4,7 @@ import { NoContent } from "../api/shared-schemas.js";
 import {
   binaryResponse,
   CheckQuery,
+  MediaCheck,
   MediaItem,
   MediaPage,
   MediaParameters,
@@ -12,21 +13,15 @@ import {
 } from "./schemas.js";
 
 export const mediaRoutes: RoutePlugin = (app, _options, done) => {
-  app.head(
+  app.get(
     "/media/check",
     {
       schema: {
         tags: ["media"],
         operationId: "checkMedia",
-        summary: "Answers 200 when this user already has a file with this checksum, 404 when not",
+        summary: "Skip the upload when this user already has a file with this checksum",
         querystring: CheckQuery,
-        response: {
-          200: NoContent,
-          404: NoContent,
-          400: ErrorResponse,
-          401: ErrorResponse,
-          501: ErrorResponse,
-        },
+        response: { 200: MediaCheck, ...authenticatedErrors },
       },
     },
     (_request, reply) => notImplemented(reply),

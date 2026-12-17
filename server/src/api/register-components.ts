@@ -1,7 +1,12 @@
 import type { FastifyInstance } from "fastify";
 import { albumComponent, albumListComponent } from "../albums/schemas.js";
 import { tokenPairComponent } from "../auth/schemas.js";
-import { mediaItemComponent, mediaPageComponent } from "../media/schemas.js";
+import {
+  gpsComponent,
+  mediaCheckComponent,
+  mediaItemComponent,
+  mediaPageComponent,
+} from "../media/schemas.js";
 import { healthStatusComponent } from "../health/schemas.js";
 import {
   adminSettingsComponent,
@@ -29,6 +34,8 @@ export function registerApiComponents(app: FastifyInstance): void {
     userComponent,
     presetNameComponent,
     presetComponent,
+    gpsComponent,
+    mediaCheckComponent,
     mediaItemComponent,
     mediaPageComponent,
     albumComponent,

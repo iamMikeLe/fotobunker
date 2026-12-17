@@ -184,6 +184,18 @@ describe("operation ids", () => {
     );
   });
 
+  it("documents the tus offset route as a HEAD with its own id, and no other HEAD", async () => {
+    const document = await loadDocument();
+    const methods = Object.entries(document.paths).flatMap(([path, item]) =>
+      Object.keys(item).map((method) => `${method} ${path}`),
+    );
+    expect(methods.filter((entry) => entry.startsWith("head "))).toEqual([
+      "head /api/v1/uploads/{id}",
+    ]);
+    expect(document.paths["/api/v1/uploads/{id}"]?.["head"]?.operationId).toBe("getUploadOffset");
+    expect(document.paths["/api/v1/media/check"]?.["get"]?.operationId).toBe("checkMedia");
+  });
+
   it("keeps the spec endpoint out of the document", async () => {
     const document = await loadDocument();
     expect(Object.keys(document.paths)).not.toContain("/api/v1/openapi.json");
@@ -207,6 +219,18 @@ describe("named schemas", () => {
     expect(JSON.stringify(document.components.schemas["User"])).toContain(
       "#/components/schemas/Role",
     );
+  });
+
+  it("shares Role, Gps and MediaCheck between requests and responses", async () => {
+    const document = await loadDocument();
+    const createUser = JSON.stringify(
+      document.paths["/api/v1/admin/users"]?.["post"]?.requestBody?.content["application/json"],
+    );
+    expect(createUser).toContain('"role":{"$ref":"#/components/schemas/Role"}');
+    expect(JSON.stringify(document.components.schemas["MediaItem"])).toContain(
+      "#/components/schemas/Gps",
+    );
+    expect(Object.keys(document.components.schemas)).toContain("MediaCheck");
   });
 
   it("titles each request body so the client types are named after it", async () => {
@@ -242,5 +266,25 @@ describe("byte counts", () => {
       payload: { username: "ana", password: "long-enough", quotaBytes: 5_000_000_000 },
     });
     expect(response.statusCode).toBe(501);
+  });
+});
+
+describe("duplicate check", () => {
+  const sha256 = "a".repeat(64);
+
+  it("reaches the 501 stub for a valid checksum", async () => {
+    const { app } = await start();
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/v1/media/check?sha256=${sha256}`,
+    });
+    expect(response.statusCode).toBe(501);
+  });
+
+  it("answers 400 for a checksum that is not 64 lowercase hex characters", async () => {
+    const { app } = await start();
+    const response = await app.inject({ method: "GET", url: "/api/v1/media/check?sha256=XYZ" });
+    expect(response.statusCode).toBe(400);
+    expect(response.json<{ code: string }>().code).toBe("validation_failed");
   });
 });

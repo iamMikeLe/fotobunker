@@ -141,7 +141,7 @@ find and protect them.
 | `POST /auth/refresh`, `POST /auth/logout` | Rotate or revoke the refresh token |
 | `POST /uploads` (tus) | Start a resumable upload with the metadata and checksum |
 | `PATCH /uploads/:id` (tus) | Send the next chunk |
-| `HEAD /media/check?sha256=` | Skip the upload when the file is already on the server |
+| `GET /media/check?sha256=` | Skip the upload when the file is already on the server; answers `{ mediaId }`, null when it is not |
 | `GET /media?before=&limit=` | Timeline page, newest first, cursor-based |
 | `GET /media/:id/thumb`, `/preview`, `/file` | Thumbnail, screen-size preview, full file (video supports HTTP range requests) |
 | `DELETE /media/:id`, `POST /media/:id/restore` | Move to trash, bring back |
