@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import pg from "pg";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openDatabase, type Database } from "../src/database/connection.js";
 import { migrateDatabase } from "../src/database/migrate.js";
 import * as postgresSchema from "../src/database/schema.postgres.js";
@@ -118,22 +118,60 @@ describe("Postgres", () => {
   });
 });
 
+/** A throwaway database per test: the migrator keeps its bookkeeping outside any one schema. */
+async function createPostgresDatabase(baseUrl: string) {
+  const name = `fotobunker_test_${randomUUID().replaceAll("-", "")}`;
+  const admin = new pg.Client({ connectionString: baseUrl });
+  await admin.connect();
+  await admin.query(`create database ${name}`);
+  const url = new URL(baseUrl);
+  url.pathname = `/${name}`;
+  return {
+    admin,
+    name,
+    url: url.toString(),
+    // Call after the pool is closed: wait (bounded) for its backends to go, then drop.
+    drop: async () => {
+      const deadline = Date.now() + 5000;
+      for (;;) {
+        const { rows } = await admin.query("select 1 from pg_stat_activity where datname = $1", [
+          name,
+        ]);
+        if (rows.length === 0 || Date.now() > deadline) break;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      await admin.query(`drop database ${name}`);
+      await admin.end();
+    },
+  };
+}
+
 if (postgresUrl) {
   describeDatabase("Postgres", async () => {
-    // A throwaway database per test: the migrator keeps its bookkeeping outside any one schema.
-    const name = `fotobunker_test_${randomUUID().replaceAll("-", "")}`;
-    const admin = new pg.Client({ connectionString: postgresUrl });
-    await admin.connect();
-    await admin.query(`create database ${name}`);
-    const url = new URL(postgresUrl);
-    url.pathname = `/${name}`;
-    return {
-      database: openDatabase(url.toString()),
-      cleanup: async () => {
-        await admin.query(`drop database ${name} with (force)`);
-        await admin.end();
-      },
-    };
+    const created = await createPostgresDatabase(postgresUrl);
+    return { database: openDatabase(created.url), cleanup: created.drop };
+  });
+
+  describe("Postgres connection loss", () => {
+    it("reports a dropped idle connection and keeps serving queries", async () => {
+      const created = await createPostgresDatabase(postgresUrl);
+      const errors: Error[] = [];
+      const database = openDatabase(created.url, (error) => errors.push(error));
+      try {
+        if (database.dialect !== "postgres") throw new Error("expected a Postgres database");
+        const pid = (await database.db.execute(sql`select pg_backend_pid() as pid`)).rows[0]?.[
+          "pid"
+        ];
+        await created.admin.query("select pg_terminate_backend($1)", [pid]);
+        await vi.waitFor(() => expect(errors).toHaveLength(1));
+
+        const result = await database.db.execute(sql`select 1 as one`);
+        expect(result.rows[0]?.["one"]).toBe(1);
+      } finally {
+        await database.close();
+        await created.drop();
+      }
+    });
   });
 } else {
   console.warn("TEST_POSTGRES_URL is not set: skipping the Postgres database tests");
