@@ -23,7 +23,8 @@ function usernameOf(request: FastifyRequest): string {
  * with `Retry-After`.
  */
 export async function loginRateLimit(app: FastifyInstance): Promise<preHandlerAsyncHookHandler> {
-  await app.register(rateLimit, { global: false });
+  // Keys are capped (username 64 characters), so a large cache holds many addresses and accounts.
+  await app.register(rateLimit, { global: false, cache: 100_000 });
   const limiters = [
     // No key generator: the plugin's default key groups IPv6 addresses by subnet.
     app.createRateLimit({ max: attemptsPerAddress, timeWindow }),
@@ -39,11 +40,10 @@ export async function loginRateLimit(app: FastifyInstance): Promise<preHandlerAs
     }),
   ];
   return async (request) => {
+    // Look first, then count: attempts that are refused do not add to any count.
     let retryAfterSeconds = 0;
-    // Every limiter counts the attempt, even when an earlier one has already refused it.
     for (const limiter of limiters) {
-      const result = await limiter(request);
-      // `isAllowed` is only true for allow-listed keys; a counted request is over the limit when `isExceeded`
+      const result = await limiter(request, { increment: false });
       if (!result.isAllowed && result.isExceeded) {
         retryAfterSeconds = Math.max(retryAfterSeconds, result.ttlInSeconds);
       }
@@ -53,5 +53,6 @@ export async function loginRateLimit(app: FastifyInstance): Promise<preHandlerAs
         "retry-after": String(retryAfterSeconds),
       });
     }
+    for (const limiter of limiters) await limiter(request);
   };
 }

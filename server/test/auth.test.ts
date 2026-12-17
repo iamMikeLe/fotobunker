@@ -170,6 +170,31 @@ describe("sign-in limits", () => {
     expect(last).toBe(429);
   }, 60_000);
 
+  it("does not count refused attempts, so one address cannot exhaust the account's limit", async () => {
+    const { app } = await start();
+    const attempt = (remoteAddress: string, password: string) =>
+      app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        remoteAddress,
+        payload: { username: "admin", password },
+      });
+    for (let count = 0; count < 150; count += 1) await attempt("10.4.4.4", "wrong-password");
+    expect((await attempt("10.5.5.5", "correct-horse")).statusCode).toBe(200);
+  }, 60_000);
+
+  it("rejects an oversized username or password with 400", async () => {
+    const { app } = await start();
+    for (const payload of [
+      { username: "a".repeat(65), password: "x" },
+      { username: "admin", password: "x".repeat(1025) },
+    ]) {
+      const response = await app.inject({ method: "POST", url: "/api/v1/auth/login", payload });
+      expect(response.statusCode).toBe(400);
+      expect(response.json<{ code: string }>().code).toBe("validation_failed");
+    }
+  });
+
   it("treats the username without regard to case", async () => {
     const { app } = await start();
     expect((await login(app, "ADMIN")).statusCode).toBe(200);

@@ -11,10 +11,10 @@ export interface Config {
   /** Both are set, or neither. They are required on a first start with no users, and ignored afterwards. */
   admin: { username: string; password: string } | undefined;
   /**
-   * Which proxies' `X-Forwarded-For` to believe: `false`, a number of hops, or a list of IP
-   * addresses, CIDR ranges and `loopback` / `linklocal` / `uniquelocal`. Never `true`.
+   * Which proxies' `X-Forwarded-For` to believe: `false`, or a list of IP addresses,
+   * CIDR ranges and `loopback` / `linklocal` / `uniquelocal`. Never `true`, never a hop count.
    */
-  trustProxy: false | number | string[];
+  trustProxy: false | string[];
   host: string;
   port: number;
   uploadLimitBytes: number;
@@ -101,17 +101,11 @@ function isTrustedProxyEntry(entry: string): boolean {
 function readTrustProxy(environment: Environment): Config["trustProxy"] {
   const value = read(environment, "TRUST_PROXY");
   if (value === undefined) return false;
-  if (/^\d+$/.test(value)) {
-    const hops = Number(value);
-    if (hops < 1 || hops > 10)
-      throw new ConfigError(`TRUST_PROXY hops must be from 1 to 10, got "${value}"`);
-    return hops;
-  }
   const entries = value.split(",").map((entry) => entry.trim());
   const bad = entries.find((entry) => !isTrustedProxyEntry(entry));
   if (bad !== undefined) {
     throw new ConfigError(
-      `TRUST_PROXY must be a hop count or a comma-separated list of IP addresses, CIDR ranges, loopback, linklocal or uniquelocal; got "${bad}"`,
+      `TRUST_PROXY must be a comma-separated list of IP addresses, CIDR ranges, loopback, linklocal or uniquelocal; got "${bad}"`,
     );
   }
   return entries;

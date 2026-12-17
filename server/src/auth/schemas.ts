@@ -6,8 +6,8 @@ import { Role } from "../users/schemas.js";
 // Request bodies use plain schemas; the title names the generated client type.
 export const LoginBody = Type.Object(
   {
-    username: Type.String({ minLength: 1 }),
-    password: Type.String({ minLength: 1 }),
+    username: Type.String({ minLength: 1, maxLength: 64 }),
+    password: Type.String({ minLength: 1, maxLength: 1024 }),
     deviceName: Type.Optional(
       Type.String({ maxLength: 100, description: "Shown in the session list" }),
     ),

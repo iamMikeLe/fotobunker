@@ -62,9 +62,8 @@ describe("loadConfig", () => {
 });
 
 describe("TRUST_PROXY", () => {
-  it("is off unless set, and a hop count or a list of addresses otherwise", () => {
+  it("is off unless set, and a list of addresses otherwise", () => {
     expect(loadConfig(valid).trustProxy).toBe(false);
-    expect(loadConfig({ ...valid, TRUST_PROXY: "1" }).trustProxy).toBe(1);
     expect(loadConfig({ ...valid, TRUST_PROXY: "loopback, 10.0.0.0/8, ::1" }).trustProxy).toEqual([
       "loopback",
       "10.0.0.0/8",
@@ -72,7 +71,7 @@ describe("TRUST_PROXY", () => {
     ]);
   });
 
-  it.each(["true", "0", "11", "10.0.0.0/40", "nonsense,loopback", "1.2.3.4/5/6"])(
+  it.each(["true", "1", "0", "3", "10.0.0.0/40", "nonsense,loopback", "1.2.3.4/5/6"])(
     "rejects %s",
     (value) => {
       expect(() => loadConfig({ ...valid, TRUST_PROXY: value })).toThrow(/TRUST_PROXY/);

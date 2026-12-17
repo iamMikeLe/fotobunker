@@ -456,9 +456,11 @@ paths:
                 username:
                   type: string
                   minLength: 1
+                  maxLength: 64
                 password:
                   type: string
                   minLength: 1
+                  maxLength: 1024
                 deviceName:
                   type: string
                   maxLength: 100

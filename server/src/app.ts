@@ -29,11 +29,6 @@ declare module "fastify" {
   }
 }
 
-/** Fastify's types leave out the hop count, which proxy-addr supports; a function says the same. */
-function trustProxyOption(setting: Config["trustProxy"]) {
-  return typeof setting === "number" ? (_address: string, hop: number) => hop < setting : setting;
-}
-
 /**
  * Builds the app. The data folder and its `library/` and `cache/` folders are created now; the
  * database migrations run when the app becomes ready, followed by the first admin, and the database closes with the app.
@@ -41,7 +36,7 @@ function trustProxyOption(setting: Config["trustProxy"]) {
 export function buildApp(config: Config) {
   const app = Fastify({
     logger: false,
-    trustProxy: trustProxyOption(config.trustProxy),
+    trustProxy: config.trustProxy,
   }).withTypeProvider<TypeBoxTypeProvider>();
   mkdirSync(join(config.dataDirectory, "library"), { recursive: true });
   mkdirSync(join(config.dataDirectory, "cache"), { recursive: true });
