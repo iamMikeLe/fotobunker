@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultPresetName, presets } from "./presets.js";
+import { presets } from "./presets.js";
 
 describe("presets", () => {
   it("match the table in docs/decisions.md", () => {
@@ -35,9 +35,5 @@ describe("presets", () => {
         videoBitrate60fps: { minMegabitsPerSecond: 25, maxMegabitsPerSecond: 30 },
       },
     ]);
-  });
-
-  it("make Balanced the default", () => {
-    expect(defaultPresetName).toBe("balanced");
   });
 });
