@@ -44,10 +44,10 @@ ffmpeg -v error -y -f lavfi -i "$(detail 3840 2160 60 20),format=yuv420p10le" -t
 # remuxing without re-encoding, so the pixels stay landscape and the file plays as portrait.
 ffmpeg -v error -y -f lavfi -i "$(detail 1920 1080 30 10)" -t 3 "${audio[@]}" \
   -c:v libx264 -preset medium -crf 24 -pix_fmt yuv420p \
+  -x264-params "colorprim=bt709:transfer=bt709:colormatrix=bt709" \
   -color_primaries bt709 -color_trc bt709 -colorspace bt709 \
-  -c:a aac -b:a 128k -shortest -metadata creation_time="2024-06-15T10:32:00Z" \
-  "$work/landscape.mp4"
-ffmpeg -v error -y -display_rotation 270 -i "$work/landscape.mp4" -c copy -movflags +faststart \
-  "$out/video-portrait.mp4"
+  -c:a aac -b:a 128k -shortest "$work/landscape.mp4"
+ffmpeg -v error -y -display_rotation 270 -i "$work/landscape.mp4" -c copy \
+  -metadata creation_time="2024-06-15T10:32:00Z" -movflags +faststart "$out/video-portrait.mp4"
 
 echo "Done:"; ls -l "$out"
