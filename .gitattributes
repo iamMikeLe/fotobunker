@@ -1,0 +1,2 @@
+samples/*.jpg filter=lfs diff=lfs merge=lfs -text
+samples/*.mp4 filter=lfs diff=lfs merge=lfs -text
