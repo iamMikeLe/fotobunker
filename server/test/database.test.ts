@@ -156,14 +156,18 @@ if (postgresUrl) {
     it("reports a dropped idle connection and keeps serving queries", async () => {
       const created = await createPostgresDatabase(postgresUrl);
       const errors: Error[] = [];
-      const database = openDatabase(created.url, (error) => errors.push(error));
+      const database = openDatabase(created.url, (error) => {
+        errors.push(error);
+      });
       try {
         if (database.dialect !== "postgres") throw new Error("expected a Postgres database");
         const pid = (await database.db.execute(sql`select pg_backend_pid() as pid`)).rows[0]?.[
           "pid"
         ];
         await created.admin.query("select pg_terminate_backend($1)", [pid]);
-        await vi.waitFor(() => expect(errors).toHaveLength(1));
+        await vi.waitFor(() => {
+          expect(errors).toHaveLength(1);
+        });
 
         const result = await database.db.execute(sql`select 1 as one`);
         expect(result.rows[0]?.["one"]).toBe(1);

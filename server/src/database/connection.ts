@@ -11,13 +11,23 @@ function isPostgresUrl(target: string): boolean {
   return target.startsWith("postgres://") || target.startsWith("postgresql://");
 }
 
+function reportPoolError(error: Error): void {
+  console.error("database: idle connection failed:", error.message);
+}
+
 /**
  * Opens the database the caller names: a `postgres://` or `postgresql://` URL, or otherwise the
- * path of a SQLite file (created when missing). Call `migrateDatabase` before using it.
+ * path of a SQLite file (created when missing). `onError` receives errors from idle Postgres
+ * connections; the pool reconnects on the next query. Call `migrateDatabase` before using it.
  */
-export function openDatabase(target: string): Database {
+export function openDatabase(
+  target: string,
+  onError: (error: Error) => void = reportPoolError,
+): Database {
   if (isPostgresUrl(target)) {
     const pool = new pg.Pool({ connectionString: target });
+    // An idle connection the server drops emits "error"; without a listener Node would crash.
+    pool.on("error", onError);
     return { dialect: "postgres", db: drizzlePostgres(pool), close: () => pool.end() };
   }
   const sqlite = new BetterSqlite3(target);
