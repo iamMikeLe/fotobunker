@@ -5,7 +5,7 @@ import { Readable } from "node:stream";
 import { buffer } from "node:stream/consumers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createLocalDiskStorage } from "../src/storage/local-disk.js";
-import type { Storage } from "../src/storage/storage.js";
+import { StorageConflictError, StorageRangeError, type Storage } from "../src/storage/storage.js";
 
 const key = "library/alice/2025/06/20250607_080910_01JABC.jpg";
 let folder: string;
@@ -47,10 +47,31 @@ describe("local disk storage", () => {
     expect(await readdir(join(folder, "library", "alice", "2025", "06"))).toEqual([]);
   });
 
-  it("replaces an existing file in one step", async () => {
+  it("replaces an existing cache file", async () => {
+    const cacheKey = "cache/thumbnails/01JABC.webp";
+    await storage.write(cacheKey, Readable.from([Buffer.from("first")]));
+    await storage.write(cacheKey, Readable.from([Buffer.from("second")]));
+    expect(await readFile(join(folder, cacheKey), "utf8")).toBe("second");
+  });
+
+  it("refuses to overwrite a library file and keeps the original", async () => {
     await storage.write(key, Readable.from([Buffer.from("first")]));
-    await storage.write(key, Readable.from([Buffer.from("second")]));
-    expect(await readFile(join(folder, key), "utf8")).toBe("second");
+    await expect(storage.write(key, Readable.from([Buffer.from("second")]))).rejects.toThrow(
+      StorageConflictError,
+    );
+    expect(await readFile(join(folder, key), "utf8")).toBe("first");
+    expect(await readdir(join(folder, "library", "alice", "2025", "06"))).toHaveLength(1);
+  });
+
+  it.each([
+    { start: -1 },
+    { start: 5, end: 4 },
+    { start: 1.5 },
+    { start: 0, end: Number.NaN },
+    { start: Number.POSITIVE_INFINITY },
+  ])("rejects the invalid range %j", async (range) => {
+    await storage.write(key, Readable.from([Buffer.from("0123456789")]));
+    await expect(storage.read(key, range)).rejects.toThrow(StorageRangeError);
   });
 
   it.each([

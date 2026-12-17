@@ -63,6 +63,23 @@ describe("buildMediaPath", () => {
     ).toThrow(StoragePathError);
   });
 
+  it.each(["0999-12-31T00:00:00Z", "+010000-01-01T00:00:00Z"])(
+    "rejects the date %s outside years 1000-9999",
+    (date) => {
+      expect(() => buildMediaPath({ ...base, takenAt: new Date(date), timezone: null })).toThrow(
+        StoragePathError,
+      );
+    },
+  );
+
+  it("rejects uppercase and trailing-dot usernames", () => {
+    for (const username of ["Alice", "alice."]) {
+      expect(() =>
+        buildMediaPath({ ...base, username, takenAt: new Date(0), timezone: null }),
+      ).toThrow(StoragePathError);
+    }
+  });
+
   it("rejects an invalid date", () => {
     expect(() => buildMediaPath({ ...base, takenAt: new Date("nope"), timezone: null })).toThrow(
       StoragePathError,

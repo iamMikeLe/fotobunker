@@ -1,9 +1,10 @@
 import { posix, resolve, sep } from "node:path";
+import { usernamePattern } from "../users/schemas.js";
 
 /** Thrown when a username, media id, extension, date or path cannot be used to build a safe path. */
 export class StoragePathError extends Error {}
 
-const usernamePattern = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+const usernameRegExp = new RegExp(usernamePattern);
 const mediaIdPattern = /^[a-z0-9_-]{1,64}$/i;
 const extensionPattern = /^[a-z0-9]{1,8}$/i;
 
@@ -19,15 +20,16 @@ export interface MediaPathInput {
 
 /** `library/<username>/<yyyy>/<mm>/<yyyymmdd>_<hhmmss>_<media id>.<ext>`, with the date in the photo's own zone. */
 export function buildMediaPath(input: MediaPathInput): string {
-  if (!usernamePattern.test(input.username) || input.username.endsWith(".")) {
+  if (!usernameRegExp.test(input.username)) {
     throw new StoragePathError("Invalid username for a storage path");
   }
   if (!mediaIdPattern.test(input.mediaId))
     throw new StoragePathError("Invalid media id for a storage path");
   if (!extensionPattern.test(input.extension))
     throw new StoragePathError("Invalid file extension for a storage path");
-  if (Number.isNaN(input.takenAt.getTime()))
-    throw new StoragePathError("Invalid date for a storage path");
+  const utcYear = input.takenAt.getUTCFullYear();
+  if (Number.isNaN(utcYear) || utcYear < 1000 || utcYear > 9999)
+    throw new StoragePathError("Invalid date for a storage path (year must be 1000-9999)");
 
   const { year, month, day, hour, minute, second } = localDateParts(input.takenAt, input.timezone);
   const extension = input.extension.toLowerCase();

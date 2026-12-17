@@ -1,5 +1,11 @@
 import type { Readable } from "node:stream";
 
+/** Thrown when a byte range is negative, reversed or not whole numbers. */
+export class StorageRangeError extends Error {}
+
+/** Thrown when a write would replace an existing library file. */
+export class StorageConflictError extends Error {}
+
 /** An inclusive byte range, as in an HTTP `Range` header. Without `end` it runs to the end of the file. */
 export interface ByteRange {
   start: number;
@@ -12,9 +18,12 @@ export interface ByteRange {
  * The local disk driver is the only one today; an S3 driver can implement the same interface.
  */
 export interface Storage {
-  /** Stores the stream under the key; the file appears complete or not at all. Replaces an existing file. */
+  /**
+   * Stores the stream under the key; the file appears complete or not at all.
+   * Library files are never overwritten (rejects with `StorageConflictError`); `cache/` files are replaced.
+   */
   write(key: string, content: Readable): Promise<{ bytes: number }>;
-  /** Rejects when the file does not exist. */
+  /** Rejects with `StorageRangeError` for an invalid range, and when the file does not exist. */
   read(key: string, range?: ByteRange): Promise<Readable>;
   /** Resolves to `undefined` when the file does not exist. */
   stat(key: string): Promise<{ bytes: number } | undefined>;
