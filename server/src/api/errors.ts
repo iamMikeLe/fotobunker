@@ -21,6 +21,16 @@ interface ErrorBody {
   message: string;
 }
 
+/** Throw this from a handler or hook to answer with `statusCode` and the error shape. */
+export class HttpError extends Error {
+  constructor(
+    readonly statusCode: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 /** Responses every authenticated route can give, plus 501 for routes not built yet. */
 export const authenticatedErrors = {
   400: ErrorResponse,

@@ -6,7 +6,7 @@ export interface Config {
   dataDirectory: string;
   /** A `postgres://` URL, or the path of the SQLite file. */
   databaseUrl: string;
-  /** Both are set, or neither. They create the first admin on a first start with no users and are ignored afterwards. */
+  /** Both are set, or neither. They are required on a first start with no users, and ignored afterwards. */
   admin: { username: string; password: string } | undefined;
   host: string;
   port: number;

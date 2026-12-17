@@ -128,9 +128,10 @@ describe("access tokens", () => {
     const { service } = await setup();
     const tokens = await service.login("ada", "correct-horse", "Pixel");
     if (tokens === undefined) throw new Error("login failed");
-    const [version, payload, signature] = tokens.accessToken.split(".");
-    const forged = Buffer.from(JSON.stringify({ sub: randomUUID(), sid: randomUUID(), exp: 9e12 }))
-      .toString("base64url");
+    const [version = "", payload = "", signature = ""] = tokens.accessToken.split(".");
+    const forged = Buffer.from(
+      JSON.stringify({ sub: randomUUID(), sid: randomUUID(), exp: 9e12 }),
+    ).toString("base64url");
     expect(await service.authenticate(`${version}.${forged}.${signature}`)).toBeUndefined();
     expect(await service.authenticate(`${version}.${payload}.AAAA`)).toBeUndefined();
   });

@@ -6,6 +6,9 @@ import { albumRoutes } from "./albums/routes.js";
 import { registerApiComponents } from "./api/register-components.js";
 import { registerErrorHandling } from "./api/errors.js";
 import { openapiRoutes, registerOpenapi } from "./api/openapi.js";
+import { createFirstAdmin } from "./auth/first-run.js";
+import { createAuthService, type AuthService } from "./auth/service.js";
+import { createAuthStore } from "./auth/store.js";
 import { authRoutes } from "./auth/routes.js";
 import type { Config } from "./config/config.js";
 import { openDatabase, type Database } from "./database/connection.js";
@@ -21,12 +24,13 @@ declare module "fastify" {
   interface FastifyInstance {
     config: Config;
     database: Database;
+    auth: AuthService;
   }
 }
 
 /**
  * Builds the app. The data folder and its `library/` and `cache/` folders are created now; the
- * database migrations run when the app becomes ready, and the database closes with the app.
+ * database migrations run when the app becomes ready, followed by the first admin, and the database closes with the app.
  */
 export function buildApp(config: Config) {
   const app = Fastify({ logger: false }).withTypeProvider<TypeBoxTypeProvider>();
@@ -37,7 +41,11 @@ export function buildApp(config: Config) {
   });
   app.decorate("config", config);
   app.decorate("database", { getter: () => database });
+  const authStore = createAuthStore(database);
+  app.decorate("auth", createAuthService({ store: authStore }));
+  app.decorateRequest("auth", undefined);
   app.addHook("onReady", () => migrateDatabase(database));
+  app.addHook("onReady", () => createFirstAdmin(authStore, config.admin, new Date()));
   app.addHook("onClose", () => database.close());
   app.setValidatorCompiler(TypeBoxValidatorCompiler);
 
