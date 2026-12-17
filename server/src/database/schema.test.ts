@@ -1,10 +1,4 @@
-import {
-  getTableColumns,
-  getTableName,
-  is,
-  Table,
-  type InferSelectModel,
-} from "drizzle-orm";
+import { getTableColumns, getTableName, is, Table, type InferSelectModel } from "drizzle-orm";
 import { getTableConfig as getPostgresTableConfig } from "drizzle-orm/pg-core";
 import { getTableConfig as getSqliteTableConfig } from "drizzle-orm/sqlite-core";
 import { describe, expect, expectTypeOf, it } from "vitest";
