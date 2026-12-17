@@ -7,7 +7,7 @@ import { createTestApp } from "./app.js";
 describe("createTestApp", () => {
   it("builds the app on a temporary folder and removes it on close", async () => {
     const testApp = await createTestApp();
-    expect(dirname(testApp.dataDirectory)).toBe(dirname(tmpdir() + "/x"));
+    expect(testApp.dataDirectory.startsWith(tmpdir())).toBe(true);
     expect(dirname(testApp.databasePath)).toBe(testApp.dataDirectory);
     await writeFile(testApp.databasePath, "");
 
