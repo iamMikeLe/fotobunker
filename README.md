@@ -23,6 +23,18 @@ android/    Android app
 docs/       self-hosting and API docs
 ```
 
+## Development
+
+Needs Node 24 (`.nvmrc`), JDK 21 and the Android SDK. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+- `npm --prefix server ci` - install the server's dependencies
+- `npm --prefix server run dev` - run the server on port 3000 against a temporary data folder
+  (`curl localhost:3000/api/v1/health`)
+- `npm --prefix server run typecheck`, `run lint`, `run format:check`, `test` - server checks
+- `./gradlew -p android assembleDebug` - build the Android app; checks:
+  `./gradlew -p android ktlintCheck lintDebug testDebugUnitTest`
+- `scripts/check.sh` - all of the above in order; must pass before a PR
+
 ## License
 
 [AGPL-3.0](LICENSE)

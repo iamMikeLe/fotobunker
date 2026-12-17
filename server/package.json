@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "tsx watch src/main.ts",
+    "dev": "DATA_DIR=$(mktemp -d) tsx watch src/main.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format:check": "prettier --check .",
