@@ -4,6 +4,11 @@ import { Type } from "typebox";
 
 export function registerOpenapi(app: FastifyInstance): void {
   app.register(swagger, {
+    // Name each component after its `$id` (`MediaItem`) instead of the default `def-0`.
+    refResolver: {
+      buildLocalReference: (json, _baseUri, _fragment, index) =>
+        typeof json.$id === "string" ? json.$id : `def-${String(index)}`,
+    },
     openapi: {
       openapi: "3.1.0",
       info: {

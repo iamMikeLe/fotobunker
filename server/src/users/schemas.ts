@@ -1,16 +1,21 @@
 import { Type } from "typebox";
+import { component } from "../api/components.js";
 import { Bytes, Id, Timestamp } from "../api/shared-schemas.js";
 
 const Role = Type.Union([Type.Literal("admin"), Type.Literal("user")]);
 
-export const User = Type.Object({
-  id: Id,
-  username: Type.String(),
-  role: Role,
-  quotaBytes: Type.Union([Bytes, Type.Null()], { description: "Null means no limit" }),
-  createdAt: Timestamp,
-  disabledAt: Type.Union([Timestamp, Type.Null()]),
-});
+export const userComponent = component(
+  "User",
+  Type.Object({
+    id: Id,
+    username: Type.String(),
+    role: Role,
+    quotaBytes: Type.Union([Bytes, Type.Null()], { description: "Null means no limit" }),
+    createdAt: Timestamp,
+    disabledAt: Type.Union([Timestamp, Type.Null()]),
+  }),
+);
+export const User = userComponent.ref;
 
 export const UserList = Type.Object({ users: Type.Array(User) });
 

@@ -1,16 +1,25 @@
 import type { FastifyError, FastifyInstance, FastifyReply } from "fastify";
-import { Type, type Static } from "typebox";
+import { Type } from "typebox";
+import { component } from "./components.js";
 
-export const ErrorResponse = Type.Object(
-  {
-    code: Type.String({
-      description: "Stable machine-readable code, for example `validation_failed`",
-    }),
-    message: Type.String({ description: "Human-readable explanation" }),
-  },
-  { title: "ErrorResponse", description: "The one error shape every route uses" },
+export const errorResponseComponent = component(
+  "ErrorResponse",
+  Type.Object(
+    {
+      code: Type.String({
+        description: "Stable machine-readable code, for example `validation_failed`",
+      }),
+      message: Type.String({ description: "Human-readable explanation" }),
+    },
+    { description: "The one error shape every route uses" },
+  ),
 );
-export type ErrorResponse = Static<typeof ErrorResponse>;
+export const ErrorResponse = errorResponseComponent.ref;
+
+interface ErrorBody {
+  code: string;
+  message: string;
+}
 
 /** Responses every authenticated route can give, plus 501 for routes not built yet. */
 export const authenticatedErrors = {
@@ -22,7 +31,7 @@ export const authenticatedErrors = {
 export const adminErrors = { ...authenticatedErrors, 403: ErrorResponse } as const;
 
 /** Handler body for a route that is in the contract but not built yet. */
-export function notImplemented(reply: Pick<FastifyReply, "code">): ErrorResponse {
+export function notImplemented(reply: Pick<FastifyReply, "code">): ErrorBody {
   reply.code(501);
   return { code: "not_implemented", message: "This route is not built yet" };
 }

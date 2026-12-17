@@ -1,20 +1,43 @@
 import { Type } from "typebox";
+import { component } from "../api/components.js";
 
-export const PresetName = Type.Union(
-  [Type.Literal("space_saver"), Type.Literal("balanced"), Type.Literal("high_quality")],
-  { description: "The preset the phone uses to shrink a file" },
+export const presetNameComponent = component(
+  "PresetName",
+  Type.Union(
+    [Type.Literal("space_saver"), Type.Literal("balanced"), Type.Literal("high_quality")],
+    { description: "The preset the phone uses to shrink a file" },
+  ),
+);
+export const PresetName = presetNameComponent.ref;
+
+const BitrateRange = Type.Object(
+  {
+    minMegabitsPerSecond: Type.Number({ minimum: 0 }),
+    maxMegabitsPerSecond: Type.Number({ minimum: 0 }),
+  },
+  { description: "Variable bitrate range; min equals max when the preset names one value" },
 );
 
-export const Preset = Type.Object({
-  name: PresetName,
-  label: Type.String(),
-  photoLongSidePixels: Type.Union([Type.Integer({ minimum: 1 }), Type.Null()], {
-    description: "Null keeps the full size",
+export const presetComponent = component(
+  "Preset",
+  Type.Object({
+    name: PresetName,
+    label: Type.String(),
+    photoLongSidePixels: Type.Union([Type.Integer({ minimum: 1 }), Type.Null()], {
+      description: "Null keeps the full size",
+    }),
+    photoWebpQuality: Type.Integer({ minimum: 1, maximum: 100, description: "WebP quality" }),
+    hdrPhotoJpegQuality: Type.Integer({
+      minimum: 1,
+      maximum: 100,
+      description: "Ultra HDR JPEG quality, used for HDR photos on Android 14 and later",
+    }),
+    videoHeightPixels: Type.Integer({ minimum: 1, description: "HEVC output height" }),
+    videoBitrate30fps: BitrateRange,
+    videoBitrate60fps: BitrateRange,
   }),
-  photoQuality: Type.Integer({ minimum: 1, maximum: 100 }),
-  videoHeightPixels: Type.Integer({ minimum: 1 }),
-  videoMaxMegabitsPerSecond: Type.Integer({ minimum: 1 }),
-});
+);
+export const Preset = presetComponent.ref;
 
 export const PresetList = Type.Object({
   defaultPreset: PresetName,

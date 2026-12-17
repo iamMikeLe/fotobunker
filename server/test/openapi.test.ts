@@ -33,6 +33,51 @@ describe("GET /api/v1/openapi.json", () => {
   });
 });
 
+describe("named components", () => {
+  it("lists MediaItem once and the timeline route points at it", async () => {
+    const { app } = await start();
+    const response = await app.inject({ method: "GET", url: "/api/v1/openapi.json" });
+    const document = response.json<{
+      components: { schemas: Record<string, unknown> };
+      paths: Record<string, unknown>;
+    }>();
+    expect(Object.keys(document.components.schemas)).toEqual(
+      expect.arrayContaining([
+        "ErrorResponse",
+        "MediaItem",
+        "MediaPage",
+        "Album",
+        "User",
+        "Preset",
+        "TokenPair",
+      ]),
+    );
+    const timeline = JSON.stringify(document.paths["/api/v1/media"]);
+    expect(timeline).toContain("#/components/schemas/MediaPage");
+    expect(JSON.stringify(document.components.schemas["MediaPage"])).toContain(
+      "#/components/schemas/MediaItem",
+    );
+  });
+
+  it("describes bitrates for 30 and 60 fps and an HDR photo quality in Preset", async () => {
+    const { app } = await start();
+    const response = await app.inject({ method: "GET", url: "/api/v1/openapi.json" });
+    const preset = JSON.stringify(
+      response.json<{ components: { schemas: Record<string, unknown> } }>().components.schemas[
+        "Preset"
+      ],
+    );
+    for (const key of [
+      "videoBitrate30fps",
+      "videoBitrate60fps",
+      "hdrPhotoJpegQuality",
+      "photoWebpQuality",
+    ]) {
+      expect(preset).toContain(key);
+    }
+  });
+});
+
 describe("request validation", () => {
   it("answers 400 with the error shape when the body breaks the schema", async () => {
     const { app } = await start();

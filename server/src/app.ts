@@ -1,6 +1,7 @@
 import { TypeBoxValidatorCompiler, type TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import Fastify from "fastify";
 import { albumRoutes } from "./albums/routes.js";
+import { registerApiComponents } from "./api/register-components.js";
 import { registerErrorHandling } from "./api/errors.js";
 import { openapiRoutes, registerOpenapi } from "./api/openapi.js";
 import { authRoutes } from "./auth/routes.js";
@@ -18,6 +19,7 @@ export function buildApp() {
   registerErrorHandling(app);
 
   registerOpenapi(app);
+  registerApiComponents(app);
   app.register(
     (api, _options, done) => {
       api.register(healthRoutes);
