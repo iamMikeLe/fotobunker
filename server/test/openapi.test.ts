@@ -143,3 +143,104 @@ describe("admin settings request body", () => {
     expect(response.json<{ code: string }>().code).toBe("validation_failed");
   });
 });
+
+interface Operation {
+  operationId?: string;
+  requestBody?: { content: Record<string, { schema: { title?: string; $ref?: string } }> };
+}
+interface Document {
+  paths: Record<string, Record<string, Operation>>;
+  components: { schemas: Record<string, Record<string, unknown>> };
+}
+
+async function loadDocument(): Promise<Document> {
+  const { app } = await start();
+  const response = await app.inject({ method: "GET", url: "/api/v1/openapi.json" });
+  return response.json<Document>();
+}
+
+describe("operation ids", () => {
+  it("gives every operation a unique id and names the ones the client calls first", async () => {
+    const document = await loadDocument();
+    const ids = Object.values(document.paths).flatMap((methods) =>
+      Object.values(methods).map((operation) => operation.operationId),
+    );
+    expect(ids.length).toBeGreaterThan(20);
+    expect(ids.every((id) => typeof id === "string" && /^[a-z][A-Za-z0-9]*$/.test(id))).toBe(true);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        "login",
+        "refreshSession",
+        "logout",
+        "listMedia",
+        "getMediaThumbnail",
+        "listAlbums",
+        "addMediaToAlbum",
+        "getMyStorage",
+        "getAdminSettings",
+        "updateAdminSettings",
+      ]),
+    );
+  });
+
+  it("keeps the spec endpoint out of the document", async () => {
+    const document = await loadDocument();
+    expect(Object.keys(document.paths)).not.toContain("/api/v1/openapi.json");
+  });
+});
+
+describe("named schemas", () => {
+  it("lists the shared response bodies and the role once", async () => {
+    const document = await loadDocument();
+    expect(Object.keys(document.components.schemas)).toEqual(
+      expect.arrayContaining([
+        "Role",
+        "AlbumList",
+        "PresetList",
+        "StorageUsage",
+        "AdminStorageUsage",
+        "AdminSettings",
+        "UserList",
+      ]),
+    );
+    expect(JSON.stringify(document.components.schemas["User"])).toContain(
+      "#/components/schemas/Role",
+    );
+  });
+
+  it("titles each request body so the client types are named after it", async () => {
+    const document = await loadDocument();
+    const title = (path: string, method: string): string | undefined =>
+      document.paths[path]?.[method]?.requestBody?.content["application/json"]?.schema.title;
+    expect(title("/api/v1/auth/login", "post")).toBe("LoginRequest");
+    expect(title("/api/v1/auth/refresh", "post")).toBe("RefreshRequest");
+    expect(title("/api/v1/auth/logout", "post")).toBe("LogoutRequest");
+    expect(title("/api/v1/albums/{id}/media", "post")).toBe("AddMediaToAlbumRequest");
+  });
+});
+
+describe("byte counts", () => {
+  it("are 64-bit integers", async () => {
+    const document = await loadDocument();
+    const properties = (name: string): unknown => document.components.schemas[name]?.["properties"];
+    const int64 = { type: "integer", format: "int64", minimum: 0 };
+    expect(properties("MediaItem")).toMatchObject({ bytes: int64, originalBytes: int64 });
+    expect(properties("StorageUsage")).toMatchObject({ usedBytes: int64, savedBytes: int64 });
+    expect(properties("AdminStorageUsage")).toMatchObject({
+      totalUsedBytes: int64,
+      freeBytes: int64,
+    });
+    expect(JSON.stringify(document.components.schemas["User"])).toContain('"format":"int64"');
+  });
+
+  it("still accept a byte count above 32 bits in a request", async () => {
+    const { app } = await start();
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/v1/admin/users",
+      payload: { username: "ana", password: "long-enough", quotaBytes: 5_000_000_000 },
+    });
+    expect(response.statusCode).toBe(501);
+  });
+});
