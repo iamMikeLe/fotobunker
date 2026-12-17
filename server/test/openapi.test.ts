@@ -129,7 +129,7 @@ describe("routes that are not built yet", () => {
 });
 
 describe("admin settings request body", () => {
-  it("accepts a known preset and reaches the 501 stub", async () => {
+  it("accepts a known preset", async () => {
     const { app, adminAuthorization } = await start();
     const authorization = await adminAuthorization();
     const response = await app.inject({
@@ -138,7 +138,7 @@ describe("admin settings request body", () => {
       headers: { authorization },
       payload: { defaultPreset: "balanced" },
     });
-    expect(response.statusCode).toBe(501);
+    expect(response.statusCode).toBe(200);
   });
 
   it("rejects an unknown preset with validation_failed", async () => {
