@@ -55,7 +55,8 @@ async function runSample(sample: string, kind: "photo" | "video") {
   };
 }
 
-describe("media jobs", () => {
+// Tone mapping a 4K clip on a slow CI machine takes a few seconds
+describe("media jobs", { timeout: 60_000 }, () => {
   it("makes a thumbnail and a preview of a photo", async () => {
     const { job, thumb, preview } = await runSample("photo-sdr.jpg", "photo");
     expect(job.status).toBe("done");
