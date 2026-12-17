@@ -1,0 +1,130 @@
+package app.fotobunker.session
+
+import app.fotobunker.api.ApiClientFactory
+import app.fotobunker.api.ApiModule
+import app.fotobunker.api.generated.model.Role
+import app.fotobunker.signin.ServerAddressError
+import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import java.util.UUID
+
+class SessionRepositoryTest {
+    private val server = MockWebServer()
+    private val store = InMemorySessionStore()
+    private val plainClient = OkHttpClient()
+    private val json = ApiModule.provideJson()
+    private val userId = UUID.randomUUID()
+    private val address get() = "http://localhost:${server.port}"
+
+    private fun repository() =
+        ServerSessionRepository(
+            store = store,
+            plainFactory = ApiClientFactory(plainClient, json),
+            bearerFactory = ApiClientFactory(plainClient.newBuilder().addInterceptor(BearerInterceptor(store)).build(), json),
+            allowLocalHttp = true,
+            deviceName = "Test phone",
+        )
+
+    private fun tokenBody() =
+        """{"accessToken":"access-1","refreshToken":"refresh-1","expiresInSeconds":900,"userId":"$userId","role":"admin"}"""
+
+    @Before
+    fun startServer() {
+        server.start()
+    }
+
+    @After
+    fun stopServer() {
+        server.shutdown()
+    }
+
+    @Test
+    fun `sign in stores the tokens and the server address`() =
+        runTest {
+            server.enqueue(MockResponse().setBody(tokenBody()))
+
+            val result = repository().signIn("$address/", "mike", "secret")
+
+            assertEquals(SignInResult.Success, result)
+            assertEquals(Session(address, "access-1", "refresh-1", userId, Role.ADMIN), store.current())
+            val request = server.takeRequest()
+            assertEquals("/api/v1/auth/login", request.path)
+            assertEquals(true, request.body.readUtf8().contains("\"deviceName\":\"Test phone\""))
+        }
+
+    @Test
+    fun `a 401 is the wrong password error and stores nothing`() =
+        runTest {
+            server.enqueue(MockResponse().setResponseCode(401).setBody("""{"code":"invalid_credentials","message":"No"}"""))
+
+            val result = repository().signIn(address, "mike", "wrong")
+
+            assertEquals(SignInResult.WrongCredentials, result)
+            assertNull(store.current())
+        }
+
+    @Test
+    fun `a 429 reports how long to wait`() =
+        runTest {
+            server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "30").setBody("""{"code":"rate_limited","message":"Slow"}"""))
+
+            assertEquals(SignInResult.RateLimited(30), repository().signIn(address, "mike", "secret"))
+        }
+
+    @Test
+    fun `an unreachable server is reported`() =
+        runTest {
+            server.shutdown()
+
+            assertEquals(SignInResult.Unreachable, repository().signIn(address, "mike", "secret"))
+        }
+
+    @Test
+    fun `plain http to another host is refused without any request`() =
+        runTest {
+            val result = repository().signIn("http://example.com", "mike", "secret")
+
+            assertEquals(SignInResult.InvalidAddress(ServerAddressError.INSECURE_HTTP), result)
+            assertEquals(0, server.requestCount)
+        }
+
+    @Test
+    fun `a reply that is not from a Fotobunker server is a server error`() =
+        runTest {
+            server.enqueue(MockResponse().setBody("<html>hello</html>"))
+
+            assertEquals(SignInResult.ServerError, repository().signIn(address, "mike", "secret"))
+        }
+
+    @Test
+    fun `sign out revokes the session on the server and clears it`() =
+        runTest {
+            store.save(Session(address, "access-1", "refresh-1", userId, Role.USER))
+            server.enqueue(MockResponse().setResponseCode(204))
+
+            repository().signOut()
+
+            assertNull(store.current())
+            val request = server.takeRequest()
+            assertEquals("/api/v1/auth/logout", request.path)
+            assertEquals("Bearer access-1", request.getHeader("Authorization"))
+        }
+
+    @Test
+    fun `sign out clears the session even when the server is unreachable`() =
+        runTest {
+            store.save(Session(address, "access-1", "refresh-1", userId, Role.USER))
+            server.shutdown()
+
+            repository().signOut()
+
+            assertNull(store.current())
+        }
+}

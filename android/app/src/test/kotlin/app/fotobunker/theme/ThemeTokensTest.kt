@@ -1,0 +1,70 @@
+package app.fotobunker.theme
+
+import androidx.compose.ui.graphics.Color
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.io.File
+
+/** Keeps the Compose palettes in step with the tokens in docs/design/theme.css. */
+class ThemeTokensTest {
+    private val css = File("../../docs/design/theme.css").readText()
+
+    private fun token(
+        theme: String,
+        name: String,
+    ): String {
+        val block = css.substringAfter(".theme-$theme {").substringBefore("}")
+        return Regex("--$name:\\s*([^;]+);").find(block)!!.groupValues[1].trim() // test: a missing token should fail loudly
+    }
+
+    private fun color(
+        theme: String,
+        name: String,
+    ) = Color(("FF" + token(theme, "color-$name").removePrefix("#")).toLong(16))
+
+    private fun check(
+        theme: String,
+        colors: FotobunkerColors,
+    ) {
+        assertEquals(color(theme, "background"), colors.background)
+        assertEquals(color(theme, "surface"), colors.surface)
+        assertEquals(color(theme, "surface-muted"), colors.surfaceMuted)
+        assertEquals(color(theme, "chip"), colors.chip)
+        assertEquals(color(theme, "track"), colors.track)
+        assertEquals(color(theme, "border"), colors.border)
+        assertEquals(color(theme, "border-strong"), colors.borderStrong)
+        assertEquals(color(theme, "divider"), colors.divider)
+        assertEquals(color(theme, "text"), colors.text)
+        assertEquals(color(theme, "text-muted"), colors.textMuted)
+        assertEquals(color(theme, "accent"), colors.accent)
+        assertEquals(color(theme, "on-accent"), colors.onAccent)
+        assertEquals(color(theme, "accent-on-dark"), colors.accentOnDark)
+        assertEquals(color(theme, "switch-off"), colors.switchOff)
+        assertEquals(color(theme, "knob"), colors.knob)
+        assertEquals(9, colors.tiles.size)
+        colors.tiles.forEachIndexed { index, tile ->
+            assertEquals(Color(("FF" + token(theme, "tile-${index + 1}").removePrefix("#")).toLong(16)), tile)
+        }
+    }
+
+    @Test
+    fun `light palette matches theme css`() = check("light", lightPalette)
+
+    @Test
+    fun `dark palette matches theme css`() = check("dark", darkPalette)
+
+    @Test
+    fun `sand palette matches theme css`() = check("sand", sandPalette)
+
+    @Test
+    fun `radii match theme css`() {
+        assertEquals(token("light", "radius-card"), "${AppTheme.LIGHT.radii.card}px")
+        assertEquals(token("sand", "radius-card"), "${AppTheme.SAND.radii.card}px")
+        assertEquals(token("sand", "radius-control"), "${AppTheme.SAND.radii.control}px")
+    }
+
+    @Test
+    fun `the viewer always uses the dark palette`() {
+        assertEquals(darkPalette, viewerPalette)
+    }
+}
