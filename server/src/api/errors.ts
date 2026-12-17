@@ -21,6 +21,18 @@ interface ErrorBody {
   message: string;
 }
 
+/** Throw this from a handler or hook to answer with `statusCode` and the error shape. */
+export class HttpError extends Error {
+  constructor(
+    readonly statusCode: number,
+    message: string,
+    /** Response headers to send with the error, for example `Retry-After`. */
+    readonly headers: Record<string, string> = {},
+  ) {
+    super(message);
+  }
+}
+
 /** Responses every authenticated route can give, plus 501 for routes not built yet. */
 export const authenticatedErrors = {
   400: ErrorResponse,
@@ -55,6 +67,7 @@ export function registerErrorHandling(app: FastifyInstance): void {
     if (error.validation !== undefined) {
       return reply.code(400).send({ code: "validation_failed", message: error.message });
     }
+    if (error instanceof HttpError) void reply.headers(error.headers);
     const statusCode = error.statusCode ?? 500;
     if (statusCode >= 500) {
       return reply

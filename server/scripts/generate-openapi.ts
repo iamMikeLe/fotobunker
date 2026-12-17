@@ -10,7 +10,15 @@ const checkOnly = process.argv.includes("--check");
 
 // The app opens a database while it starts, so it gets a throwaway data folder
 const dataDirectory = await mkdtemp(join(tmpdir(), "fotobunker-openapi-"));
-const app = buildApp(loadConfig({ PUBLIC_URL: "http://localhost:3000", DATA_DIR: dataDirectory }));
+const app = buildApp(
+  loadConfig({
+    PUBLIC_URL: "http://localhost:3000",
+    DATA_DIR: dataDirectory,
+    // a first start needs an admin; this one lives and dies with the throwaway folder
+    ADMIN_USERNAME: "spec",
+    ADMIN_PASSWORD: "spec-generation",
+  }),
+);
 await app.ready();
 const generated = app.swagger({ yaml: true });
 await app.close();

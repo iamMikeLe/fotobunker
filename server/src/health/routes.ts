@@ -5,6 +5,7 @@ export const healthRoutes: RoutePlugin = (app, _options, done) => {
   app.get(
     "/health",
     {
+      config: { auth: "public" },
       schema: {
         tags: ["health"],
         operationId: "getHealth",

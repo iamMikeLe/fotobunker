@@ -6,6 +6,10 @@ import { albumRoutes } from "./albums/routes.js";
 import { registerApiComponents } from "./api/register-components.js";
 import { registerErrorHandling } from "./api/errors.js";
 import { openapiRoutes, registerOpenapi } from "./api/openapi.js";
+import { authenticateRequest } from "./auth/hooks.js";
+import { createFirstAdmin } from "./auth/first-run.js";
+import { createAuthService, type AuthService } from "./auth/service.js";
+import { createAuthStore } from "./auth/store.js";
 import { authRoutes } from "./auth/routes.js";
 import type { Config } from "./config/config.js";
 import { openDatabase, type Database } from "./database/connection.js";
@@ -21,15 +25,19 @@ declare module "fastify" {
   interface FastifyInstance {
     config: Config;
     database: Database;
+    auth: AuthService;
   }
 }
 
 /**
  * Builds the app. The data folder and its `library/` and `cache/` folders are created now; the
- * database migrations run when the app becomes ready, and the database closes with the app.
+ * database migrations run when the app becomes ready, followed by the first admin, and the database closes with the app.
  */
 export function buildApp(config: Config) {
-  const app = Fastify({ logger: false }).withTypeProvider<TypeBoxTypeProvider>();
+  const app = Fastify({
+    logger: false,
+    trustProxy: config.trustProxy,
+  }).withTypeProvider<TypeBoxTypeProvider>();
   mkdirSync(join(config.dataDirectory, "library"), { recursive: true });
   mkdirSync(join(config.dataDirectory, "cache"), { recursive: true });
   const database = openDatabase(config.databaseUrl, (error) => {
@@ -37,7 +45,15 @@ export function buildApp(config: Config) {
   });
   app.decorate("config", config);
   app.decorate("database", { getter: () => database });
+  const authStore = createAuthStore(database);
+  const authService = createAuthService({ store: authStore });
+  app.decorate("auth", authService);
+  app.decorateRequest("auth", undefined);
   app.addHook("onReady", () => migrateDatabase(database));
+  app.addHook("onReady", async () => {
+    await authService.start();
+    await createFirstAdmin(authStore, config.admin, new Date());
+  });
   app.addHook("onClose", () => database.close());
   app.setValidatorCompiler(TypeBoxValidatorCompiler);
 
@@ -47,6 +63,7 @@ export function buildApp(config: Config) {
   registerApiComponents(app);
   app.register(
     (api, _options, done) => {
+      api.addHook("onRequest", authenticateRequest);
       api.register(healthRoutes);
       api.register(openapiRoutes);
       api.register(authRoutes);

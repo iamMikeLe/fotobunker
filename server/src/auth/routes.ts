@@ -1,12 +1,19 @@
-import type { RoutePlugin } from "../api/plugin.js";
-import { ErrorResponse, authenticatedErrors, notImplemented } from "../api/errors.js";
+import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
+import { ErrorResponse, HttpError, authenticatedErrors } from "../api/errors.js";
 import { NoContent } from "../api/shared-schemas.js";
+import { loginRateLimit } from "./rate-limit.js";
 import { LoginBody, LogoutBody, RefreshBody, TokenPair } from "./schemas.js";
 
-export const authRoutes: RoutePlugin = (app, _options, done) => {
+const unknownDeviceName = "Unknown device";
+
+export const authRoutes: FastifyPluginAsyncTypebox = async (app) => {
+  const limit = await loginRateLimit(app);
+
   app.post(
     "/auth/login",
     {
+      config: { auth: "public" },
+      preHandler: limit,
       schema: {
         tags: ["auth"],
         operationId: "login",
@@ -22,12 +29,18 @@ export const authRoutes: RoutePlugin = (app, _options, done) => {
         },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request) => {
+      const { username, password, deviceName } = request.body;
+      const tokens = await app.auth.login(username, password, deviceName ?? unknownDeviceName);
+      if (tokens === undefined) throw new HttpError(401, "Wrong username or password");
+      return tokens;
+    },
   );
 
   app.post(
     "/auth/refresh",
     {
+      config: { auth: "public" },
       schema: {
         tags: ["auth"],
         operationId: "refreshSession",
@@ -37,7 +50,11 @@ export const authRoutes: RoutePlugin = (app, _options, done) => {
         response: { 200: TokenPair, 400: ErrorResponse, 401: ErrorResponse, 501: ErrorResponse },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request) => {
+      const tokens = await app.auth.refresh(request.body.refreshToken);
+      if (tokens === undefined) throw new HttpError(401, "Sign in again");
+      return tokens;
+    },
   );
 
   app.post(
@@ -51,7 +68,14 @@ export const authRoutes: RoutePlugin = (app, _options, done) => {
         response: { 204: NoContent, ...authenticatedErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request, reply) => {
+      if (request.auth === undefined) throw new HttpError(401, "Sign in to continue");
+      await app.auth.logout(
+        request.auth.user.id,
+        request.auth.sessionId,
+        request.body.refreshToken,
+      );
+      return reply.code(204).send(null);
+    },
   );
-  done();
 };

@@ -7,6 +7,7 @@ export const userRoutes: RoutePlugin = (app, _options, done) => {
   app.get(
     "/admin/users",
     {
+      config: { auth: "admin" },
       schema: {
         tags: ["users"],
         operationId: "listUsers",
@@ -20,6 +21,7 @@ export const userRoutes: RoutePlugin = (app, _options, done) => {
   app.post(
     "/admin/users",
     {
+      config: { auth: "admin" },
       schema: {
         tags: ["users"],
         operationId: "createUser",
@@ -34,6 +36,7 @@ export const userRoutes: RoutePlugin = (app, _options, done) => {
   app.patch(
     "/admin/users/:id",
     {
+      config: { auth: "admin" },
       schema: {
         tags: ["users"],
         operationId: "updateUser",

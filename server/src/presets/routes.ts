@@ -19,6 +19,7 @@ export const presetRoutes: RoutePlugin = (app, _options, done) => {
   app.get(
     "/admin/settings",
     {
+      config: { auth: "admin" },
       schema: {
         tags: ["presets"],
         operationId: "getAdminSettings",
@@ -32,6 +33,7 @@ export const presetRoutes: RoutePlugin = (app, _options, done) => {
   app.patch(
     "/admin/settings",
     {
+      config: { auth: "admin" },
       schema: {
         tags: ["presets"],
         operationId: "updateAdminSettings",

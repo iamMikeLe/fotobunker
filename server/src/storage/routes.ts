@@ -19,6 +19,7 @@ export const storageRoutes: RoutePlugin = (app, _options, done) => {
   app.get(
     "/admin/storage",
     {
+      config: { auth: "admin" },
       schema: {
         tags: ["storage"],
         operationId: "getAdminStorage",
