@@ -209,5 +209,6 @@ private fun failureText(failure: SignInResult.Failure): String =
             failure.retryAfterSeconds?.let { pluralStringResource(R.plurals.sign_in_error_rate_limited_seconds, it, it) }
                 ?: stringResource(R.string.sign_in_error_rate_limited)
         SignInResult.Unreachable -> stringResource(R.string.sign_in_error_unreachable)
+        SignInResult.StorageError -> stringResource(R.string.sign_in_error_storage)
         SignInResult.ServerError -> stringResource(R.string.sign_in_error_server)
     }

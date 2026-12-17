@@ -75,6 +75,10 @@ android {
         getByName("test").java.srcDir("src/test/kotlin")
     }
 
+    testOptions {
+        unitTests.all { it.systemProperty("themeCss", rootDir.resolve("../docs/design/theme.css").canonicalPath) }
+    }
+
     lint {
         abortOnError = true
         warningsAsErrors = false

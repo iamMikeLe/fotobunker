@@ -13,6 +13,9 @@ interface SessionCipher {
     fun encrypt(plain: ByteArray): ByteArray
 
     fun decrypt(encrypted: ByteArray): ByteArray
+
+    /** Drops a key that no longer works, so the next [encrypt] makes a fresh one. */
+    fun discardKey() = Unit
 }
 
 /**
@@ -31,6 +34,10 @@ class KeystoreSessionCipher : SessionCipher {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, encrypted, 0, IV_BYTES))
         return cipher.doFinal(encrypted, IV_BYTES, encrypted.size - IV_BYTES)
+    }
+
+    override fun discardKey() {
+        KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }.deleteEntry(KEY_ALIAS)
     }
 
     private fun key(): SecretKey {

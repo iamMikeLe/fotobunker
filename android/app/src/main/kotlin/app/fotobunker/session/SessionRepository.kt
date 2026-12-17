@@ -7,9 +7,13 @@ import app.fotobunker.api.generated.model.LogoutRequest
 import app.fotobunker.signin.ServerAddressError
 import app.fotobunker.signin.ServerAddressResult
 import app.fotobunker.signin.parseServerAddress
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import java.io.IOException
+import java.security.GeneralSecurityException
+import java.security.ProviderException
 
 sealed interface SignInResult {
     data object Success : SignInResult
@@ -27,6 +31,8 @@ sealed interface SignInResult {
     ) : Failure
 
     data object Unreachable : Failure
+
+    data object StorageError : Failure
 
     data object ServerError : Failure
 }
@@ -47,6 +53,7 @@ class ServerSessionRepository(
     private val store: SessionStore,
     private val plainFactory: ApiClientFactory,
     private val bearerFactory: ApiClientFactory,
+    private val refresher: SessionRefresher,
     private val allowLocalHttp: Boolean,
     private val deviceName: String?,
 ) : SessionRepository {
@@ -67,8 +74,7 @@ class ServerSessionRepository(
             val tokens = reply.body()
             when {
                 reply.isSuccessful && tokens != null -> {
-                    store.save(Session(url, tokens.accessToken, tokens.refreshToken, tokens.userId, tokens.role))
-                    SignInResult.Success
+                    saveSession(Session(url, tokens.accessToken, tokens.refreshToken, tokens.userId, tokens.role))
                 }
                 reply.code() == HTTP_UNAUTHORIZED -> SignInResult.WrongCredentials
                 reply.code() == HTTP_TOO_MANY_REQUESTS -> SignInResult.RateLimited(reply.headers()["Retry-After"]?.toIntOrNull())
@@ -81,16 +87,37 @@ class ServerSessionRepository(
         }
     }
 
+    // The tokens could not be encrypted or written (a broken Keystore, a full disk): say so instead of crashing.
+    private suspend fun saveSession(session: Session): SignInResult =
+        try {
+            store.save(session)
+            SignInResult.Success
+        } catch (error: IOException) {
+            SignInResult.StorageError
+        } catch (error: GeneralSecurityException) {
+            SignInResult.StorageError
+        } catch (error: ProviderException) {
+            SignInResult.StorageError
+        }
+
     /** Revokes the session on the server when it can, and always forgets it on this phone. */
     override suspend fun signOut() {
         val session = store.current() ?: return
         try {
-            bearerFactory.create(session.serverUrl, AuthApi::class.java).logout(LogoutRequest(session.refreshToken))
+            withContext(Dispatchers.IO) { revoke(session) }
         } catch (error: IOException) {
             // Offline: the server session expires on its own.
         } finally {
             store.clear()
         }
+    }
+
+    // Logout needs a valid access token. If it has expired, renew it once (the refresh token changes) and try again.
+    private suspend fun revoke(session: Session) {
+        val api = bearerFactory.create(session.serverUrl, AuthApi::class.java)
+        if (api.logout(LogoutRequest(session.refreshToken)).code() != HTTP_UNAUTHORIZED) return
+        val renewed = refresher.refreshAfterFailure(session.accessToken) ?: return
+        api.logout(LogoutRequest(renewed.refreshToken))
     }
 
     private companion object {

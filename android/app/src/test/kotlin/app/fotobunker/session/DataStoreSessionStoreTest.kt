@@ -91,4 +91,45 @@ class DataStoreSessionStoreTest {
 
             assertNull(openStore(failing).current())
         }
+
+    @Test
+    fun `a cipher or keystore failure counts as signed out and drops the key`() =
+        runTest {
+            openStore().save(session)
+            var discarded = false
+            val broken =
+                object : SessionCipher {
+                    override fun encrypt(plain: ByteArray) = plain
+
+                    override fun decrypt(encrypted: ByteArray): ByteArray = throw java.security.ProviderException("keystore died")
+
+                    override fun discardKey() {
+                        discarded = true
+                    }
+                }
+
+            assertNull(openStore(broken).current())
+            assertEquals(true, discarded)
+        }
+
+    @Test
+    fun `current reads the saved session without decrypting again`() =
+        runTest {
+            var decrypts = 0
+            val counting =
+                object : SessionCipher {
+                    override fun encrypt(plain: ByteArray) = plain
+
+                    override fun decrypt(encrypted: ByteArray): ByteArray {
+                        decrypts++
+                        return encrypted
+                    }
+                }
+            val store = openStore(counting)
+            store.save(session)
+
+            repeat(3) { assertEquals(session, store.current()) }
+
+            assertEquals(0, decrypts)
+        }
 }

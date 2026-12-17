@@ -29,5 +29,6 @@
         <item quantity="one">Too many attempts. Try again in %d second.</item>
         <item quantity="other">Too many attempts. Try again in %d seconds.</item>
     </plurals>
+    <string name="sign_in_error_storage">Signed in, but this phone could not save the sign-in securely. Try again.</string>
     <string name="sign_in_error_server">The server answered with something unexpected. Check that the address is your Fotobunker server.</string>
 </resources>

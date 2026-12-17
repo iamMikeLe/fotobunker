@@ -8,7 +8,7 @@ import java.io.File
 
 /** Keeps the Compose palettes in step with the tokens in docs/design/theme.css. */
 class ThemeTokensTest {
-    private val css = File("../../docs/design/theme.css").readText()
+    private val css = File(requireNotNull(System.getProperty("themeCss")) { "themeCss is set by Gradle" }).readText()
 
     private fun token(
         theme: String,
@@ -59,9 +59,10 @@ class ThemeTokensTest {
 
     @Test
     fun `radii match theme css`() {
-        assertEquals(token("light", "radius-card"), "${AppTheme.LIGHT.radii.card}px")
-        assertEquals(token("sand", "radius-card"), "${AppTheme.SAND.radii.card}px")
-        assertEquals(token("sand", "radius-control"), "${AppTheme.SAND.radii.control}px")
+        listOf("light" to AppTheme.LIGHT, "dark" to AppTheme.DARK, "sand" to AppTheme.SAND).forEach { (name, theme) ->
+            assertEquals(token(name, "radius-card"), "${theme.radii.card}px")
+            assertEquals(token(name, "radius-control"), "${theme.radii.control}px")
+        }
     }
 
     @Test

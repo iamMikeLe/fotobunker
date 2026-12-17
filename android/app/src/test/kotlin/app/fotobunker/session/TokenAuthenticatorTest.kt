@@ -1,6 +1,5 @@
 package app.fotobunker.session
 
-import app.fotobunker.api.ApiClientFactory
 import app.fotobunker.api.ApiModule
 import app.fotobunker.api.generated.model.Role
 import kotlinx.coroutines.runBlocking
@@ -37,7 +36,7 @@ class TokenAuthenticatorTest {
             plain
                 .newBuilder()
                 .addInterceptor(BearerInterceptor(store))
-                .authenticator(TokenAuthenticator(store, ApiClientFactory(plain, ApiModule.provideJson())))
+                .authenticator(TokenAuthenticator(store, SessionRefresher(store, plain, ApiModule.provideJson())))
                 .build()
     }
 
@@ -97,6 +96,37 @@ class TokenAuthenticatorTest {
     }
 
     @Test
+    fun `more concurrent queued calls than the dispatcher allows still finish with one refresh`() {
+        serveRefreshableApi()
+        val done = java.util.concurrent.CountDownLatch(CALLS)
+        val codes = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        repeat(CALLS) {
+            client.newCall(Request.Builder().url("$address/api/v1/media").build()).enqueue(
+                object : okhttp3.Callback {
+                    override fun onFailure(
+                        call: okhttp3.Call,
+                        e: java.io.IOException,
+                    ) {
+                        done.countDown()
+                    }
+
+                    override fun onResponse(
+                        call: okhttp3.Call,
+                        response: okhttp3.Response,
+                    ) {
+                        codes += response.use { it.code }
+                        done.countDown()
+                    }
+                },
+            )
+        }
+
+        assertEquals(true, done.await(10, TimeUnit.SECONDS))
+        assertEquals(List(CALLS) { 200 }, codes.toList())
+        assertEquals(1, refreshCount.get())
+    }
+
+    @Test
     fun `a rejected refresh signs out`() {
         serveRefreshableApi { MockResponse().setResponseCode(401).setBody("""{"code":"invalid_token","message":"No"}""") }
 
@@ -152,5 +182,9 @@ class TokenAuthenticatorTest {
 
         assertEquals(401, response.code)
         assertEquals("refresh-old", runBlocking { store.current() }?.refreshToken)
+    }
+
+    private companion object {
+        const val CALLS = 8
     }
 }

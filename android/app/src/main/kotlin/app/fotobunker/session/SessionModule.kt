@@ -39,6 +39,14 @@ object SessionModule {
 
     @Provides
     @Singleton
+    fun provideSessionRefresher(
+        client: OkHttpClient,
+        json: Json,
+        store: SessionStore,
+    ): SessionRefresher = SessionRefresher(store, client, json)
+
+    @Provides
+    @Singleton
     @BearerOnlyApi
     fun provideBearerOnlyFactory(
         client: OkHttpClient,
@@ -53,13 +61,13 @@ object SessionModule {
         client: OkHttpClient,
         json: Json,
         store: SessionStore,
-        plainFactory: ApiClientFactory,
+        refresher: SessionRefresher,
     ): ApiClientFactory =
         ApiClientFactory(
             client
                 .newBuilder()
                 .addInterceptor(BearerInterceptor(store))
-                .authenticator(TokenAuthenticator(store, plainFactory))
+                .authenticator(TokenAuthenticator(store, refresher))
                 .build(),
             json,
         )
@@ -70,11 +78,13 @@ object SessionModule {
         store: SessionStore,
         plainFactory: ApiClientFactory,
         @BearerOnlyApi bearerFactory: ApiClientFactory,
+        refresher: SessionRefresher,
     ): SessionRepository =
         ServerSessionRepository(
             store = store,
             plainFactory = plainFactory,
             bearerFactory = bearerFactory,
+            refresher = refresher,
             allowLocalHttp = BuildConfig.DEBUG,
             deviceName = Build.MODEL,
         )

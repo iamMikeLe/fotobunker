@@ -28,6 +28,7 @@ class SessionRepositoryTest {
             store = store,
             plainFactory = ApiClientFactory(plainClient, json),
             bearerFactory = ApiClientFactory(plainClient.newBuilder().addInterceptor(BearerInterceptor(store)).build(), json),
+            refresher = SessionRefresher(store, plainClient, json),
             allowLocalHttp = true,
             deviceName = "Test phone",
         )
@@ -128,5 +129,24 @@ class SessionRepositoryTest {
             repository().signOut()
 
             assertNull(store.current())
+        }
+
+    @Test
+    fun `sign out with an expired access token renews it once and revokes the new refresh token`() =
+        runTest {
+            store.save(Session(address, "access-old", "refresh-old", userId, Role.USER))
+            server.enqueue(MockResponse().setResponseCode(401))
+            server.enqueue(MockResponse().setBody(tokenBody()))
+            server.enqueue(MockResponse().setResponseCode(204))
+
+            repository().signOut()
+
+            assertNull(store.current())
+            assertEquals("/api/v1/auth/logout", server.takeRequest().path)
+            assertEquals("/api/v1/auth/refresh", server.takeRequest().path)
+            val retry = server.takeRequest()
+            assertEquals("/api/v1/auth/logout", retry.path)
+            assertEquals("Bearer access-1", retry.getHeader("Authorization"))
+            assertEquals(true, retry.body.readUtf8().contains("refresh-1"))
         }
 }
