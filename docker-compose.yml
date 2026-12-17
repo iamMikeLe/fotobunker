@@ -1,0 +1,15 @@
+# Fotobunker with SQLite. Copy .env.example to .env, edit it, then run:
+#   mkdir -p data && sudo chown 1000:1000 data   (the server runs as user 1000, not root)
+#   docker compose up -d
+services:
+  fotobunker:
+    image: ghcr.io/iammikele/fotobunker-server:latest
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL in .env}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+    volumes:
+      - ${DATA_PATH:-./data}:/data
+    ports:
+      - "127.0.0.1:3000:3000"
