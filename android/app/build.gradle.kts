@@ -5,6 +5,36 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ktlint)
+    alias(libs.plugins.openapi.generator)
+}
+
+// The API client is generated from the committed spec into build/ and never committed.
+val generatedClientDirectory = layout.buildDirectory.dir("generated/openapi")
+
+openApiGenerate {
+    generatorName.set("kotlin")
+    library.set("jvm-retrofit2")
+    inputSpec.set(rootDir.resolve("../openapi/api.yaml").canonicalPath)
+    outputDir.set(generatedClientDirectory)
+    packageName.set("app.fotobunker.api.generated")
+    apiPackage.set("app.fotobunker.api.generated.api")
+    modelPackage.set("app.fotobunker.api.generated.model")
+    validateSpec.set(true)
+    cleanupOutput.set(true)
+    generateApiDocumentation.set(false)
+    generateModelDocumentation.set(false)
+    generateApiTests.set(false)
+    generateModelTests.set(false)
+    configOptions.set(
+        mapOf(
+            "serializationLibrary" to "kotlinx_serialization",
+            "useCoroutines" to "true",
+            "omitGradleWrapper" to "true",
+            "sourceFolder" to ".",
+            "enumPropertyNaming" to "UPPERCASE",
+        ),
+    )
+    globalProperties.set(mapOf("apis" to "", "models" to "", "supportingFiles" to "CollectionFormats.kt"))
 }
 
 android {
@@ -54,6 +84,15 @@ kotlin {
     jvmToolchain(21)
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.kotlin?.addGeneratedSourceDirectory(
+            tasks.openApiGenerate,
+            org.openapitools.generator.gradle.plugin.tasks.GenerateTask::outputDir,
+        )
     }
 }
 
