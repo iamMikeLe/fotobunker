@@ -1,0 +1,149 @@
+import { randomUUID } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import type { NewSession, NewUser, Session, User } from "../database/types.js";
+import { hashPassword } from "./passwords.js";
+import { createAuthService } from "./service.js";
+import type { AuthStore } from "./store.js";
+
+/** A store in memory, so the service's rules are tested without a database. */
+function createMemoryStore(): AuthStore & { users: User[]; sessions: Session[] } {
+  const users: User[] = [];
+  const sessions: Session[] = [];
+  const settings = new Map<string, string>();
+  return {
+    users,
+    sessions,
+    countUsers: () => Promise.resolve(users.length),
+    findUserByUsername: (username) => Promise.resolve(users.find((u) => u.username === username)),
+    findUserById: (id) => Promise.resolve(users.find((u) => u.id === id)),
+    insertUser: (user: NewUser) => {
+      users.push({ quotaBytes: null, disabledAt: null, ...user });
+      return Promise.resolve();
+    },
+    insertSession: (session: NewSession) => {
+      sessions.push(session);
+      return Promise.resolve();
+    },
+    findSession: (id) => Promise.resolve(sessions.find((s) => s.id === id)),
+    rotateSession: (id, expectedHash, change) => {
+      const session = sessions.find((s) => s.id === id && s.refreshTokenHash === expectedHash);
+      if (session === undefined) return Promise.resolve(false);
+      Object.assign(session, change);
+      return Promise.resolve(true);
+    },
+    deleteSession: (id, userId) => {
+      const index = sessions.findIndex((s) => s.id === id && (userId ?? s.userId) === s.userId);
+      if (index >= 0) sessions.splice(index, 1);
+      return Promise.resolve();
+    },
+    ensureSetting: (key, value) => {
+      if (!settings.has(key)) settings.set(key, value);
+      return Promise.resolve(settings.get(key) ?? value);
+    },
+  };
+}
+
+async function setup(now = () => new Date("2026-01-01T00:00:00Z")) {
+  const store = createMemoryStore();
+  await store.insertUser({
+    id: randomUUID(),
+    username: "ada",
+    passwordHash: await hashPassword("correct-horse"),
+    role: "user",
+    createdAt: now(),
+  });
+  const service = createAuthService({ store, now });
+  return { store, service };
+}
+
+describe("refresh token rotation", () => {
+  it("refuses the old refresh token after a refresh, and the new one still works", async () => {
+    const { service } = await setup();
+    const first = await service.login("ada", "correct-horse", "Pixel");
+    if (first === undefined) throw new Error("login failed");
+
+    const second = await service.refresh(first.refreshToken);
+    expect(second?.refreshToken).not.toBe(first.refreshToken);
+
+    expect(await service.refresh(first.refreshToken)).toBeUndefined();
+  });
+
+  it("revokes the session when an old refresh token is replayed", async () => {
+    const { service, store } = await setup();
+    const first = await service.login("ada", "correct-horse", "Pixel");
+    if (first === undefined) throw new Error("login failed");
+    const second = await service.refresh(first.refreshToken);
+    if (second === undefined) throw new Error("refresh failed");
+
+    await service.refresh(first.refreshToken);
+
+    expect(store.sessions).toHaveLength(0);
+    expect(await service.refresh(second.refreshToken)).toBeUndefined();
+    expect(await service.authenticate(second.accessToken)).toBeUndefined();
+  });
+
+  it("refuses a malformed or unknown refresh token", async () => {
+    const { service } = await setup();
+    expect(await service.refresh("nonsense")).toBeUndefined();
+    expect(await service.refresh(`${randomUUID()}.abc`)).toBeUndefined();
+  });
+
+  it("refuses an expired session", async () => {
+    let current = new Date("2026-01-01T00:00:00Z");
+    const { service } = await setup(() => current);
+    const tokens = await service.login("ada", "correct-horse", "Pixel");
+    if (tokens === undefined) throw new Error("login failed");
+    current = new Date("2027-01-01T00:00:00Z");
+    expect(await service.refresh(tokens.refreshToken)).toBeUndefined();
+  });
+
+  it("refuses a disabled user", async () => {
+    const { service, store } = await setup();
+    const tokens = await service.login("ada", "correct-horse", "Pixel");
+    if (tokens === undefined) throw new Error("login failed");
+    const user = store.users[0];
+    if (user === undefined) throw new Error("no user");
+    user.disabledAt = new Date();
+
+    expect(await service.refresh(tokens.refreshToken)).toBeUndefined();
+    expect(await service.authenticate(tokens.accessToken)).toBeUndefined();
+    expect(await service.login("ada", "correct-horse", "Pixel")).toBeUndefined();
+  });
+});
+
+describe("access tokens", () => {
+  it("identify the user and expire after 15 minutes", async () => {
+    let current = new Date("2026-01-01T00:00:00Z");
+    const { service } = await setup(() => current);
+    const tokens = await service.login("ada", "correct-horse", "Pixel");
+    if (tokens === undefined) throw new Error("login failed");
+    expect(tokens.expiresInSeconds).toBe(900);
+
+    expect((await service.authenticate(tokens.accessToken))?.user.username).toBe("ada");
+    current = new Date("2026-01-01T00:16:00Z");
+    expect(await service.authenticate(tokens.accessToken)).toBeUndefined();
+  });
+
+  it("are refused when altered", async () => {
+    const { service } = await setup();
+    const tokens = await service.login("ada", "correct-horse", "Pixel");
+    if (tokens === undefined) throw new Error("login failed");
+    const [version, payload, signature] = tokens.accessToken.split(".");
+    const forged = Buffer.from(JSON.stringify({ sub: randomUUID(), sid: randomUUID(), exp: 9e12 }))
+      .toString("base64url");
+    expect(await service.authenticate(`${version}.${forged}.${signature}`)).toBeUndefined();
+    expect(await service.authenticate(`${version}.${payload}.AAAA`)).toBeUndefined();
+  });
+
+  it("stop working after logout", async () => {
+    const { service, store } = await setup();
+    const tokens = await service.login("ada", "correct-horse", "Pixel");
+    const userId = store.users[0]?.id;
+    if (tokens === undefined || userId === undefined) throw new Error("setup failed");
+
+    await service.logout(userId, tokens.refreshToken);
+
+    expect(await service.authenticate(tokens.accessToken)).toBeUndefined();
+    expect(await service.refresh(tokens.refreshToken)).toBeUndefined();
+  });
+});
