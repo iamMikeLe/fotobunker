@@ -38,7 +38,7 @@ Rules for every preset:
 
 | Decision | Choice | Why |
 | --- | --- | --- |
-| Where it lives | A new, separate project | An existing general-purpose CMS backend was considered and rejected: it served uploads as public static files, shared one user role across apps, backed up whole volumes on every run, and would have shared one process with large uploads |
+| Where it lives | A new, separate project | Reusing an existing general-purpose backend was considered. A separate, single-purpose server fits better: media needs per-user access checks on every file, its own backup plan and its own process for large uploads |
 | Build or fork | Built from scratch; Immich is the reference for features, not the code | Immich is large (NestJS, SvelteKit, Flutter, machine learning) and built around storing originals. Shrinking before upload is the core feature here, and keeping a fork in sync costs more than writing a small focused server |
 | Hosting model | A template people self-host | The project publishes code, Docker images and the APK. Nobody's photos are hosted by the project; each person runs their own server. The maintainer's own instance is deployed from the same images, with its domain, `.env` and data in a private deployment repo |
 | Android stack | Native Kotlin, Jetpack Compose, Media3 | Only Android is needed; direct access to the hardware HEVC encoder, Ultra HDR and WorkManager. No Google Play Services, so F-Droid can build it |
@@ -52,9 +52,8 @@ Rules for every preset:
 
 ## Design
 
-- Sketch of the six screens (sign in, library, upload, viewer, albums, settings and admin):
-  [Fotobunker — app sketch](https://claude.ai/artifact/QvrcuHSeLcousFxhLMtyqB) (private claude.ai
-  artifact). The screen files are in [design/](design/README.md).
+- Sketch of the six screens (sign in, library, upload, viewer, albums, settings and admin): the screen
+  files are in [design/](design/README.md).
 - Colours, fonts and corner radii are theme tokens in [design/theme.css](design/theme.css), with three
   themes: light (teal accent `#0F766E`), dark, and sand (burnt-orange accent, Fraunces headings, smaller
   radii). Every screen reads the tokens, so a new theme is one more block. The Android app maps the same
@@ -82,6 +81,9 @@ The technical plan's milestones group the backlog's waves:
 
 - `main` holds releases; `develop` is the integration branch. All work goes through pull requests
   against `develop`. Nobody pushes to `main` or `develop` directly, and the maintainer does the merges.
-- These files in `docs/` are the source of truth from now on. The claude.ai docs they were exported from
-  ([technical plan](https://claude.ai/artifact/W53i3SHxjs4HZyNDkEwgam),
-  [repo layout and backlog](https://claude.ai/artifact/DyHJJTwN1JDWaZDaAfm1Uy)) are no longer updated.
+- These files in `docs/` are the source of truth. The private notes they were first drafted in are no
+  longer updated.
+- This repository is public. Never commit secrets, `.env` files, keystores, real domains or server
+  addresses, links to private tools or documents, personal data, or real photos and videos (the
+  approved Git LFS sample files are the exception). The maintainer's own domain, `.env` and data live
+  in the private deployment repo. Examples use `example.com` and made-up names.
