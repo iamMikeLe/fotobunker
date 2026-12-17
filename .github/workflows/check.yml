@@ -34,7 +34,13 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
+      # The server tests read the sample photo and videos stored in Git LFS (about 30 MB)
       - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      # The thumbnail and poster tests run ffmpeg and ffprobe, as the Docker image does
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
       - uses: actions/setup-node@v4
         with:

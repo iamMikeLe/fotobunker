@@ -17,6 +17,9 @@ import { migrateDatabase } from "./database/migrate.js";
 import { healthRoutes } from "./health/routes.js";
 import { mediaRoutes } from "./media/routes.js";
 import { presetRoutes } from "./presets/routes.js";
+import { createMediaHandlers } from "./processing/media-jobs.js";
+import { createJobQueue, type JobQueue } from "./processing/queue.js";
+import { createLocalDiskStorage } from "./storage/local-disk.js";
 import { storageRoutes } from "./storage/routes.js";
 import { uploadRoutes } from "./uploads/routes.js";
 import { userRoutes } from "./users/routes.js";
@@ -26,12 +29,14 @@ declare module "fastify" {
     config: Config;
     database: Database;
     auth: AuthService;
+    /** Background work: thumbnails and video posters. */
+    jobQueue: JobQueue;
   }
 }
 
 /**
  * Builds the app. The data folder and its `library/` and `cache/` folders are created now; the
- * database migrations run when the app becomes ready, followed by the first admin, and the database closes with the app.
+ * database migrations run when the app becomes ready, followed by the first admin and the job queue, and the database closes with the app.
  */
 export function buildApp(config: Config) {
   const app = Fastify({
@@ -49,12 +54,20 @@ export function buildApp(config: Config) {
   const authService = createAuthService({ store: authStore });
   app.decorate("auth", authService);
   app.decorateRequest("auth", undefined);
+  const jobQueue = createJobQueue({
+    database,
+    handlers: createMediaHandlers(createLocalDiskStorage(config.dataDirectory)),
+  });
+  app.decorate("jobQueue", jobQueue);
   app.addHook("onReady", () => migrateDatabase(database));
   app.addHook("onReady", async () => {
     await authService.start();
     await createFirstAdmin(authStore, config.admin, new Date());
   });
+  app.addHook("onReady", () => jobQueue.start());
+  // Closing runs the hooks in reverse order: the queue stops before the database closes.
   app.addHook("onClose", () => database.close());
+  app.addHook("onClose", () => jobQueue.stop());
   app.setValidatorCompiler(TypeBoxValidatorCompiler);
 
   registerErrorHandling(app);

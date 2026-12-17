@@ -73,14 +73,14 @@ function describeStore(
     });
 
     it("puts jobs left running back in the queue, failing those out of attempts", async () => {
-      await add("fresh");
-      await add("tired");
+      await add("first");
+      await add("second");
       await store.claimNext(now);
       await store.claimNext(now);
       await store.claimNext(now); // nothing left
       await store.recoverRunning(now, 1);
-      expect((await store.find("fresh"))?.status).toBe("failed");
-      expect((await store.find("tired"))?.status).toBe("failed");
+      expect((await store.find("first"))?.status).toBe("failed");
+      expect((await store.find("second"))?.status).toBe("failed");
       await add("again");
       await store.claimNext(now);
       await store.recoverRunning(now, 3);
