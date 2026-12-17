@@ -74,7 +74,7 @@ class ApiClientTest {
         }
 
     @Test
-    fun `parses a UUID and a date-time in a reply`() =
+    fun `parses a UUID in a login reply`() =
         runTest {
             server.enqueue(
                 MockResponse().setBody(
@@ -91,19 +91,22 @@ class ApiClientTest {
         }
 
     @Test
-    fun `an album date-time is read with its offset and a malformed id is rejected`() {
-        val json = ApiModule.provideJson()
-        val album =
-            json.decodeFromString<Album>(
-                """{"id":"3f2b8c1e-9d4a-4e6f-8a1b-2c3d4e5f6a7b","name":"Trip","coverMediaId":null,""" +
-                    """"mediaCount":2,"createdAt":"2026-12-17T10:15:30+01:00"}""",
-            )
-
-        assertEquals(OffsetDateTime.parse("2026-12-17T10:15:30+01:00"), album.createdAt)
-        assertThrows(IllegalArgumentException::class.java) {
-            json.decodeFromString<Album>(
-                """{"id":"nope","name":"x","coverMediaId":null,"mediaCount":0,"createdAt":"2026-12-17T10:15:30Z"}""",
-            )
-        }
+    fun `an album date-time is read in the server format and with an offset`() {
+        assertEquals(OffsetDateTime.parse("2026-12-17T21:00:00Z"), album(createdAt = "2026-12-17T21:00:00.000Z").createdAt)
+        assertEquals(OffsetDateTime.parse("2026-12-17T10:15:30+01:00"), album(createdAt = "2026-12-17T10:15:30+01:00").createdAt)
     }
+
+    @Test
+    fun `a malformed id or date-time is rejected as a serialization error`() {
+        assertThrows(SerializationException::class.java) { album(id = "nope") }
+        assertThrows(SerializationException::class.java) { album(createdAt = "yesterday") }
+    }
+
+    private fun album(
+        id: String = "3f2b8c1e-9d4a-4e6f-8a1b-2c3d4e5f6a7b",
+        createdAt: String = "2026-12-17T21:00:00.000Z",
+    ): Album =
+        ApiModule.provideJson().decodeFromString<Album>(
+            """{"id":"$id","name":"Trip","coverMediaId":null,"mediaCount":2,"createdAt":"$createdAt"}""",
+        )
 }
