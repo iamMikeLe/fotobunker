@@ -26,10 +26,10 @@ describe("GET /api/v1/openapi.json", () => {
   it("describes the tus routes with their headers", async () => {
     const { app } = await start();
     const response = await app.inject({ method: "GET", url: "/api/v1/openapi.json" });
-    const text = response.body;
+    const text = response.body.toLowerCase();
     expect(text).toContain("/api/v1/uploads/{id}");
-    expect(text).toContain("Upload-Offset");
-    expect(text).toContain("Tus-Resumable");
+    expect(text).toContain("upload-offset");
+    expect(text).toContain("tus-resumable");
   });
 });
 

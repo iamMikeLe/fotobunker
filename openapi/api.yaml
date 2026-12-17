@@ -1,0 +1,3570 @@
+openapi: 3.1.0
+info:
+  title: Fotobunker API
+  description: Self-hosted photo and video library
+  version: 1.0.0
+  license:
+    name: AGPL-3.0-only
+    identifier: AGPL-3.0-only
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas: {}
+paths:
+  /api/v1/health:
+    get:
+      summary: Health check
+      tags:
+        - health
+      security: []
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - status
+                properties:
+                  status:
+                    type: string
+                    enum:
+                      - ok
+  /api/v1/openapi.json:
+    get:
+      summary: API contract
+      security: []
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {}
+                additionalProperties: true
+  /api/v1/auth/login:
+    post:
+      summary: Sign in with username and password
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - username
+                - password
+              properties:
+                username:
+                  type: string
+                  minLength: 1
+                password:
+                  type: string
+                  minLength: 1
+                deviceName:
+                  type: string
+                  maxLength: 100
+                  description: Shown in the session list
+      security: []
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - accessToken
+                  - refreshToken
+                  - expiresInSeconds
+                  - userId
+                  - role
+                properties:
+                  accessToken:
+                    type: string
+                    description: Bearer token, valid for 15 minutes
+                  refreshToken:
+                    type: string
+                    description: Rotates on every use
+                  expiresInSeconds:
+                    type: integer
+                    minimum: 1
+                  userId:
+                    type: string
+                    format: uuid
+                    description: Identifier
+                  role:
+                    anyOf:
+                      - type: string
+                        enum:
+                          - admin
+                      - type: string
+                        enum:
+                          - user
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "429":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/auth/refresh:
+    post:
+      summary: Rotate the refresh token and get a new access token
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - refreshToken
+              properties:
+                refreshToken:
+                  type: string
+                  minLength: 1
+      security: []
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - accessToken
+                  - refreshToken
+                  - expiresInSeconds
+                  - userId
+                  - role
+                properties:
+                  accessToken:
+                    type: string
+                    description: Bearer token, valid for 15 minutes
+                  refreshToken:
+                    type: string
+                    description: Rotates on every use
+                  expiresInSeconds:
+                    type: integer
+                    minimum: 1
+                  userId:
+                    type: string
+                    format: uuid
+                    description: Identifier
+                  role:
+                    anyOf:
+                      - type: string
+                        enum:
+                          - admin
+                      - type: string
+                        enum:
+                          - user
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/auth/logout:
+    post:
+      summary: Revoke the refresh token
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - refreshToken
+              properties:
+                refreshToken:
+                  type: string
+                  minLength: 1
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/admin/users:
+    get:
+      summary: List users (admin only)
+      tags:
+        - users
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - users
+                properties:
+                  users:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - id
+                        - username
+                        - role
+                        - quotaBytes
+                        - createdAt
+                        - disabledAt
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                          description: Identifier
+                        username:
+                          type: string
+                        role:
+                          anyOf:
+                            - type: string
+                              enum:
+                                - admin
+                            - type: string
+                              enum:
+                                - user
+                        quotaBytes:
+                          anyOf:
+                            - type: integer
+                              minimum: 0
+                            - type: "null"
+                          description: Null means no limit
+                        createdAt:
+                          type: string
+                          format: date-time
+                        disabledAt:
+                          anyOf:
+                            - type: string
+                              format: date-time
+                            - type: "null"
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "403":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+    post:
+      summary: Add a user (admin only; there is no sign-up)
+      tags:
+        - users
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - username
+                - password
+              properties:
+                username:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                password:
+                  type: string
+                  minLength: 8
+                role:
+                  anyOf:
+                    - type: string
+                      enum:
+                        - admin
+                    - type: string
+                      enum:
+                        - user
+                quotaBytes:
+                  anyOf:
+                    - type: integer
+                      minimum: 0
+                    - type: "null"
+      responses:
+        "201":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                  - username
+                  - role
+                  - quotaBytes
+                  - createdAt
+                  - disabledAt
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                    description: Identifier
+                  username:
+                    type: string
+                  role:
+                    anyOf:
+                      - type: string
+                        enum:
+                          - admin
+                      - type: string
+                        enum:
+                          - user
+                  quotaBytes:
+                    anyOf:
+                      - type: integer
+                        minimum: 0
+                      - type: "null"
+                    description: Null means no limit
+                  createdAt:
+                    type: string
+                    format: date-time
+                  disabledAt:
+                    anyOf:
+                      - type: string
+                        format: date-time
+                      - type: "null"
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "403":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "409":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/admin/users/{id}:
+    patch:
+      summary: Disable or enable a user, reset the password or change the quota (admin
+        only)
+      tags:
+        - users
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                disabled:
+                  type: boolean
+                password:
+                  type: string
+                  minLength: 8
+                  description: Resets the password and revokes sessions
+                quotaBytes:
+                  anyOf:
+                    - type: integer
+                      minimum: 0
+                    - type: "null"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: id
+          required: true
+          description: Identifier
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                  - username
+                  - role
+                  - quotaBytes
+                  - createdAt
+                  - disabledAt
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                    description: Identifier
+                  username:
+                    type: string
+                  role:
+                    anyOf:
+                      - type: string
+                        enum:
+                          - admin
+                      - type: string
+                        enum:
+                          - user
+                  quotaBytes:
+                    anyOf:
+                      - type: integer
+                        minimum: 0
+                      - type: "null"
+                    description: Null means no limit
+                  createdAt:
+                    type: string
+                    format: date-time
+                  disabledAt:
+                    anyOf:
+                      - type: string
+                        format: date-time
+                      - type: "null"
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "403":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/uploads:
+    post:
+      summary: Start a resumable upload (tus creation)
+      tags:
+        - uploads
+      parameters:
+        - schema:
+            type: string
+            enum:
+              - 1.0.0
+          in: header
+          name: tus-resumable
+          required: true
+          description: tus protocol version
+        - schema:
+            type: string
+            pattern: ^[0-9]+$
+          in: header
+          name: upload-length
+          required: true
+          description: Size of the file in bytes
+        - schema:
+            type: string
+          in: header
+          name: upload-metadata
+          required: true
+          description: "tus metadata: comma-separated `key base64value` pairs. Keys:
+            sha256, mime, takenAt, preset, originalBytes."
+      responses:
+        "201":
+          description: Upload created; the Location header holds its URL
+          headers:
+            Location:
+              schema:
+                type: string
+              description: URL of the upload
+            Tus-Resumable:
+              schema:
+                type: string
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "413":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/uploads/{id}:
+    patch:
+      summary: Send the next chunk (tus patch)
+      tags:
+        - uploads
+      requestBody:
+        required: true
+        content:
+          application/offset+octet-stream:
+            schema:
+              type: string
+              format: binary
+              description: The next bytes of the file
+        description: The next bytes of the file
+      parameters:
+        - schema:
+            type: string
+          in: path
+          name: id
+          required: true
+          description: Upload id from the Location header of the creating request
+        - schema:
+            type: string
+            enum:
+              - 1.0.0
+          in: header
+          name: tus-resumable
+          required: true
+          description: tus protocol version
+        - schema:
+            type: string
+            pattern: ^[0-9]+$
+          in: header
+          name: upload-offset
+          required: true
+          description: Bytes already stored
+      responses:
+        "204":
+          description: Chunk stored
+          headers:
+            Upload-Offset:
+              schema:
+                type: string
+              description: Bytes stored after this chunk
+            Tus-Resumable:
+              schema:
+                type: string
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "409":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/media:
+    get:
+      summary: Timeline page, newest first
+      tags:
+        - media
+      parameters:
+        - schema:
+            type: string
+          in: query
+          name: before
+          required: false
+          description: Cursor from the previous page
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+          in: query
+          name: limit
+          required: false
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - nextCursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - id
+                        - kind
+                        - sha256
+                        - bytes
+                        - originalBytes
+                        - width
+                        - height
+                        - durationMs
+                        - takenAt
+                        - timezone
+                        - mime
+                        - hdr
+                        - preset
+                        - gps
+                        - createdAt
+                        - deletedAt
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                          description: Identifier
+                        kind:
+                          anyOf:
+                            - type: string
+                              enum:
+                                - photo
+                            - type: string
+                              enum:
+                                - video
+                        sha256:
+                          type: string
+                          pattern: ^[0-9a-f]{64}$
+                          description: Lowercase hex SHA-256
+                        bytes:
+                          type: integer
+                          minimum: 0
+                        originalBytes:
+                          type: integer
+                          minimum: 0
+                        width:
+                          type: integer
+                          minimum: 1
+                        height:
+                          type: integer
+                          minimum: 1
+                        durationMs:
+                          anyOf:
+                            - type: integer
+                              minimum: 0
+                            - type: "null"
+                          description: Null for photos
+                        takenAt:
+                          type: string
+                          format: date-time
+                        timezone:
+                          anyOf:
+                            - type: string
+                            - type: "null"
+                          description: IANA name, for example Europe/Paris
+                        mime:
+                          type: string
+                        hdr:
+                          type: boolean
+                        preset:
+                          anyOf:
+                            - anyOf:
+                                - type: string
+                                  enum:
+                                    - space_saver
+                                - type: string
+                                  enum:
+                                    - balanced
+                                - type: string
+                                  enum:
+                                    - high_quality
+                              description: The preset the phone uses to shrink a file
+                            - type: "null"
+                          description: Null when the original was uploaded unchanged
+                        gps:
+                          anyOf:
+                            - type: object
+                              required:
+                                - latitude
+                                - longitude
+                              properties:
+                                latitude:
+                                  type: number
+                                longitude:
+                                  type: number
+                            - type: "null"
+                        createdAt:
+                          type: string
+                          format: date-time
+                        deletedAt:
+                          anyOf:
+                            - type: string
+                              format: date-time
+                            - type: "null"
+                          description: Set while the item is in the trash
+                  nextCursor:
+                    anyOf:
+                      - type: string
+                      - type: "null"
+                    description: Pass as `before`; null on the last page
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/media/trash:
+    get:
+      summary: Items in the trash, most recently deleted first
+      tags:
+        - media
+      parameters:
+        - schema:
+            type: string
+          in: query
+          name: before
+          required: false
+          description: Cursor from the previous page
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+          in: query
+          name: limit
+          required: false
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - nextCursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - id
+                        - kind
+                        - sha256
+                        - bytes
+                        - originalBytes
+                        - width
+                        - height
+                        - durationMs
+                        - takenAt
+                        - timezone
+                        - mime
+                        - hdr
+                        - preset
+                        - gps
+                        - createdAt
+                        - deletedAt
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                          description: Identifier
+                        kind:
+                          anyOf:
+                            - type: string
+                              enum:
+                                - photo
+                            - type: string
+                              enum:
+                                - video
+                        sha256:
+                          type: string
+                          pattern: ^[0-9a-f]{64}$
+                          description: Lowercase hex SHA-256
+                        bytes:
+                          type: integer
+                          minimum: 0
+                        originalBytes:
+                          type: integer
+                          minimum: 0
+                        width:
+                          type: integer
+                          minimum: 1
+                        height:
+                          type: integer
+                          minimum: 1
+                        durationMs:
+                          anyOf:
+                            - type: integer
+                              minimum: 0
+                            - type: "null"
+                          description: Null for photos
+                        takenAt:
+                          type: string
+                          format: date-time
+                        timezone:
+                          anyOf:
+                            - type: string
+                            - type: "null"
+                          description: IANA name, for example Europe/Paris
+                        mime:
+                          type: string
+                        hdr:
+                          type: boolean
+                        preset:
+                          anyOf:
+                            - anyOf:
+                                - type: string
+                                  enum:
+                                    - space_saver
+                                - type: string
+                                  enum:
+                                    - balanced
+                                - type: string
+                                  enum:
+                                    - high_quality
+                              description: The preset the phone uses to shrink a file
+                            - type: "null"
+                          description: Null when the original was uploaded unchanged
+                        gps:
+                          anyOf:
+                            - type: object
+                              required:
+                                - latitude
+                                - longitude
+                              properties:
+                                latitude:
+                                  type: number
+                                longitude:
+                                  type: number
+                            - type: "null"
+                        createdAt:
+                          type: string
+                          format: date-time
+                        deletedAt:
+                          anyOf:
+                            - type: string
+                              format: date-time
+                            - type: "null"
+                          description: Set while the item is in the trash
+                  nextCursor:
+                    anyOf:
+                      - type: string
+                      - type: "null"
+                    description: Pass as `before`; null on the last page
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/media/{id}/thumb:
+    get:
+      summary: Thumbnail
+      tags:
+        - media
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: id
+          required: true
+          description: Identifier
+        - schema:
+            type: string
+          in: header
+          name: range
+          required: false
+          description: HTTP byte range, for example `bytes=0-1023`
+      responses:
+        "200":
+          description: Thumbnail
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Part of the file, for a range request
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/media/{id}/preview:
+    get:
+      summary: Screen-size preview
+      tags:
+        - media
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: id
+          required: true
+          description: Identifier
+        - schema:
+            type: string
+          in: header
+          name: range
+          required: false
+          description: HTTP byte range, for example `bytes=0-1023`
+      responses:
+        "200":
+          description: Screen-size preview
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Part of the file, for a range request
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/media/{id}/file:
+    get:
+      summary: The full file; videos support HTTP range requests
+      tags:
+        - media
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: id
+          required: true
+          description: Identifier
+        - schema:
+            type: string
+          in: header
+          name: range
+          required: false
+          description: HTTP byte range, for example `bytes=0-1023`
+      responses:
+        "200":
+          description: The full file; videos support HTTP range requests
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+            video/*:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Part of the file, for a range request
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+            video/*:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/media/{id}:
+    delete:
+      summary: Move to the trash, where it stays for 30 days
+      tags:
+        - media
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: id
+          required: true
+          description: Identifier
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/media/{id}/restore:
+    post:
+      summary: Bring an item back from the trash
+      tags:
+        - media
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: id
+          required: true
+          description: Identifier
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                  - kind
+                  - sha256
+                  - bytes
+                  - originalBytes
+                  - width
+                  - height
+                  - durationMs
+                  - takenAt
+                  - timezone
+                  - mime
+                  - hdr
+                  - preset
+                  - gps
+                  - createdAt
+                  - deletedAt
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                    description: Identifier
+                  kind:
+                    anyOf:
+                      - type: string
+                        enum:
+                          - photo
+                      - type: string
+                        enum:
+                          - video
+                  sha256:
+                    type: string
+                    pattern: ^[0-9a-f]{64}$
+                    description: Lowercase hex SHA-256
+                  bytes:
+                    type: integer
+                    minimum: 0
+                  originalBytes:
+                    type: integer
+                    minimum: 0
+                  width:
+                    type: integer
+                    minimum: 1
+                  height:
+                    type: integer
+                    minimum: 1
+                  durationMs:
+                    anyOf:
+                      - type: integer
+                        minimum: 0
+                      - type: "null"
+                    description: Null for photos
+                  takenAt:
+                    type: string
+                    format: date-time
+                  timezone:
+                    anyOf:
+                      - type: string
+                      - type: "null"
+                    description: IANA name, for example Europe/Paris
+                  mime:
+                    type: string
+                  hdr:
+                    type: boolean
+                  preset:
+                    anyOf:
+                      - anyOf:
+                          - type: string
+                            enum:
+                              - space_saver
+                          - type: string
+                            enum:
+                              - balanced
+                          - type: string
+                            enum:
+                              - high_quality
+                        description: The preset the phone uses to shrink a file
+                      - type: "null"
+                    description: Null when the original was uploaded unchanged
+                  gps:
+                    anyOf:
+                      - type: object
+                        required:
+                          - latitude
+                          - longitude
+                        properties:
+                          latitude:
+                            type: number
+                          longitude:
+                            type: number
+                      - type: "null"
+                  createdAt:
+                    type: string
+                    format: date-time
+                  deletedAt:
+                    anyOf:
+                      - type: string
+                        format: date-time
+                      - type: "null"
+                    description: Set while the item is in the trash
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/albums:
+    get:
+      summary: List albums
+      tags:
+        - albums
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - albums
+                properties:
+                  albums:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - id
+                        - name
+                        - coverMediaId
+                        - mediaCount
+                        - createdAt
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                          description: Identifier
+                        name:
+                          type: string
+                        coverMediaId:
+                          anyOf:
+                            - type: string
+                              format: uuid
+                              description: Identifier
+                            - type: "null"
+                        mediaCount:
+                          type: integer
+                          minimum: 0
+                        createdAt:
+                          type: string
+                          format: date-time
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+    post:
+      summary: Create an album
+      tags:
+        - albums
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+      responses:
+        "201":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                  - name
+                  - coverMediaId
+                  - mediaCount
+                  - createdAt
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                    description: Identifier
+                  name:
+                    type: string
+                  coverMediaId:
+                    anyOf:
+                      - type: string
+                        format: uuid
+                        description: Identifier
+                      - type: "null"
+                  mediaCount:
+                    type: integer
+                    minimum: 0
+                  createdAt:
+                    type: string
+                    format: date-time
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/albums/{id}:
+    get:
+      summary: One album
+      tags:
+        - albums
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: id
+          required: true
+          description: Identifier
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                  - name
+                  - coverMediaId
+                  - mediaCount
+                  - createdAt
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                    description: Identifier
+                  name:
+                    type: string
+                  coverMediaId:
+                    anyOf:
+                      - type: string
+                        format: uuid
+                        description: Identifier
+                      - type: "null"
+                  mediaCount:
+                    type: integer
+                    minimum: 0
+                  createdAt:
+                    type: string
+                    format: date-time
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+    patch:
+      summary: Rename an album or change its cover
+      tags:
+        - albums
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                coverMediaId:
+                  anyOf:
+                    - type: string
+                      format: uuid
+                      description: Identifier
+                    - type: "null"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: id
+          required: true
+          description: Identifier
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                  - name
+                  - coverMediaId
+                  - mediaCount
+                  - createdAt
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                    description: Identifier
+                  name:
+                    type: string
+                  coverMediaId:
+                    anyOf:
+                      - type: string
+                        format: uuid
+                        description: Identifier
+                      - type: "null"
+                  mediaCount:
+                    type: integer
+                    minimum: 0
+                  createdAt:
+                    type: string
+                    format: date-time
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+    delete:
+      summary: Delete an album; its media stays in the library
+      tags:
+        - albums
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: id
+          required: true
+          description: Identifier
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/albums/{id}/media:
+    get:
+      summary: Media in an album, newest first
+      tags:
+        - albums
+      parameters:
+        - schema:
+            type: string
+          in: query
+          name: before
+          required: false
+          description: Cursor from the previous page
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+          in: query
+          name: limit
+          required: false
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: id
+          required: true
+          description: Identifier
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - nextCursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - id
+                        - kind
+                        - sha256
+                        - bytes
+                        - originalBytes
+                        - width
+                        - height
+                        - durationMs
+                        - takenAt
+                        - timezone
+                        - mime
+                        - hdr
+                        - preset
+                        - gps
+                        - createdAt
+                        - deletedAt
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                          description: Identifier
+                        kind:
+                          anyOf:
+                            - type: string
+                              enum:
+                                - photo
+                            - type: string
+                              enum:
+                                - video
+                        sha256:
+                          type: string
+                          pattern: ^[0-9a-f]{64}$
+                          description: Lowercase hex SHA-256
+                        bytes:
+                          type: integer
+                          minimum: 0
+                        originalBytes:
+                          type: integer
+                          minimum: 0
+                        width:
+                          type: integer
+                          minimum: 1
+                        height:
+                          type: integer
+                          minimum: 1
+                        durationMs:
+                          anyOf:
+                            - type: integer
+                              minimum: 0
+                            - type: "null"
+                          description: Null for photos
+                        takenAt:
+                          type: string
+                          format: date-time
+                        timezone:
+                          anyOf:
+                            - type: string
+                            - type: "null"
+                          description: IANA name, for example Europe/Paris
+                        mime:
+                          type: string
+                        hdr:
+                          type: boolean
+                        preset:
+                          anyOf:
+                            - anyOf:
+                                - type: string
+                                  enum:
+                                    - space_saver
+                                - type: string
+                                  enum:
+                                    - balanced
+                                - type: string
+                                  enum:
+                                    - high_quality
+                              description: The preset the phone uses to shrink a file
+                            - type: "null"
+                          description: Null when the original was uploaded unchanged
+                        gps:
+                          anyOf:
+                            - type: object
+                              required:
+                                - latitude
+                                - longitude
+                              properties:
+                                latitude:
+                                  type: number
+                                longitude:
+                                  type: number
+                            - type: "null"
+                        createdAt:
+                          type: string
+                          format: date-time
+                        deletedAt:
+                          anyOf:
+                            - type: string
+                              format: date-time
+                            - type: "null"
+                          description: Set while the item is in the trash
+                  nextCursor:
+                    anyOf:
+                      - type: string
+                      - type: "null"
+                    description: Pass as `before`; null on the last page
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+    post:
+      summary: Add media to an album
+      tags:
+        - albums
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - mediaIds
+              properties:
+                mediaIds:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                    description: Identifier
+                  minItems: 1
+                  maxItems: 500
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: id
+          required: true
+          description: Identifier
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/albums/{id}/media/{mediaId}:
+    delete:
+      summary: Remove one item from an album
+      tags:
+        - albums
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: id
+          required: true
+          description: Identifier
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: mediaId
+          required: true
+          description: Identifier
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/presets:
+    get:
+      summary: The optimisation presets and the default the admin chose
+      tags:
+        - presets
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - defaultPreset
+                  - presets
+                properties:
+                  defaultPreset:
+                    anyOf:
+                      - type: string
+                        enum:
+                          - space_saver
+                      - type: string
+                        enum:
+                          - balanced
+                      - type: string
+                        enum:
+                          - high_quality
+                    description: The preset the phone uses to shrink a file
+                  presets:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - name
+                        - label
+                        - photoLongSidePixels
+                        - photoQuality
+                        - videoHeightPixels
+                        - videoMaxMegabitsPerSecond
+                      properties:
+                        name:
+                          anyOf:
+                            - type: string
+                              enum:
+                                - space_saver
+                            - type: string
+                              enum:
+                                - balanced
+                            - type: string
+                              enum:
+                                - high_quality
+                          description: The preset the phone uses to shrink a file
+                        label:
+                          type: string
+                        photoLongSidePixels:
+                          anyOf:
+                            - type: integer
+                              minimum: 1
+                            - type: "null"
+                          description: Null keeps the full size
+                        photoQuality:
+                          type: integer
+                          minimum: 1
+                          maximum: 100
+                        videoHeightPixels:
+                          type: integer
+                          minimum: 1
+                        videoMaxMegabitsPerSecond:
+                          type: integer
+                          minimum: 1
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/admin/settings:
+    get:
+      summary: Server settings (admin only)
+      tags:
+        - presets
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - defaultPreset
+                properties:
+                  defaultPreset:
+                    anyOf:
+                      - type: string
+                        enum:
+                          - space_saver
+                      - type: string
+                        enum:
+                          - balanced
+                      - type: string
+                        enum:
+                          - high_quality
+                    description: The preset the phone uses to shrink a file
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "403":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+    patch:
+      summary: Change the default preset (admin only)
+      tags:
+        - presets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                defaultPreset:
+                  anyOf:
+                    - type: string
+                      enum:
+                        - space_saver
+                    - type: string
+                      enum:
+                        - balanced
+                    - type: string
+                      enum:
+                        - high_quality
+                  description: The preset the phone uses to shrink a file
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - defaultPreset
+                properties:
+                  defaultPreset:
+                    anyOf:
+                      - type: string
+                        enum:
+                          - space_saver
+                      - type: string
+                        enum:
+                          - balanced
+                      - type: string
+                        enum:
+                          - high_quality
+                    description: The preset the phone uses to shrink a file
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "403":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/me/storage:
+    get:
+      summary: Space used, space saved by optimising, and the quota
+      tags:
+        - storage
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - usedBytes
+                  - savedBytes
+                  - quotaBytes
+                properties:
+                  usedBytes:
+                    type: integer
+                    minimum: 0
+                  savedBytes:
+                    type: integer
+                    minimum: 0
+                  quotaBytes:
+                    anyOf:
+                      - type: integer
+                        minimum: 0
+                      - type: "null"
+                    description: Null means no limit
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+  /api/v1/admin/storage:
+    get:
+      summary: Storage use of the whole server and of each user (admin only)
+      tags:
+        - storage
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - totalUsedBytes
+                  - freeBytes
+                  - users
+                properties:
+                  totalUsedBytes:
+                    type: integer
+                    minimum: 0
+                  freeBytes:
+                    type: integer
+                    minimum: 0
+                  users:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - userId
+                        - username
+                        - usedBytes
+                        - savedBytes
+                        - quotaBytes
+                      properties:
+                        userId:
+                          type: string
+                          format: uuid
+                          description: Identifier
+                        username:
+                          type: string
+                        usedBytes:
+                          type: integer
+                          minimum: 0
+                        savedBytes:
+                          type: integer
+                          minimum: 0
+                        quotaBytes:
+                          anyOf:
+                            - type: integer
+                              minimum: 0
+                            - type: "null"
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "403":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                properties:
+                  code:
+                    type: string
+                    description: Stable machine-readable code, for example `validation_failed`
+                  message:
+                    type: string
+                    description: Human-readable explanation
+                title: ErrorResponse
+                description: The one error shape every route uses
+servers:
+  - url: http://localhost:3000
+    description: Local development
+security:
+  - bearerAuth: []
