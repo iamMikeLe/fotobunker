@@ -6,7 +6,7 @@ export interface Config {
   dataDirectory: string;
   /** A `postgres://` URL, or the path of the SQLite file. */
   databaseUrl: string;
-  /** Both are set, or neither: without them the server prints a setup code instead. */
+  /** Both are set, or neither. They create the first admin on a first start with no users and are ignored afterwards. */
   admin: { username: string; password: string } | undefined;
   host: string;
   port: number;
@@ -48,6 +48,16 @@ function readPublicUrl(environment: Environment): string {
   const parsed = URL.parse(value);
   if (parsed?.protocol !== "http:" && parsed?.protocol !== "https:") {
     throw new ConfigError(`PUBLIC_URL must be an http:// or https:// address, got "${value}"`);
+  }
+  if (
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.search !== "" ||
+    parsed.hash !== ""
+  ) {
+    throw new ConfigError(
+      `PUBLIC_URL must not contain credentials, a query or a fragment, got "${value}"`,
+    );
   }
   return value.replace(/\/+$/, "");
 }

@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import BetterSqlite3 from "better-sqlite3";
@@ -31,16 +31,19 @@ describe("backupSqliteDatabase", () => {
     const insert = writer.prepare("INSERT INTO notes (body) VALUES (?)");
     for (let index = 0; index < 500; index++) insert.run(`note ${String(index)}`);
 
-    const backup = backupSqliteDatabase(source, copy);
-    for (let index = 500; index < 600; index++) insert.run(`note ${String(index)}`);
-    await backup;
+    let written = 0;
+    await backupSqliteDatabase(source, copy, () => {
+      // a write while the copy is in progress; the copy may or may not include it
+      if (written < 100) insert.run(`late note ${String(written++)}`);
+    });
     writer.close();
 
     const restored = new BetterSqlite3(copy, { readonly: true });
     expect(restored.pragma("integrity_check", { simple: true })).toBe("ok");
     const row = restored.prepare("SELECT COUNT(*) AS total FROM notes").get();
     restored.close();
-    expect(row).toSatisfy((value: { total: number }) => value.total >= 500);
+    expect(written).toBeGreaterThan(0);
+    expect(row).toSatisfy((value: { total: number }) => value.total >= 500 && value.total <= 600);
   });
 
   it("refuses to overwrite an existing file and leaves it alone", async () => {
@@ -51,10 +54,18 @@ describe("backupSqliteDatabase", () => {
     await expect(backupSqliteDatabase(source, existing)).rejects.toThrow(/already exists/);
   });
 
-  it("fails when the database does not exist", async () => {
+  it("fails when the database does not exist and leaves no file behind", async () => {
     await expect(
       backupSqliteDatabase(join(folder, "missing.db"), join(folder, "copy.db")),
     ).rejects.toThrow();
+    expect(await readdir(folder)).toEqual([]);
+  });
+
+  it("leaves only the finished copy next to the database", async () => {
+    const source = join(folder, "fotobunker.db");
+    createDatabase(source).close();
+    await backupSqliteDatabase(source, join(folder, "copy.db"));
+    expect((await readdir(folder)).filter((name) => name.includes("partial"))).toEqual([]);
   });
 });
 

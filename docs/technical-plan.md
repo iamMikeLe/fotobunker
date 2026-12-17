@@ -182,7 +182,8 @@ Every file is served through an authenticated route that checks the owner; nothi
 public static file.
 
 - **No sign-up.** On first start the server creates the admin from `ADMIN_USERNAME` and
-  `ADMIN_PASSWORD`, or prints a one-time setup code to the log. After that, only the admin adds users.
+  `ADMIN_PASSWORD` when there are no users yet; they are ignored afterwards. After that, only the admin
+  adds users.
 - **Passwords** are hashed with Argon2id. Login is rate-limited per IP and per username.
 - **Tokens.** The access token lives 15 minutes. The refresh token is stored hashed, rotates on every
   use, and is revoked on logout or when the admin disables the user.

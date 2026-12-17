@@ -47,6 +47,9 @@ describe("loadConfig", () => {
 
   it.each([
     [{ PUBLIC_URL: "photos.example.com" }, /PUBLIC_URL/],
+    [{ PUBLIC_URL: "https://user:pass@photos.example.com" }, /PUBLIC_URL/],
+    [{ PUBLIC_URL: "https://photos.example.com/?a=1" }, /PUBLIC_URL/],
+    [{ PUBLIC_URL: "https://photos.example.com/#top" }, /PUBLIC_URL/],
     [{ ...valid, PORT: "abc" }, /PORT/],
     [{ ...valid, PORT: "70000" }, /PORT/],
     [{ ...valid, UPLOAD_LIMIT_BYTES: "-1" }, /UPLOAD_LIMIT_BYTES/],

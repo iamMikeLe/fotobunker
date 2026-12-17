@@ -1,12 +1,27 @@
 import { buildApp } from "./app.js";
 import { ConfigError, loadConfig } from "./config/config.js";
 
+function describeFailure(error: unknown, dataDirectory: string | undefined): string {
+  if (error instanceof ConfigError) return `Configuration error: ${error.message}`;
+  if (error instanceof Error && "code" in error) {
+    if (error.code === "EACCES" || error.code === "EPERM") {
+      return `Cannot write to DATA_DIR (${dataDirectory ?? "unknown"}): ${error.message}. The container runs as uid 1000; give that user the folder.`;
+    }
+    if (error.code === "EADDRINUSE") return `Cannot listen: ${error.message}. Change PORT.`;
+  }
+  return error instanceof Error ? (error.stack ?? error.message) : String(error);
+}
+
+let dataDirectory: string | undefined;
+let app: ReturnType<typeof buildApp> | undefined;
 try {
   const config = loadConfig(process.env);
-  const app = buildApp(config);
+  dataDirectory = config.dataDirectory;
+  app = buildApp(config);
   await app.listen({ port: config.port, host: config.host });
   console.log(`Fotobunker server listening on ${config.host}:${String(config.port)}`);
 } catch (error) {
-  console.error(error instanceof ConfigError ? `Configuration error: ${error.message}` : error);
+  console.error(describeFailure(error, dataDirectory));
+  await app?.close().catch(() => undefined);
   process.exitCode = 1;
 }

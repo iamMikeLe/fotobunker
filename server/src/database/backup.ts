@@ -1,20 +1,35 @@
-import { access } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { link, rm } from "node:fs/promises";
 import BetterSqlite3 from "better-sqlite3";
 
 /**
  * Copies a SQLite database with SQLite's online backup, so the copy is consistent even while the
- * server is writing. Refuses to overwrite an existing file.
+ * server is writing. The copy is written under a temporary name and linked to `destination` only
+ * when complete, so a failed backup leaves nothing behind. Refuses to overwrite an existing file.
+ * `onProgress` runs between copy steps (tests use it to write during the backup).
  */
-export async function backupSqliteDatabase(databasePath: string, destination: string) {
-  const exists = await access(destination).then(
-    () => true,
-    () => false,
-  );
-  if (exists) throw new Error(`${destination} already exists; choose a new file name`);
+export async function backupSqliteDatabase(
+  databasePath: string,
+  destination: string,
+  onProgress?: () => void,
+) {
+  const temporary = `${destination}.${randomUUID()}.partial`;
   const source = new BetterSqlite3(databasePath, { fileMustExist: true });
   try {
-    await source.backup(destination);
+    await source.backup(temporary, {
+      progress: () => {
+        onProgress?.();
+        return 100;
+      },
+    });
+    await link(temporary, destination).catch((error: unknown) => {
+      if (error instanceof Error && "code" in error && error.code === "EEXIST") {
+        throw new Error(`${destination} already exists; choose a new file name`);
+      }
+      throw error;
+    });
   } finally {
     source.close();
+    await rm(temporary, { force: true });
   }
 }

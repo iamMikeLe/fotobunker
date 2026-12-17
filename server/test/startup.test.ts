@@ -20,9 +20,9 @@ describe("starting the app", () => {
     await access(join(testApp.dataDirectory, "cache"));
     const inspect = new BetterSqlite3(testApp.databasePath, { readonly: true });
     const tables = inspect
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .prepare<[], { name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")
       .all()
-      .map((row) => (row as { name: string }).name);
+      .map((row) => row.name);
     inspect.close();
     expect(tables).toContain("users");
     expect(tables).toContain("media");

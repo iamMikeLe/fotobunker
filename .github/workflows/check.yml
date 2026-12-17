@@ -74,6 +74,12 @@ jobs:
           load: true
           tags: fotobunker-server:ci
 
+      - name: native modules load and image size
+        run: |
+          docker run --rm --entrypoint node fotobunker-server:ci \
+            -e "import('sharp'); import('@node-rs/argon2'); import('better-sqlite3')"
+          docker image ls fotobunker-server:ci --format 'image size: {{.Size}}'
+
       - name: image starts and answers the health check
         run: |
           docker run -d --name fotobunker -p 3000:3000 \

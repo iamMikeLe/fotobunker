@@ -28,7 +28,7 @@ ENV NODE_ENV=production \
 COPY package.json ./
 COPY --from=production-dependencies /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-# `docker compose exec server fotobunker backup-db /data/backup.db`
+# `docker compose exec fotobunker fotobunker backup-db /data/backup.db`
 RUN printf '#!/bin/sh\nexec node /app/dist/cli.js "$@"\n' > /usr/local/bin/fotobunker \
     && chmod +x /usr/local/bin/fotobunker \
     && mkdir /data \
