@@ -1,0 +1,30 @@
+import { adminErrors, authenticatedErrors, notImplemented } from "../api/errors.js";
+import type { RoutePlugin } from "../api/plugin.js";
+import { AdminStorage, OwnStorage } from "./schemas.js";
+
+export const storageRoutes: RoutePlugin = (app, _options, done) => {
+  app.get(
+    "/me/storage",
+    {
+      schema: {
+        tags: ["storage"],
+        summary: "Space used, space saved by optimising, and the quota",
+        response: { 200: OwnStorage, ...authenticatedErrors },
+      },
+    },
+    (_request, reply) => notImplemented(reply),
+  );
+
+  app.get(
+    "/admin/storage",
+    {
+      schema: {
+        tags: ["storage"],
+        summary: "Storage use of the whole server and of each user (admin only)",
+        response: { 200: AdminStorage, ...adminErrors },
+      },
+    },
+    (_request, reply) => notImplemented(reply),
+  );
+  done();
+};
