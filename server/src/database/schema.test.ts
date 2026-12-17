@@ -30,7 +30,7 @@ const tablePairs = [
 interface KeyConfig {
   indexes: { config: { name?: string; unique: boolean; columns: unknown[] } }[];
   primaryKeys: { columns: { name: string }[] }[];
-  columns: { name: string; primary: boolean }[];
+  columns: { name: string; primary: boolean; isUnique: boolean }[];
 }
 
 function columnName(column: unknown): string {
@@ -51,6 +51,7 @@ function describeKeys(config: KeyConfig) {
   return {
     indexes: indexes.sort((a, b) => a.name.localeCompare(b.name)),
     primaryKeys: config.primaryKeys.map((key) => key.columns.map((column) => column.name)),
+    uniqueColumns: config.columns.filter((column) => column.isUnique).map((column) => column.name),
     primaryColumns: config.columns.filter((column) => column.primary).map((column) => column.name),
   };
 }
