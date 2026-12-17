@@ -120,3 +120,26 @@ describe("routes that are not built yet", () => {
     expect(response.statusCode).toBe(501);
   });
 });
+
+describe("admin settings request body", () => {
+  it("accepts a known preset and reaches the 501 stub", async () => {
+    const { app } = await start();
+    const response = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/admin/settings",
+      payload: { defaultPreset: "balanced" },
+    });
+    expect(response.statusCode).toBe(501);
+  });
+
+  it("rejects an unknown preset with validation_failed", async () => {
+    const { app } = await start();
+    const response = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/admin/settings",
+      payload: { defaultPreset: "nope" },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json<{ code: string }>().code).toBe("validation_failed");
+  });
+});

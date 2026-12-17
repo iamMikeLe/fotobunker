@@ -1630,7 +1630,17 @@ paths:
               type: object
               properties:
                 defaultPreset:
-                  $ref: "#/components/schemas/PresetName"
+                  anyOf:
+                    - type: string
+                      enum:
+                        - space_saver
+                    - type: string
+                      enum:
+                        - balanced
+                    - type: string
+                      enum:
+                        - high_quality
+                  description: The preset the phone uses to shrink a file
       responses:
         "200":
           description: Default Response

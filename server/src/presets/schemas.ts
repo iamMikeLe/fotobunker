@@ -1,13 +1,12 @@
 import { Type } from "typebox";
 import { component } from "../api/components.js";
 
-export const presetNameComponent = component(
-  "PresetName",
-  Type.Union(
-    [Type.Literal("space_saver"), Type.Literal("balanced"), Type.Literal("high_quality")],
-    { description: "The preset the phone uses to shrink a file" },
-  ),
+// Request bodies use the plain schema; only responses use the named reference.
+export const PresetNameSchema = Type.Union(
+  [Type.Literal("space_saver"), Type.Literal("balanced"), Type.Literal("high_quality")],
+  { description: "The preset the phone uses to shrink a file" },
 );
+export const presetNameComponent = component("PresetName", PresetNameSchema);
 export const PresetName = presetNameComponent.ref;
 
 const BitrateRange = Type.Object(
@@ -45,4 +44,6 @@ export const PresetList = Type.Object({
 });
 
 export const AdminSettings = Type.Object({ defaultPreset: PresetName });
-export const UpdateAdminSettingsBody = Type.Partial(AdminSettings);
+export const UpdateAdminSettingsBody = Type.Object({
+  defaultPreset: Type.Optional(PresetNameSchema),
+});
