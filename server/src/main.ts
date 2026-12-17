@@ -1,8 +1,12 @@
 import { buildApp } from "./app.js";
+import { ConfigError, loadConfig } from "./config/config.js";
 
-const port = Number(process.env["PORT"] ?? 3000);
-const host = process.env["HOST"] ?? "0.0.0.0";
-
-const app = buildApp();
-await app.listen({ port, host });
-console.log(`Fotobunker server listening on ${host}:${String(port)}`);
+try {
+  const config = loadConfig(process.env);
+  const app = buildApp(config);
+  await app.listen({ port: config.port, host: config.host });
+  console.log(`Fotobunker server listening on ${config.host}:${String(config.port)}`);
+} catch (error) {
+  console.error(error instanceof ConfigError ? `Configuration error: ${error.message}` : error);
+  process.exitCode = 1;
+}

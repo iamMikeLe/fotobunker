@@ -7,7 +7,7 @@ export type Database =
   | { dialect: "sqlite"; db: BetterSQLite3Database; close: () => Promise<void> }
   | { dialect: "postgres"; db: NodePgDatabase; close: () => Promise<void> };
 
-function isPostgresUrl(target: string): boolean {
+export function isPostgresUrl(target: string): boolean {
   return target.startsWith("postgres://") || target.startsWith("postgresql://");
 }
 

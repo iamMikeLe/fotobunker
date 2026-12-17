@@ -56,3 +56,31 @@ jobs:
           gradle-home-cache-cleanup: true
 
       - run: scripts/check.sh
+
+  docker:
+    name: docker image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Builds only; publishing the image is a separate task
+      - uses: docker/build-push-action@v6
+        with:
+          context: server
+          push: false
+          load: true
+          tags: fotobunker-server:ci
+
+      - name: image starts and answers the health check
+        run: |
+          docker run -d --name fotobunker -p 3000:3000 \
+            -e PUBLIC_URL=http://localhost:3000 fotobunker-server:ci
+          for attempt in $(seq 1 20); do
+            curl -fsS http://localhost:3000/api/v1/health && exit 0
+            sleep 1
+          done
+          docker logs fotobunker
+          exit 1
