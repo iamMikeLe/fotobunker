@@ -30,12 +30,16 @@ export function createPostgresUserStore(db: NodePgDatabase): UserStore {
             .for("update");
           if (!admins.some((admin) => admin.id !== id)) return "last_admin";
         }
-        const updated = await tx
-          .update(users)
-          .set(change)
-          .where(eq(users.id, id))
-          .returning({ id: users.id });
-        if (updated.length === 0) return "missing";
+        // An empty change has nothing to set; only check that the user exists.
+        const found =
+          Object.keys(change).length === 0
+            ? await tx.select({ id: users.id }).from(users).where(eq(users.id, id))
+            : await tx
+                .update(users)
+                .set(change)
+                .where(eq(users.id, id))
+                .returning({ id: users.id });
+        if (found.length === 0) return "missing";
         if (revokeSessions) await tx.delete(sessions).where(eq(sessions.userId, id));
         return "applied";
       }),
