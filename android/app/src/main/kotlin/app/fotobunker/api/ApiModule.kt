@@ -13,7 +13,11 @@ import javax.inject.Singleton
 object ApiModule {
     @Provides
     @Singleton
-    fun provideJson(): Json = Json { ignoreUnknownKeys = true }
+    fun provideJson(): Json =
+        Json {
+            ignoreUnknownKeys = true
+            serializersModule = contextualSerializersModule
+        }
 
     @Provides
     @Singleton
