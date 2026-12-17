@@ -5,7 +5,11 @@ const base = { username: "alice", mediaId: "01JABC", extension: "jpg" };
 
 describe("buildMediaPath", () => {
   it("builds library/<username>/<yyyy>/<mm>/<yyyymmdd>_<hhmmss>_<id>.<ext>", () => {
-    const path = buildMediaPath({ ...base, takenAt: new Date("2025-06-07T08:09:10Z"), timezone: "UTC" });
+    const path = buildMediaPath({
+      ...base,
+      takenAt: new Date("2025-06-07T08:09:10Z"),
+      timezone: "UTC",
+    });
     expect(path).toBe("library/alice/2025/06/20250607_080910_01JABC.jpg");
   });
 
@@ -24,11 +28,18 @@ describe("buildMediaPath", () => {
 
   it.each([null, undefined, "Not/AZone", ""])("falls back to UTC for time zone %j", (timezone) => {
     const takenAt = new Date("2024-02-29T23:59:59Z");
-    expect(buildMediaPath({ ...base, takenAt, timezone })).toBe("library/alice/2024/02/20240229_235959_01JABC.jpg");
+    expect(buildMediaPath({ ...base, takenAt, timezone })).toBe(
+      "library/alice/2024/02/20240229_235959_01JABC.jpg",
+    );
   });
 
   it("lowercases the extension", () => {
-    const path = buildMediaPath({ ...base, extension: "JPG", takenAt: new Date(0), timezone: null });
+    const path = buildMediaPath({
+      ...base,
+      extension: "JPG",
+      takenAt: new Date(0),
+      timezone: null,
+    });
     expect(path.endsWith(".jpg")).toBe(true);
   });
 
@@ -47,13 +58,15 @@ describe("buildMediaPath", () => {
     ["extension", { extension: "" }],
     ["extension", { extension: "toolongextension" }],
   ])("rejects a hostile %s", (_field, override) => {
-    expect(() => buildMediaPath({ ...base, ...override, takenAt: new Date(0), timezone: null })).toThrow(
-      StoragePathError,
-    );
+    expect(() =>
+      buildMediaPath({ ...base, ...override, takenAt: new Date(0), timezone: null }),
+    ).toThrow(StoragePathError);
   });
 
   it("rejects an invalid date", () => {
-    expect(() => buildMediaPath({ ...base, takenAt: new Date("nope"), timezone: null })).toThrow(StoragePathError);
+    expect(() => buildMediaPath({ ...base, takenAt: new Date("nope"), timezone: null })).toThrow(
+      StoragePathError,
+    );
   });
 });
 
@@ -62,10 +75,15 @@ describe("resolveInside", () => {
     expect(resolveInside("/data", "library/alice/x.jpg")).toBe("/data/library/alice/x.jpg");
   });
 
-  it.each(["../x", "library/../../x", "/etc/passwd", "library/\0x", "", "library//x", "library/./x"])(
-    "rejects %j",
-    (relativePath) => {
-      expect(() => resolveInside("/data", relativePath)).toThrow(StoragePathError);
-    },
-  );
+  it.each([
+    "../x",
+    "library/../../x",
+    "/etc/passwd",
+    "library/\0x",
+    "",
+    "library//x",
+    "library/./x",
+  ])("rejects %j", (relativePath) => {
+    expect(() => resolveInside("/data", relativePath)).toThrow(StoragePathError);
+  });
 });

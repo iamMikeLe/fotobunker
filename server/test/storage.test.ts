@@ -39,12 +39,9 @@ describe("local disk storage", () => {
   });
 
   it("leaves no file behind when the stream fails half way", async () => {
-    const failing = Readable.from(
-      (async function* () {
-        yield Buffer.from("partial");
-        throw new Error("connection lost");
-      })(),
-    );
+    const failing = new Readable({ read() {} });
+    failing.push(Buffer.from("partial"));
+    setTimeout(() => failing.destroy(new Error("connection lost")), 10);
     await expect(storage.write(key, failing)).rejects.toThrow("connection lost");
     expect(await storage.stat(key)).toBeUndefined();
     expect(await readdir(join(folder, "library", "alice", "2025", "06"))).toEqual([]);
@@ -56,14 +53,18 @@ describe("local disk storage", () => {
     expect(await readFile(join(folder, key), "utf8")).toBe("second");
   });
 
-  it.each(["library/../fotobunker.db", "../outside", "/etc/passwd", "other/file.jpg", "library", "cache/../library/x"])(
-    "refuses the path %j",
-    async (path) => {
-      await expect(storage.write(path, Readable.from([Buffer.from("x")]))).rejects.toThrow();
-      await expect(storage.read(path)).rejects.toThrow();
-      await expect(storage.delete(path)).rejects.toThrow();
-    },
-  );
+  it.each([
+    "library/../fotobunker.db",
+    "../outside",
+    "/etc/passwd",
+    "other/file.jpg",
+    "library",
+    "cache/../library/x",
+  ])("refuses the path %j", async (path) => {
+    await expect(storage.write(path, Readable.from([Buffer.from("x")]))).rejects.toThrow();
+    await expect(storage.read(path)).rejects.toThrow();
+    await expect(storage.delete(path)).rejects.toThrow();
+  });
 
   it("does not follow a symlink out of the data folder", async () => {
     const outside = await mkdtemp(join(tmpdir(), "fotobunker-outside-"));
@@ -71,7 +72,9 @@ describe("local disk storage", () => {
       await writeFile(join(outside, "secret.txt"), "secret");
       await symlink(outside, join(folder, "library", "evil"));
       await expect(storage.read("library/evil/secret.txt")).rejects.toThrow();
-      await expect(storage.write("library/evil/new.txt", Readable.from([Buffer.from("x")]))).rejects.toThrow();
+      await expect(
+        storage.write("library/evil/new.txt", Readable.from([Buffer.from("x")])),
+      ).rejects.toThrow();
       await expect(stat(join(outside, "new.txt"))).rejects.toThrow();
     } finally {
       await rm(outside, { recursive: true, force: true });
