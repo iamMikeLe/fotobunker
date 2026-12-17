@@ -2,6 +2,7 @@ package app.fotobunker.theme
 
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -65,6 +66,7 @@ class ThemeTokensTest {
 
     @Test
     fun `the viewer always uses the dark palette`() {
-        assertEquals(darkPalette, viewerPalette)
+        assertTrue(viewerTheme.isDark)
+        assertEquals(darkPalette, viewerTheme.palette)
     }
 }

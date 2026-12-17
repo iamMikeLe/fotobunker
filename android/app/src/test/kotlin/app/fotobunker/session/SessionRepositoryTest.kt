@@ -73,7 +73,9 @@ class SessionRepositoryTest {
     @Test
     fun `a 429 reports how long to wait`() =
         runTest {
-            server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "30").setBody("""{"code":"rate_limited","message":"Slow"}"""))
+            server.enqueue(
+                MockResponse().setResponseCode(429).setHeader("Retry-After", "30").setBody("""{"code":"rate_limited","message":"Slow"}"""),
+            )
 
             assertEquals(SignInResult.RateLimited(30), repository().signIn(address, "mike", "secret"))
         }

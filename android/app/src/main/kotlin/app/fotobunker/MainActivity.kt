@@ -3,18 +3,15 @@ package app.fotobunker
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.activity.enableEdgeToEdge
+import app.fotobunker.navigation.AppContent
+import dagger.hilt.android.AndroidEntryPoint
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            MaterialTheme {
-                Text(text = APP_NAME)
-            }
-        }
+        enableEdgeToEdge()
+        setContent { AppContent() }
     }
 }
-
-const val APP_NAME = "Fotobunker"

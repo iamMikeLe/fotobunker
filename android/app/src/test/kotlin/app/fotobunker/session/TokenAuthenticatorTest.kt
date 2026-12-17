@@ -132,7 +132,7 @@ class TokenAuthenticatorTest {
             object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse =
                     if (request.path == "/api/v1/auth/refresh") {
-                        MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AT_START)
+                        MockResponse().setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AFTER_REQUEST)
                     } else {
                         MockResponse().setResponseCode(401)
                     }
@@ -140,7 +140,17 @@ class TokenAuthenticatorTest {
 
         val failure = runCatching { get() }.exceptionOrNull()
 
-        assertEquals(true, failure is java.io.IOException)
+        assertEquals("unexpected: $failure", true, failure is java.io.IOException)
+        assertEquals("refresh-old", runBlocking { store.current() }?.refreshToken)
+    }
+
+    @Test
+    fun `a refresh answer that is not valid keeps the session and fails only that call`() {
+        serveRefreshableApi { MockResponse().setBody("<html>proxy error</html>") }
+
+        val response = get()
+
+        assertEquals(401, response.code)
         assertEquals("refresh-old", runBlocking { store.current() }?.refreshToken)
     }
 }
