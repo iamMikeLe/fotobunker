@@ -24,6 +24,7 @@ private class EncodedPhoto(
     val file: File,
     val mime: String,
     val size: PixelSize,
+    val ultraHdr: Boolean,
 )
 
 /**
@@ -62,7 +63,7 @@ class ImagePhotoOptimiser(
                     isOriginal = false,
                     width = encoded.size.width,
                     height = encoded.size.height,
-                    hdr = encoded.mime == "image/jpeg",
+                    hdr = encoded.ultraHdr,
                     preset = settings.name,
                     cleanup = { encoded.file.delete() },
                 )
@@ -102,7 +103,7 @@ class ImagePhotoOptimiser(
             }
             onProgress(ENCODED)
             copyExif(exif, output)
-            return EncodedPhoto(output, if (ultraHdr) "image/jpeg" else "image/webp", size).also { output = null }
+            return EncodedPhoto(output, if (ultraHdr) "image/jpeg" else "image/webp", size, ultraHdr).also { output = null }
         } catch (error: IOException) {
             return null // includes ImageDecoder.DecodeException
         } catch (error: OutOfMemoryError) {

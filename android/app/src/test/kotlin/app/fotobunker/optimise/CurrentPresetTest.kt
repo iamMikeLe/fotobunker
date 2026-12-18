@@ -81,6 +81,26 @@ class CurrentPresetTest {
         }
 
     @Test
+    fun `an unreachable server is not asked again for every photo`() =
+        runTest {
+            var fetches = 0
+            remote = {
+                fetches++
+                throw IOException("offline")
+            }
+            val current = currentPreset()
+
+            current.get()
+            current.get()
+            current.get()
+            assertEquals(1, fetches)
+
+            clock += 2 * 60_000
+            assertEquals("balanced", current.get().name)
+            assertEquals(2, fetches)
+        }
+
+    @Test
     fun `the built-in presets follow the quality table`() {
         assertEquals(listOf(2560, 4000, null), BuiltInPresets.all.map { it.photoLongSidePixels })
         assertEquals(listOf(85, 90, 92), BuiltInPresets.all.map { it.photoWebpQuality })
