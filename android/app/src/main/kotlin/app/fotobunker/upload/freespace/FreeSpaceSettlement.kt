@@ -3,7 +3,11 @@ package app.fotobunker.upload.freespace
 import app.fotobunker.upload.UploadDao
 import app.fotobunker.upload.UploadItem
 
-enum class PhoneFileState { PRESENT, TRASHED, GONE }
+/**
+ * [UNKNOWN] is an empty answer the app cannot trust: the library also hides rows the app may not see (partial photo
+ * access on Android 14, or a permission taken back). It is never taken for [GONE].
+ */
+enum class PhoneFileState { PRESENT, TRASHED, GONE, UNKNOWN }
 
 /** Asks the media library about a file, trashed ones included. */
 fun interface PhonePresence {
@@ -45,7 +49,7 @@ class FreeSpaceSettlement(
         var bytes = 0L
         for (item in offered) {
             when (presence.stateOf(item.sourceUri)) {
-                PhoneFileState.PRESENT -> continue
+                PhoneFileState.PRESENT, PhoneFileState.UNKNOWN -> continue
                 PhoneFileState.GONE -> dao.markPhoneCopyRemoved(item.id)
                 PhoneFileState.TRASHED -> dao.markPhoneCopyTrashed(item.id)
             }

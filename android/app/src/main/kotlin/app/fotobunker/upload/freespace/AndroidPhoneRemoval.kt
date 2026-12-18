@@ -4,14 +4,17 @@ import android.app.RecoverableSecurityException
 import android.content.ContentResolver
 import android.content.Context
 import android.content.IntentSender
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import androidx.activity.result.IntentSenderRequest
 import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
 
 class AndroidPhoneRemoval(
-    context: Context,
+    private val context: Context,
 ) : PhoneRemoval {
     private val resolver: ContentResolver = context.contentResolver
 
@@ -21,20 +24,23 @@ class AndroidPhoneRemoval(
     override fun batchPrompt(
         uris: List<String>,
         mode: RemovalMode,
-    ): IntentSender {
+    ): SystemPrompt {
         check(canAskOnce) { "A batch prompt needs Android 11" }
         val parsed = uris.map(Uri::parse)
         return when (mode) {
             RemovalMode.DELETE -> MediaStore.createDeleteRequest(resolver, parsed)
             RemovalMode.TRASH -> MediaStore.createTrashRequest(resolver, parsed, true)
-        }.intentSender
+        }.intentSender.asPrompt()
     }
 
     override fun removeOne(uri: String): SingleRemoval =
         try {
             if (resolver.delete(Uri.parse(uri), null, null) > 0) SingleRemoval.Removed else SingleRemoval.Refused
         } catch (error: RecoverableSecurityException) {
-            SingleRemoval.NeedsApproval(error.userAction.actionIntent.intentSender)
+            SingleRemoval.NeedsApproval(
+                error.userAction.actionIntent.intentSender
+                    .asPrompt(),
+            )
         } catch (error: SecurityException) {
             SingleRemoval.Refused
         }
@@ -56,7 +62,8 @@ class AndroidPhoneRemoval(
         return try {
             resolver.query(Uri.parse(uri), projection, arguments, null)?.use { cursor ->
                 when {
-                    !cursor.moveToFirst() -> PhoneFileState.GONE
+                    // An empty answer means gone only when the app may see every file of this kind.
+                    !cursor.moveToFirst() -> if (canSeeAll(uri)) PhoneFileState.GONE else PhoneFileState.UNKNOWN
                     trashedColumn && cursor.getInt(1) == 1 -> PhoneFileState.TRASHED
                     else -> PhoneFileState.PRESENT
                 }
@@ -91,4 +98,11 @@ class AndroidPhoneRemoval(
             null
         }
     }
+
+    private fun canSeeAll(uri: String): Boolean =
+        hasFullReadAccess(Build.VERSION.SDK_INT, uri) {
+            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+        }
+
+    private fun IntentSender.asPrompt() = SystemPrompt { IntentSenderRequest.Builder(this).build() }
 }

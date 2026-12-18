@@ -24,7 +24,7 @@ sealed interface FreeSpaceCheck {
         val items: List<UploadItem>,
         val skipped: Int,
         val redacted: Int = 0,
-        val stamps: Map<Long, FileStamp?> = emptyMap(),
+        val stamps: Map<Long, FileStamp> = emptyMap(),
     ) : FreeSpaceCheck {
         val bytes: Long get() = items.sumOf { it.originalBytes }
     }
@@ -49,14 +49,15 @@ private enum class Verdict { OFFER, LEAVE, REDACTED, UNCOUNTED, SERVER_DOWN }
  *  4. the file is read again and its SHA-256 equals the one that was uploaded, and it did not change while being
  *     read. Only a hash proves the bytes are the same; the date modified can stay the same after an edit. The hash
  *     is last because it is the slow step: a phone reads a gigabyte in a few seconds, and the person sees progress.
- * A file that is already gone, or in the phone's trash, is only marked in the queue and is neither offered nor counted.
+ * A file that is already gone, or in the phone's trash, is only marked in the queue and is neither offered nor counted;
+ * one the app cannot see (partial photo access) is left alone and not marked, as is one whose stamp cannot be read.
  * When the server cannot be asked the answer is [FreeSpaceCheck.ServerUnavailable], never a guess.
  */
 class FreeSpacePlanner(
     private val dao: UploadDao,
     private val media: MediaAccess,
     private val presence: PhonePresence = PhonePresence { PhoneFileState.PRESENT },
-    private val stamper: FileStamper = FileStamper { null },
+    private val stamper: FileStamper,
     private val lookup: MediaLookup,
 ) {
     /** [onProgress] gets the bytes checked so far and the bytes to check in all. */
@@ -65,7 +66,7 @@ class FreeSpacePlanner(
             val candidates = dao.freeable().filter { it.isFreeable() }
             val total = candidates.sumOf { it.originalBytes }
             val passed = mutableListOf<UploadItem>()
-            val stamps = mutableMapOf<Long, FileStamp?>()
+            val stamps = mutableMapOf<Long, FileStamp>()
             var skipped = 0
             var redacted = 0
             var done = 0L
@@ -97,7 +98,7 @@ class FreeSpacePlanner(
 
     private suspend fun verdict(
         item: UploadItem,
-        stamps: MutableMap<Long, FileStamp?>,
+        stamps: MutableMap<Long, FileStamp>,
         onBytes: (Long) -> Unit,
     ): Verdict {
         val sha256 = item.sha256 ?: return Verdict.LEAVE
@@ -110,6 +111,7 @@ class FreeSpacePlanner(
                 dao.markPhoneCopyTrashed(item.id)
                 return Verdict.UNCOUNTED
             }
+            PhoneFileState.UNKNOWN -> return Verdict.LEAVE
             PhoneFileState.PRESENT -> Unit
         }
         try {
@@ -123,7 +125,7 @@ class FreeSpacePlanner(
         } catch (error: SourceUnavailableException) {
             return Verdict.LEAVE
         }
-        val before = stamper.stamp(item.sourceUri)
+        val before = stamper.stamp(item.sourceUri) ?: return Verdict.LEAVE
         if (!sameBytes(item, sha256, onBytes) || stamper.stamp(item.sourceUri) != before) return Verdict.LEAVE
         stamps[item.id] = before
         return Verdict.OFFER

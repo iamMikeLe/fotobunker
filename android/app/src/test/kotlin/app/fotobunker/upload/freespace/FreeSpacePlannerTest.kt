@@ -288,7 +288,13 @@ class FreeSpacePlannerTest {
     fun aFileWhoseStampCannotBeReadIsLeftAlone() =
         runTest {
             uploaded("1")
-            val planner = FreeSpacePlanner(dao, media, { PhoneFileState.PRESENT }, { null }) { sha256 -> "media-$sha256".takeIf { sha256 in server } }
+            val planner =
+                FreeSpacePlanner(dao, media, { PhoneFileState.PRESENT }, { null }) { sha256 ->
+                    "media-$sha256".takeIf {
+                        sha256 in
+                            server
+                    }
+                }
 
             assertEquals(FreeSpaceCheck.NothingToFree(1), planner.check())
         }

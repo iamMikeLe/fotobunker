@@ -1,6 +1,11 @@
 package app.fotobunker.upload.freespace
 
-import android.content.IntentSender
+import androidx.activity.result.IntentSenderRequest
+
+/** A system prompt the screen starts; the app never deletes without one. */
+fun interface SystemPrompt {
+    fun toRequest(): IntentSenderRequest
+}
 
 /** Delete forever, or move to the system trash (Android 11 and later), where it stays for about 30 days. */
 enum class RemovalMode { DELETE, TRASH }
@@ -11,7 +16,7 @@ sealed interface SingleRemoval {
 
     /** The system asks the person first; start [prompt], then try the same file again. */
     data class NeedsApproval(
-        val prompt: IntentSender,
+        val prompt: SystemPrompt,
     ) : SingleRemoval
 
     data object Refused : SingleRemoval
@@ -28,7 +33,7 @@ interface PhoneRemoval :
     fun batchPrompt(
         uris: List<String>,
         mode: RemovalMode,
-    ): IntentSender
+    ): SystemPrompt
 
     /** Android 10: deletes one file, or says that the person must approve it first. */
     fun removeOne(uri: String): SingleRemoval

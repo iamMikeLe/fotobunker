@@ -3,7 +3,6 @@ package app.fotobunker.upload.freespace
 import android.app.Activity
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +46,7 @@ fun FreeSpaceSection(
     LaunchedEffect(state.prompt) {
         state.prompt?.let {
             viewModel.onPromptStarted()
-            launcher.launch(IntentSenderRequest.Builder(it).build())
+            launcher.launch(it.toRequest())
         }
     }
     val step = state.step

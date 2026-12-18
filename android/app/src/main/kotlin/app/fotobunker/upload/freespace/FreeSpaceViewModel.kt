@@ -1,6 +1,5 @@
 package app.fotobunker.upload.freespace
 
-import android.content.IntentSender
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.fotobunker.upload.UploadDao
@@ -13,6 +12,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -53,13 +53,13 @@ data class FreeSpaceUiState(
     val totals: FreeableTotals = FreeableTotals(),
     val step: FreeSpaceStep = FreeSpaceStep.Idle,
     /** A system prompt the screen has to start, once; then [FreeSpaceViewModel.onPromptStarted]. */
-    val prompt: IntentSender? = null,
+    val prompt: SystemPrompt? = null,
 )
 
 private const val PERCENT = 100L
 
 /** One system prompt covers at most this many files, so a big library is asked about in steps. */
-private const val FILES_PER_PROMPT = 500
+private const val DEFAULT_FILES_PER_PROMPT = 500
 
 @HiltViewModel
 class FreeSpaceViewModel
@@ -71,13 +71,16 @@ class FreeSpaceViewModel
         private val removal: PhoneRemoval,
     ) : ViewModel() {
         private val step = MutableStateFlow<FreeSpaceStep>(FreeSpaceStep.Idle)
-        private val prompt = MutableStateFlow<IntentSender?>(null)
+        private val prompt = MutableStateFlow<SystemPrompt?>(null)
         private var offered: List<UploadItem> = emptyList()
         private var mode = RemovalMode.DELETE
         private var current = 0
         private var chunks: List<List<UploadItem>> = emptyList()
         private var chunkIndex = 0
         private var job: Job? = null
+
+        /** Settable so a test can use small batches. */
+        internal var filesPerPrompt = DEFAULT_FILES_PER_PROMPT
 
         val state: StateFlow<FreeSpaceUiState> =
             combine(dao.observeFreeable(), step, prompt, ::FreeSpaceUiState)
@@ -90,7 +93,13 @@ class FreeSpaceViewModel
             job =
                 viewModelScope.launch {
                     step.value =
-                        when (val result = planner.check { checked, total -> step.value = FreeSpaceStep.Checking(checked, total) }) {
+                        when (
+                            val result =
+                                planner.check { checked, total ->
+                                    // Only while still checking, so a late report cannot bring the card back after Cancel.
+                                    step.update { if (it is FreeSpaceStep.Checking) FreeSpaceStep.Checking(checked, total) else it }
+                                }
+                        ) {
                             is FreeSpaceCheck.Ready -> FreeSpaceStep.Offer(result, canTrash = removal.canAskOnce)
                             is FreeSpaceCheck.NothingToFree -> FreeSpaceStep.NothingToFree(result.skipped, result.redacted)
                             FreeSpaceCheck.ServerUnavailable -> FreeSpaceStep.ServerUnavailable
@@ -109,12 +118,14 @@ class FreeSpaceViewModel
             viewModelScope.launch {
                 offered =
                     withContext(Dispatchers.IO) {
-                        offer.ready.items.filter { removal.stamp(it.sourceUri) == offer.ready.stamps[it.id] }
+                        offer.ready.items.filter { item ->
+                            removal.stamp(item.sourceUri)?.let { it == offer.ready.stamps[item.id] } == true
+                        }
                     }
                 when {
                     offered.isEmpty() -> finish()
                     removal.canAskOnce -> {
-                        chunks = offered.chunked(FILES_PER_PROMPT)
+                        chunks = offered.chunked(filesPerPrompt)
                         chunkIndex = 0
                         prompt.value = removal.batchPrompt(chunks[0].map { it.sourceUri }, removalMode)
                     }
