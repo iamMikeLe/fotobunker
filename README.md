@@ -29,16 +29,23 @@ cp .env.example .env   # then set PUBLIC_URL, ADMIN_USERNAME and ADMIN_PASSWORD
 mkdir -p data && sudo chown 1000:1000 data && docker compose up -d
 ```
 
-Check it with `curl http://127.0.0.1:3000/api/v1/health`. Until the server image is published, build it
-first with `docker build -t ghcr.io/iammikele/fotobunker-server:latest server`. HTTPS in front of the
-server, PostgreSQL and updates are in [docs/install.md](docs/install.md).
+Until the server image is published, build it before the last command (drop this line once it is):
+
+```sh
+docker build -t ghcr.io/iammikele/fotobunker-server:latest server
+```
+
+Check it with `curl http://127.0.0.1:3000/api/v1/health`. HTTPS in front of the server, PostgreSQL and
+updates are in [docs/install.md](docs/install.md).
 
 ## The Android app
 
-Download the APK from the [releases page](https://github.com/iamMikeLe/fotobunker/releases), install it
-and sign in with the server address and the account your admin created. The release app only talks to
-`https://` addresses, so put the server behind HTTPS first (see [docs/install.md](docs/install.md)). It
-does not use Google Play Services.
+The APK will be on the [releases page](https://github.com/iamMikeLe/fotobunker/releases) from the first
+release. Install it and sign in with the server address and the account your admin created. The release
+app only talks to `https://` addresses, so put the server behind HTTPS first (see
+[docs/install.md](docs/install.md)). To try the app before then, build a debug version with
+`./gradlew -p android assembleDebug`; debug builds also allow plain `http://` for `localhost` and the
+emulator's `10.0.2.2`. The app does not use Google Play Services.
 
 ## How it works
 
@@ -79,10 +86,8 @@ scripts/    check.sh, seed.sh, sample media
 
 ## Status
 
-Version 1 is feature complete: sign-in, resumable uploads, optimisation presets, library, viewer, albums,
-trash, settings and admin tools. It has not been released yet. Features that depend on real phone
-hardware, such as HEVC encoding, 10-bit HDR and background uploads, are still being checked on devices,
-so expect rough edges.
+Version 1 is built and in testing; it is not released yet. HEVC encoding, HDR and background uploads
+are being checked on real phones.
 
 ## License
 
