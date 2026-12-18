@@ -848,6 +848,10 @@ paths:
       summary: How many bytes of the upload the server has (tus offset)
       tags:
         - uploads
+      description: "Unfinished uploads are removed 24 hours after they were created. A
+        404 or 410 answer after the whole file was sent means the upload is
+        gone: call `GET /media/check?sha256=`; when it returns a `mediaId` the
+        file is done, otherwise start the upload again."
       parameters:
         - schema:
             type: string
@@ -907,6 +911,11 @@ paths:
       summary: Send the next chunk (tus patch)
       tags:
         - uploads
+      description: The last chunk is answered only after the server has checked the
+        whole file (size, type and SHA-256) and filed it, which takes longer for
+        large files. A failed check removes the upload (413, 415 or 422); an
+        unexpected server error (500) keeps it, and sending the final offset
+        again with an empty chunk retries the completion.
       requestBody:
         required: true
         content:

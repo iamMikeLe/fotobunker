@@ -65,4 +65,46 @@ describe("completing an upload", { timeout: 30_000 }, () => {
     expect(await filesIn(join(dataDirectory, "library"))).toEqual([]);
     expect(await createMediaStore(app.database).usedBytes(admin?.id ?? "")).toBe(0);
   });
+
+  it("refuses a second completion of an upload that is being completed", async () => {
+    testApp = await createTestApp();
+    const { app, dataDirectory } = testApp;
+    await app.ready();
+    const userStore = createUserStore(app.database);
+    const [admin] = await userStore.listUsers();
+    const bytes = await readFile(sample);
+    const id = randomUUID().replaceAll("-", "");
+    await writeFile(join(dataDirectory, "uploads", id), bytes);
+    const upload = new Upload({
+      id,
+      size: bytes.length,
+      offset: bytes.length,
+      metadata: {
+        user_id: admin?.id ?? "",
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+        taken_at: "2024-06-15T08:30:00Z",
+        kind: "photo",
+        mime: "image/jpeg",
+        width: "4080",
+        height: "3060",
+        original_bytes: String(bytes.length),
+      },
+    });
+    const dependencies = {
+      userStore,
+      mediaStore: createMediaStore(app.database),
+      storage: app.storage,
+      queueDerivatives: () => new Promise((resolve) => setTimeout(resolve, 200)),
+      uploadPath: (uploadId: string) => join(dataDirectory, "uploads", uploadId),
+      discard: () => Promise.resolve(),
+    };
+    const results = await Promise.allSettled([
+      completeUpload(dependencies, upload),
+      completeUpload(dependencies, upload),
+    ]);
+    expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(results.find((result) => result.status === "rejected")).toMatchObject({
+      reason: { status_code: 409 },
+    });
+  });
 });

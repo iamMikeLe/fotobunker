@@ -24,10 +24,15 @@ export function createPostgresMediaStore(db: NodePgDatabase): MediaStore {
       return row?.id;
     },
     usedBytes: (userId) => usedBytes(db, userId),
-    insertWithinQuota: (row, quotaBytes) =>
+    insertWithinQuota: (row) =>
       db.transaction(async (tx): Promise<InsertResult> => {
         // Holding the user's row makes this user's uploads take turns, so the quota check is exact.
-        await tx.select({ id: users.id }).from(users).where(eq(users.id, row.userId)).for("update");
+        const [owner] = await tx
+          .select({ quota: users.quotaBytes })
+          .from(users)
+          .where(eq(users.id, row.userId))
+          .for("update");
+        const quotaBytes = owner?.quota ?? null;
         const [existing] = await tx
           .select({ id: media.id })
           .from(media)

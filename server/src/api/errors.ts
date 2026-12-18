@@ -49,7 +49,7 @@ export function notImplemented(reply: Pick<FastifyReply, "code">): ErrorBody {
 }
 
 // Clients see these codes, never Fastify's own `FST_ERR_*` names.
-const codesByStatus: Record<number, string> = {
+export const codesByStatus: Record<number, string> = {
   400: "bad_request",
   401: "unauthorized",
   403: "forbidden",

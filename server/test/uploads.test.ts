@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { media } from "../src/database/schema.sqlite.js";
 import { createTestApp, type TestApp } from "./helpers/app.js";
 
@@ -162,7 +162,9 @@ describe("tus uploads", { timeout: 60_000 }, () => {
 
     expect((await check(ana, sha256(bytes))).json()).toEqual({ mediaId: row?.id });
     const deadline = Date.now() + 30_000;
-    while ((await files("cache")).length === 0 && Date.now() < deadline) {
+    const hasThumbnail = async () =>
+      (await files("cache")).some((file) => file.endsWith("/thumb.webp"));
+    while (!(await hasThumbnail()) && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     expect(await files("cache")).toEqual(
@@ -307,6 +309,118 @@ describe("tus uploads", { timeout: 60_000 }, () => {
     const bytes = await readFile(sample);
     await upload(await createUser("ana"), bytes);
     expect((await check(await createUser("ben"), sha256(bytes))).json()).toEqual({ mediaId: null });
+  });
+
+  it("only reaches the upload id the route checked, wherever else an id appears in the URL", async () => {
+    const { app, createUser, create, patch, metadataFor } = await start();
+    const bytes = Buffer.from("x".repeat(100));
+    const ana = await createUser("ana");
+    const ben = await createUser("ben");
+    const location = async (authorization: string, change: Record<string, string>) =>
+      new URL(
+        String(
+          (await create(authorization, bytes.length, metadataFor(bytes, change))).headers[
+            "location"
+          ],
+        ),
+      ).pathname;
+    const anas = await location(ana, { sha256: "1".repeat(64) });
+    const bens = await location(ben, { sha256: "2".repeat(64) });
+    const offsetOf = async (authorization: string, url: string) =>
+      (
+        await app.inject({
+          method: "HEAD",
+          url,
+          headers: { authorization, "tus-resumable": "1.0.0" },
+        })
+      ).headers["upload-offset"];
+
+    const written = await patch(ben, `${bens}?other=${anas}`, 0, bytes.subarray(0, 10));
+    expect(written.statusCode).toBe(204);
+    expect(await offsetOf(ana, anas)).toBe("0");
+    expect(await offsetOf(ben, bens)).toBe("10");
+    const head = await app.inject({
+      method: "HEAD",
+      url: `${bens}?other=${anas}`,
+      headers: { authorization: ben, "tus-resumable": "1.0.0" },
+    });
+    expect(head.headers["upload-offset"]).toBe("10");
+    expect((await patch(ben, `${anas}?other=${bens}`, 0, bytes)).statusCode).toBe(404);
+    expect(await offsetOf(ana, anas)).toBe("0");
+  });
+
+  it("refuses a chunk sent as another content type with 415, unread", async () => {
+    const { app, createUser, create, metadataFor } = await start();
+    const bytes = Buffer.from("x".repeat(100));
+    const ana = await createUser("ana");
+    const created = await create(ana, bytes.length, metadataFor(bytes));
+    const response = await app.inject({
+      method: "PATCH",
+      url: new URL(String(created.headers["location"])).pathname,
+      headers: {
+        authorization: ana,
+        "tus-resumable": "1.0.0",
+        "upload-offset": "0",
+        "content-type": "application/json",
+      },
+      payload: '{"a":1}',
+    });
+    expect(response.statusCode).toBe(415);
+    expect(response.json()).toMatchObject({ code: "unsupported_media_type" });
+  });
+
+  it("answers an offset conflict in the error shape as JSON", async () => {
+    const { createUser, create, patch, metadataFor } = await start();
+    const bytes = Buffer.from("x".repeat(100));
+    const ana = await createUser("ana");
+    const created = await create(ana, bytes.length, metadataFor(bytes));
+    const response = await patch(
+      ana,
+      new URL(String(created.headers["location"])).pathname,
+      5,
+      bytes.subarray(5),
+    );
+    expect(response.statusCode).toBe(409);
+    expect(response.headers["content-type"]).toContain("application/json");
+    expect(response.json()).toMatchObject({
+      code: "conflict",
+      message: expect.any(String) as unknown,
+    });
+  });
+
+  it("answers an unexpected failure with a generic message and lets the upload be retried", async () => {
+    const { app, createUser, upload, patch, rows } = await start();
+    const bytes = await readFile(sample);
+    const ana = await createUser("ana");
+    const failing = vi
+      .spyOn(app.jobQueue, "enqueue")
+      .mockRejectedValue(new Error("SELECT secret FROM internal_table"));
+    const { last, location } = await upload(ana, bytes);
+    expect(last.statusCode).toBe(500);
+    expect(last.headers["content-type"]).toContain("application/json");
+    expect(last.json()).toEqual({
+      code: "internal_error",
+      message: "Something went wrong on the server",
+    });
+    expect(last.body).not.toContain("SELECT");
+    expect(rows()).toHaveLength(0);
+
+    failing.mockRestore();
+    const retried = await patch(ana, location, bytes.length, Buffer.alloc(0));
+    expect(retried.statusCode).toBe(204);
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("counts the declared size of unfinished uploads towards the quota", async () => {
+    const { createUser, create, metadataFor } = await start();
+    const bytes = Buffer.from("x".repeat(100));
+    const ana = await createUser("ana", 150);
+    expect(
+      (await create(ana, 100, metadataFor(bytes, { sha256: "1".repeat(64) }))).statusCode,
+    ).toBe(201);
+    expect(
+      (await create(ana, 100, metadataFor(bytes, { sha256: "2".repeat(64) }))).statusCode,
+    ).toBe(413);
   });
 });
 

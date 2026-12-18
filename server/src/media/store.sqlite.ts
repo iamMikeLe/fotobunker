@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
-import { media } from "../database/schema.sqlite.js";
+import { media, users } from "../database/schema.sqlite.js";
 import { fitsQuota } from "../uploads/quota.js";
 import type { InsertResult, MediaStore } from "./store.js";
 
@@ -24,7 +24,7 @@ export function createSqliteMediaStore(db: BetterSQLite3Database): MediaStore {
       ),
     usedBytes: (userId) => Promise.resolve(usedBytes(db, userId)),
     // better-sqlite3 is synchronous, so nothing else runs between the checks and the insert.
-    insertWithinQuota: (row, quotaBytes) =>
+    insertWithinQuota: (row) =>
       Promise.resolve(
         db.transaction((tx): InsertResult => {
           const existing = tx
@@ -33,6 +33,9 @@ export function createSqliteMediaStore(db: BetterSQLite3Database): MediaStore {
             .where(and(eq(media.userId, row.userId), eq(media.sha256, row.sha256)))
             .get();
           if (existing) return { status: "duplicate", mediaId: existing.id };
+          const quotaBytes =
+            tx.select({ quota: users.quotaBytes }).from(users).where(eq(users.id, row.userId)).get()
+              ?.quota ?? null;
           const incomingBytes = row.bytes;
           if (!fitsQuota({ quotaBytes, usedBytes: usedBytes(tx, row.userId), incomingBytes })) {
             return { status: "quota_exceeded" };

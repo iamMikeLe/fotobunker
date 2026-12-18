@@ -49,6 +49,14 @@ function describeStore(
       return id;
     }
 
+    async function setQuota(quotaBytes: number) {
+      await createUserStore(database).applyUserChange(
+        userId,
+        { quotaBytes },
+        { revokeSessions: false, now },
+      );
+    }
+
     function row(overrides: Partial<NewMedia> = {}): NewMedia {
       const id = randomUUID();
       return {
@@ -70,7 +78,7 @@ function describeStore(
 
     it("saves a row, finds it by checksum and counts its bytes", async () => {
       const first = row();
-      expect(await store.insertWithinQuota(first, null)).toEqual({ status: "created" });
+      expect(await store.insertWithinQuota(first)).toEqual({ status: "created" });
       expect(await store.findIdBySha256(userId, first.sha256)).toBe(first.id);
       expect(await store.findIdBySha256(await addUser(), first.sha256)).toBeUndefined();
       expect(await store.usedBytes(userId)).toBe(100);
@@ -78,28 +86,30 @@ function describeStore(
 
     it("answers with the existing item for the same user and checksum", async () => {
       const first = row();
-      await store.insertWithinQuota(first, null);
-      const again = await store.insertWithinQuota(row({ sha256: first.sha256 }), null);
+      await store.insertWithinQuota(first);
+      const again = await store.insertWithinQuota(row({ sha256: first.sha256 }));
       expect(again).toEqual({ status: "duplicate", mediaId: first.id });
       expect(await store.usedBytes(userId)).toBe(100);
       const other = await addUser();
-      expect(
-        await store.insertWithinQuota(row({ userId: other, sha256: first.sha256 }), null),
-      ).toEqual({ status: "created" });
+      expect(await store.insertWithinQuota(row({ userId: other, sha256: first.sha256 }))).toEqual({
+        status: "created",
+      });
     });
 
     it("allows a row that ends exactly at the quota and refuses one more byte", async () => {
-      expect(await store.insertWithinQuota(row({ bytes: 60 }), 100)).toEqual({ status: "created" });
-      expect(await store.insertWithinQuota(row({ bytes: 41 }), 100)).toEqual({
+      await setQuota(100);
+      expect(await store.insertWithinQuota(row({ bytes: 60 }))).toEqual({ status: "created" });
+      expect(await store.insertWithinQuota(row({ bytes: 41 }))).toEqual({
         status: "quota_exceeded",
       });
-      expect(await store.insertWithinQuota(row({ bytes: 40 }), 100)).toEqual({ status: "created" });
+      expect(await store.insertWithinQuota(row({ bytes: 40 }))).toEqual({ status: "created" });
       expect(await store.usedBytes(userId)).toBe(100);
     });
 
     it("lets only what fits in the quota through when uploads finish together", async () => {
+      await setQuota(100);
       const results = await Promise.all(
-        Array.from({ length: 5 }, () => store.insertWithinQuota(row({ bytes: 40 }), 100)),
+        Array.from({ length: 5 }, () => store.insertWithinQuota(row({ bytes: 40 }))),
       );
       expect(results.filter((result) => result.status === "created")).toHaveLength(2);
       expect(await store.usedBytes(userId)).toBe(80);
@@ -108,8 +118,8 @@ function describeStore(
     it("keeps one row when the same file finishes twice at once", async () => {
       const sha256 = "b".repeat(64);
       const results = await Promise.all([
-        store.insertWithinQuota(row({ sha256 }), null),
-        store.insertWithinQuota(row({ sha256 }), null),
+        store.insertWithinQuota(row({ sha256 })),
+        store.insertWithinQuota(row({ sha256 })),
       ]);
       expect(results.map((result) => result.status).sort()).toEqual(["created", "duplicate"]);
       expect(await store.usedBytes(userId)).toBe(100);
@@ -117,7 +127,7 @@ function describeStore(
 
     it("removes a row", async () => {
       const first = row();
-      await store.insertWithinQuota(first, null);
+      await store.insertWithinQuota(first);
       await store.remove(first.id);
       expect(await store.findIdBySha256(userId, first.sha256)).toBeUndefined();
     });

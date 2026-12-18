@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { FileStore } from "@tus/file-store";
 import { Server } from "@tus/server";
 import type { FastifyInstance } from "fastify";
+import { codesByStatus } from "../api/errors.js";
 import { enqueueMediaJob } from "../processing/media-jobs.js";
 import { createMediaStore } from "../media/store.js";
 import { createUserStore } from "../users/store.js";
@@ -12,13 +13,25 @@ import { uploadMetadataKeys } from "./metadata.js";
 /** Who is creating an upload, by request: set by the route, read when tus creates the upload. */
 export const uploadOwners = new WeakMap<object, string>();
 
+/**
+ * The upload id a request may touch, by request: set by the route after it checked the owner.
+ * tus takes the id from this and never from the URL, so the checked id is the one it uses.
+ */
+export const checkedUploadIds = new WeakMap<object, string>();
+
 export const uploadsPath = "/api/v1/uploads";
 
-/** Unfinished uploads are removed after this long. */
+/** Unfinished uploads are removed after this long, counted from their creation. */
 export const uploadExpirationMs = 24 * 60 * 60 * 1000;
 
+export interface TusUploads {
+  server: Server;
+  /** Declared bytes of the user's unfinished uploads, which count towards the quota. */
+  unfinishedBytes: (userId: string) => Promise<number>;
+}
+
 /** The tus server over the app's storage, database and job queue. */
-export function createTusServer(app: FastifyInstance): Server {
+export function createTusServer(app: FastifyInstance): TusUploads {
   // Unfinished uploads live in the data folder, never the system temp folder, so a full disk
   // shows up where the library is and the files survive a restart.
   const directory = join(app.config.dataDirectory, "uploads");
@@ -38,11 +51,13 @@ export function createTusServer(app: FastifyInstance): Server {
   };
   const publicUrl = app.config.publicUrl.replace(/\/$/, "");
 
-  return new Server({
+  const server = new Server({
     path: uploadsPath,
     datastore,
     maxSize: app.config.uploadLimitBytes,
     generateUrl: (_request, { id }) => `${publicUrl}${uploadsPath}/${id}`,
+    getFileIdFromRequest: (request) =>
+      request.runtime?.node?.req ? checkedUploadIds.get(request.runtime.node.req) : undefined,
     // tus stores the metadata it is given: keep only the checked keys and say who owns the upload.
     onUploadCreate: (request, upload) => {
       const owner = request.runtime?.node?.req
@@ -60,5 +75,41 @@ export function createTusServer(app: FastifyInstance): Server {
     onUploadFinish: async (_request, upload) => ({
       headers: { "Media-Id": await completeUpload(dependencies, upload) },
     }),
+    // Every error answers in the one error shape, as JSON, and never shows internal details.
+    onResponseError: (request, error) => {
+      if (error instanceof UploadRejection)
+        return { status_code: error.status_code, body: error.body };
+      const status = "status_code" in error ? error.status_code : 500;
+      if (status >= 500 || !("body" in error)) {
+        app.log.error({ err: error }, "upload request failed");
+        return jsonError(500, "internal_error", "Something went wrong on the server");
+      }
+      return jsonError(status, codesByStatus[status] ?? "request_failed", error.body.trim());
+    },
   });
+
+  return {
+    server,
+    unfinishedBytes: async (userId) => {
+      const now = Date.now();
+      let total = 0;
+      for (const id of (await datastore.configstore.list?.()) ?? []) {
+        const upload = await datastore.getUpload(id).catch(() => undefined);
+        const created = upload?.creation_date ? new Date(upload.creation_date).getTime() : now;
+        const unfinished = upload?.size !== undefined && upload.offset < upload.size;
+        if (
+          upload?.metadata?.["user_id"] === userId &&
+          unfinished &&
+          created + uploadExpirationMs > now
+        ) {
+          total += upload.size ?? 0;
+        }
+      }
+      return total;
+    },
+  };
+}
+
+function jsonError(status_code: number, code: string, message: string) {
+  return { status_code, body: `${JSON.stringify({ code, message })}\n` };
 }

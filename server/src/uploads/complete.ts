@@ -40,6 +40,9 @@ export interface CompletionDependencies {
   discard: (id: string) => Promise<void>;
 }
 
+/** Ids of the uploads being completed right now, so a second request for one is refused. */
+const completing = new Set<string>();
+
 async function sha256Of(path: string): Promise<string> {
   const hash = createHash("sha256");
   await pipeline(createReadStream(path), hash);
@@ -66,6 +69,26 @@ export async function completeUpload(
   dependencies: CompletionDependencies,
   upload: Upload,
 ): Promise<string> {
+  if (completing.has(upload.id)) {
+    throw new UploadRejection(409, "conflict", "This upload is already being completed");
+  }
+  completing.add(upload.id);
+  try {
+    const mediaId = await fileUpload(dependencies, upload);
+    await dependencies.discard(upload.id).catch(() => undefined);
+    return mediaId;
+  } catch (error) {
+    // Only a definite refusal drops the bytes; after any other failure the client can retry.
+    if (error instanceof UploadRejection) {
+      await dependencies.discard(upload.id).catch(() => undefined);
+    }
+    throw error;
+  } finally {
+    completing.delete(upload.id);
+  }
+}
+
+async function fileUpload(dependencies: CompletionDependencies, upload: Upload): Promise<string> {
   const { userStore, mediaStore, storage } = dependencies;
   try {
     const raw = upload.metadata ?? {};
@@ -101,28 +124,25 @@ export async function completeUpload(
     });
     await storage.write(key, createReadStream(path));
     try {
-      const result = await mediaStore.insertWithinQuota(
-        {
-          id: mediaId,
-          userId: user.id,
-          kind: detected.kind,
-          path: key,
-          sha256: metadata.sha256,
-          bytes: size,
-          width: metadata.width,
-          height: metadata.height,
-          durationMs: metadata.durationMs,
-          takenAt: metadata.takenAt,
-          timezone: metadata.timezone,
-          mime: detected.mime,
-          hdr: metadata.hdr,
-          preset: metadata.preset,
-          originalBytes: metadata.originalBytes,
-          gps: metadata.gps,
-          createdAt: new Date(),
-        },
-        user.quotaBytes,
-      );
+      const result = await mediaStore.insertWithinQuota({
+        id: mediaId,
+        userId: user.id,
+        kind: detected.kind,
+        path: key,
+        sha256: metadata.sha256,
+        bytes: size,
+        width: metadata.width,
+        height: metadata.height,
+        durationMs: metadata.durationMs,
+        takenAt: metadata.takenAt,
+        timezone: metadata.timezone,
+        mime: detected.mime,
+        hdr: metadata.hdr,
+        preset: metadata.preset,
+        originalBytes: metadata.originalBytes,
+        gps: metadata.gps,
+        createdAt: new Date(),
+      });
       if (result.status === "duplicate") {
         await storage.delete(key);
         return result.mediaId;
@@ -150,7 +170,5 @@ export async function completeUpload(
       throw new UploadRejection(400, "bad_request", "The photo was taken at an unsupported time");
     }
     throw error;
-  } finally {
-    await dependencies.discard(upload.id).catch(() => undefined);
   }
 }

@@ -16,11 +16,11 @@ export interface MediaStore {
   /** Bytes of all the user's media, trash included. */
   usedBytes: (userId: string) => Promise<number>;
   /**
-   * Saves the row unless the user has the checksum already or it would go over the quota. The
-   * quota is read and the row written in one transaction that holds the user's row, so uploads
-   * finishing together cannot all pass the check.
+   * Saves the row unless the user has the checksum already or it would go over the user's quota.
+   * The quota is read from the user's row and the media row written in one transaction that holds
+   * that row, so uploads finishing together cannot all pass the check.
    */
-  insertWithinQuota: (media: NewMedia, quotaBytes: number | null) => Promise<InsertResult>;
+  insertWithinQuota: (media: NewMedia) => Promise<InsertResult>;
   remove: (id: string) => Promise<void>;
 }
 
