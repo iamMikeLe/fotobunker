@@ -1,0 +1,153 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import pg from "pg";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { openDatabase, type Database } from "../src/database/connection.js";
+import { migrateDatabase } from "../src/database/migrate.js";
+import type { NewMedia } from "../src/database/types.js";
+import { createMediaStore, type MediaStore } from "../src/media/store.js";
+import { createUserStore } from "../src/users/store.js";
+
+const postgresUrl = process.env["TEST_POSTGRES_URL"];
+const now = new Date("2026-01-01T00:00:00Z");
+
+/** The upload queries must behave the same on every dialect. */
+function describeStore(
+  name: string,
+  open: () => Promise<{ database: Database; cleanup: () => Promise<void> }>,
+) {
+  describe(name, () => {
+    let database: Database;
+    let cleanup: () => Promise<void>;
+    let store: MediaStore;
+    let userId: string;
+
+    beforeEach(async () => {
+      ({ database, cleanup } = await open());
+      await migrateDatabase(database);
+      store = createMediaStore(database);
+      userId = await addUser();
+    });
+
+    afterEach(async () => {
+      await database.close();
+      await cleanup();
+    });
+
+    async function addUser() {
+      const id = randomUUID();
+      await createUserStore(database).insertUser({
+        id,
+        username: `user-${id}`,
+        passwordHash: "x",
+        role: "user",
+        createdAt: now,
+        disabledAt: null,
+      });
+      return id;
+    }
+
+    function row(overrides: Partial<NewMedia> = {}): NewMedia {
+      const id = randomUUID();
+      return {
+        id,
+        userId,
+        kind: "photo",
+        path: `library/u/2026/01/${id}.jpg`,
+        sha256: id.replaceAll("-", "").padEnd(64, "0"),
+        bytes: 100,
+        originalBytes: 300,
+        width: 1,
+        height: 1,
+        takenAt: now,
+        mime: "image/jpeg",
+        createdAt: now,
+        ...overrides,
+      };
+    }
+
+    it("saves a row, finds it by checksum and counts its bytes", async () => {
+      const first = row();
+      expect(await store.insertWithinQuota(first, null)).toEqual({ status: "created" });
+      expect(await store.findIdBySha256(userId, first.sha256)).toBe(first.id);
+      expect(await store.findIdBySha256(await addUser(), first.sha256)).toBeUndefined();
+      expect(await store.usedBytes(userId)).toBe(100);
+    });
+
+    it("answers with the existing item for the same user and checksum", async () => {
+      const first = row();
+      await store.insertWithinQuota(first, null);
+      const again = await store.insertWithinQuota(row({ sha256: first.sha256 }), null);
+      expect(again).toEqual({ status: "duplicate", mediaId: first.id });
+      expect(await store.usedBytes(userId)).toBe(100);
+      const other = await addUser();
+      expect(
+        await store.insertWithinQuota(row({ userId: other, sha256: first.sha256 }), null),
+      ).toEqual({ status: "created" });
+    });
+
+    it("allows a row that ends exactly at the quota and refuses one more byte", async () => {
+      expect(await store.insertWithinQuota(row({ bytes: 60 }), 100)).toEqual({ status: "created" });
+      expect(await store.insertWithinQuota(row({ bytes: 41 }), 100)).toEqual({
+        status: "quota_exceeded",
+      });
+      expect(await store.insertWithinQuota(row({ bytes: 40 }), 100)).toEqual({ status: "created" });
+      expect(await store.usedBytes(userId)).toBe(100);
+    });
+
+    it("lets only what fits in the quota through when uploads finish together", async () => {
+      const results = await Promise.all(
+        Array.from({ length: 5 }, () => store.insertWithinQuota(row({ bytes: 40 }), 100)),
+      );
+      expect(results.filter((result) => result.status === "created")).toHaveLength(2);
+      expect(await store.usedBytes(userId)).toBe(80);
+    });
+
+    it("keeps one row when the same file finishes twice at once", async () => {
+      const sha256 = "b".repeat(64);
+      const results = await Promise.all([
+        store.insertWithinQuota(row({ sha256 }), null),
+        store.insertWithinQuota(row({ sha256 }), null),
+      ]);
+      expect(results.map((result) => result.status).sort()).toEqual(["created", "duplicate"]);
+      expect(await store.usedBytes(userId)).toBe(100);
+    });
+
+    it("removes a row", async () => {
+      const first = row();
+      await store.insertWithinQuota(first, null);
+      await store.remove(first.id);
+      expect(await store.findIdBySha256(userId, first.sha256)).toBeUndefined();
+    });
+  });
+}
+
+describeStore("SQLite", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "fotobunker-media-store-"));
+  return {
+    database: openDatabase(join(directory, "fotobunker.db")),
+    cleanup: () => rm(directory, { recursive: true, force: true }),
+  };
+});
+
+if (postgresUrl) {
+  describeStore("Postgres", async () => {
+    const name = `fotobunker_test_${randomUUID().replaceAll("-", "")}`;
+    const admin = new pg.Client({ connectionString: postgresUrl });
+    await admin.connect();
+    await admin.query(`create database ${name}`);
+    const url = new URL(postgresUrl);
+    url.pathname = `/${name}`;
+    return {
+      database: openDatabase(url.toString()),
+      cleanup: async () => {
+        await admin.query(`drop database ${name} with (force)`);
+        await admin.end();
+      },
+    };
+  });
+} else {
+  console.warn("TEST_POSTGRES_URL is not set: skipping the Postgres media store tests");
+}

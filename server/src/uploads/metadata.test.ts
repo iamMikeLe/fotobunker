@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { HttpError } from "../api/errors.js";
+import { parseUploadMetadata } from "./metadata.js";
+
+const valid = {
+  sha256: "a".repeat(64),
+  taken_at: "2024-06-15T10:30:00+02:00",
+  kind: "photo",
+  mime: "image/jpeg",
+  width: "4080",
+  height: "3060",
+  original_bytes: "5278765",
+};
+
+describe("parseUploadMetadata", () => {
+  it("reads the required fields and the defaults", () => {
+    const metadata = parseUploadMetadata(valid);
+    expect(metadata).toMatchObject({
+      sha256: "a".repeat(64),
+      kind: "photo",
+      width: 4080,
+      height: 3060,
+      originalBytes: 5278765,
+      hdr: false,
+      preset: null,
+      timezone: null,
+      durationMs: null,
+      gps: null,
+    });
+    expect(metadata.takenAt.toISOString()).toBe("2024-06-15T08:30:00.000Z");
+  });
+
+  it("reads the optional fields", () => {
+    const metadata = parseUploadMetadata({
+      ...valid,
+      timezone: "Europe/Paris",
+      hdr: "true",
+      preset: "balanced",
+      duration_ms: "1500",
+      latitude: "48.85",
+      longitude: "2.35",
+    });
+    expect(metadata).toMatchObject({
+      timezone: "Europe/Paris",
+      hdr: true,
+      preset: "balanced",
+      durationMs: 1500,
+      gps: { latitude: 48.85, longitude: 2.35 },
+    });
+  });
+
+  it.each([
+    ["a time without an offset", { taken_at: "2024-06-15T10:30:00" }],
+    ["a bad checksum", { sha256: "xyz" }],
+    ["an unknown preset", { preset: "ultra" }],
+    ["an unknown time zone", { timezone: "Mars/Base" }],
+    ["a missing width", { width: undefined }],
+    ["only one GPS coordinate", { latitude: "1" }],
+    ["a latitude out of range", { latitude: "91", longitude: "0" }],
+  ])("refuses %s with a 400", (_name, change) => {
+    const raw: Record<string, string | null | undefined> = { ...valid, ...change };
+    const clean = Object.fromEntries(
+      Object.entries(raw).filter(
+        (entry): entry is [string, string | null] => entry[1] !== undefined,
+      ),
+    );
+    expect(() => parseUploadMetadata(clean)).toThrow(HttpError);
+    try {
+      parseUploadMetadata(clean);
+    } catch (error) {
+      expect(error).toMatchObject({ statusCode: 400 });
+    }
+  });
+});
