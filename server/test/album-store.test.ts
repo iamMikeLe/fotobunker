@@ -82,9 +82,15 @@ function describeStore(
       const older = await addMedia(userId, new Date("2026-01-01T00:00:00Z"));
       const newer = await addMedia(userId, new Date("2026-01-02T00:00:00Z"));
       expect(await store.addMedia(userId, albumId, [older, newer, newer], now)).toBe("ok");
-      expect(await store.find(userId, albumId)).toMatchObject({ mediaCount: 2, coverMediaId: newer });
+      expect(await store.find(userId, albumId)).toMatchObject({
+        mediaCount: 2,
+        coverMediaId: newer,
+      });
       await library.moveToTrash(userId, newer, now);
-      expect(await store.find(userId, albumId)).toMatchObject({ mediaCount: 1, coverMediaId: older });
+      expect(await store.find(userId, albumId)).toMatchObject({
+        mediaCount: 1,
+        coverMediaId: older,
+      });
       expect((await store.list(userId)).map((album) => album.mediaCount)).toEqual([1]);
     });
 
@@ -105,7 +111,10 @@ function describeStore(
       await store.update(userId, albumId, { coverMediaId: item });
       await library.moveToTrash(userId, item, now);
       await library.purge(item);
-      expect(await store.find(userId, albumId)).toMatchObject({ mediaCount: 1, coverMediaId: other });
+      expect(await store.find(userId, albumId)).toMatchObject({
+        mediaCount: 1,
+        coverMediaId: other,
+      });
       expect(await store.delete(userId, albumId)).toBe(true);
       expect(await library.find(userId, other)).toBeDefined();
       expect(await store.delete(userId, albumId)).toBe(false);

@@ -76,7 +76,9 @@ describe("albums", () => {
     const album = await createAlbum(alice);
     const ids: string[] = [];
     for (let day = 1; day <= 5; day += 1) {
-      const { id } = await seedMedia(app, alice, { takenAt: new Date(`2026-01-0${day}T00:00:00Z`) });
+      const { id } = await seedMedia(app, alice, {
+        takenAt: new Date(`2026-01-0${String(day)}T00:00:00Z`),
+      });
       ids.push(id);
     }
     await request(alice, "POST", `/albums/${album.id}/media`, { mediaIds: ids });
@@ -87,9 +89,9 @@ describe("albums", () => {
       await request(alice, "GET", `/albums/${album.id}/media?limit=2&before=${cursor}`)
     ).json<Page>();
     expect(second.items.map((item) => item.id)).toEqual([ids[2], ids[1]]);
-    expect((await request(alice, "GET", `/albums/${album.id}/media?before=nonsense`)).statusCode).toBe(
-      400,
-    );
+    expect(
+      (await request(alice, "GET", `/albums/${album.id}/media?before=nonsense`)).statusCode,
+    ).toBe(400);
   });
 
   it("answers 404 for another user's media or an unknown id, and adds nothing", async () => {
@@ -110,18 +112,22 @@ describe("albums", () => {
     const item = await seedMedia(app, alice);
     const album = await createAlbum(alice);
     const url = `/albums/${album.id}/media`;
-    expect((await request(alice, "POST", url, { mediaIds: [item.id, item.id] })).statusCode).toBe(204);
+    expect((await request(alice, "POST", url, { mediaIds: [item.id, item.id] })).statusCode).toBe(
+      204,
+    );
     expect((await request(alice, "POST", url, { mediaIds: [item.id] })).statusCode).toBe(204);
-    expect((await request(alice, "GET", `/albums/${album.id}`)).json<AlbumBody>().mediaCount).toBe(1);
+    expect((await request(alice, "GET", `/albums/${album.id}`)).json<AlbumBody>().mediaCount).toBe(
+      1,
+    );
     expect((await request(alice, "DELETE", `${url}/${item.id}`)).statusCode).toBe(204);
     expect((await request(alice, "DELETE", `${url}/${item.id}`)).statusCode).toBe(204);
     expect((await request(alice, "GET", `/albums/${album.id}`)).json<AlbumBody>()).toMatchObject({
       mediaCount: 0,
       coverMediaId: null,
     });
-    expect((await request(alice, "DELETE", `/albums/${unknownId}/media/${item.id}`)).statusCode).toBe(
-      404,
-    );
+    expect(
+      (await request(alice, "DELETE", `/albums/${unknownId}/media/${item.id}`)).statusCode,
+    ).toBe(404);
   });
 
   it("renames, and sets and clears the cover", async () => {
@@ -152,12 +158,12 @@ describe("albums", () => {
     const { alice, request, createAlbum } = await start();
     const album = await createAlbum(alice);
     const mediaIds = Array.from({ length: 501 }, () => randomUUID());
-    expect((await request(alice, "POST", `/albums/${album.id}/media`, { mediaIds })).statusCode).toBe(
-      400,
-    );
-    expect((await request(alice, "POST", `/albums/${album.id}/media`, { mediaIds: [] })).statusCode).toBe(
-      400,
-    );
+    expect(
+      (await request(alice, "POST", `/albums/${album.id}/media`, { mediaIds })).statusCode,
+    ).toBe(400);
+    expect(
+      (await request(alice, "POST", `/albums/${album.id}/media`, { mediaIds: [] })).statusCode,
+    ).toBe(400);
   });
 
   it("hides another user's album everywhere", async () => {
@@ -204,9 +210,9 @@ describe("albums", () => {
       mediaCount: 1,
       coverMediaId: older.id,
     });
-    expect((await request(alice, "GET", `${url}/media`)).json<Page>().items.map((i) => i.id)).toEqual([
-      older.id,
-    ]);
+    expect(
+      (await request(alice, "GET", `${url}/media`)).json<Page>().items.map((i) => i.id),
+    ).toEqual([older.id]);
 
     await request(alice, "POST", `/media/${newer.id}/restore`);
     expect((await request(alice, "GET", url)).json<AlbumBody>()).toMatchObject({
