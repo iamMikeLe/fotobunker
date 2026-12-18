@@ -40,11 +40,19 @@ class UploadProcessorTest {
             photoOptimiser = PassThroughOptimiser(),
             videoOptimiser = PassThroughOptimiser(),
             send = { _, _, _ -> uploadOutcome() },
-            serverUrl = { "https://example.com" },
         )
 
     private suspend fun queued(): UploadItem {
-        val id = dao.insert(UploadItem(sourceUri = "content://a", displayName = "a.jpg", kind = MediaKind.PHOTO, mime = "image/jpeg", originalBytes = 3))
+        val id =
+            dao.insert(
+                UploadItem(
+                    sourceUri = "content://a",
+                    displayName = "a.jpg",
+                    kind = MediaKind.PHOTO,
+                    mime = "image/jpeg",
+                    originalBytes = 3,
+                ),
+            )
         return dao.get(id)!!
     }
 

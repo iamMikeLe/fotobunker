@@ -1,0 +1,78 @@
+package app.fotobunker.upload
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+/** The upload rules. They live here until the settings screen takes them over. */
+data class UploadSettings(
+    val wifiOnly: Boolean = true,
+    val chargingOnlyForVideos: Boolean = false,
+    val autoBackup: Boolean = false,
+)
+
+interface UploadSettingsStore {
+    val settings: Flow<UploadSettings>
+
+    suspend fun current(): UploadSettings = settings.first()
+
+    suspend fun setWifiOnly(enabled: Boolean)
+
+    suspend fun setChargingOnlyForVideos(enabled: Boolean)
+
+    suspend fun setAutoBackup(enabled: Boolean)
+
+    /** `DATE_ADDED` (seconds) of the newest camera file the backup scan has queued. */
+    suspend fun backupWatermark(): Long
+
+    suspend fun setBackupWatermark(seconds: Long)
+}
+
+private val Context.uploadSettingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "upload_settings")
+
+class DataStoreUploadSettings(
+    context: Context,
+) : UploadSettingsStore {
+    private val dataStore = context.uploadSettingsDataStore
+
+    override val settings: Flow<UploadSettings> =
+        dataStore.data.map {
+            UploadSettings(
+                wifiOnly = it[WIFI_ONLY] ?: true,
+                chargingOnlyForVideos = it[CHARGING_ONLY_VIDEOS] ?: false,
+                autoBackup = it[AUTO_BACKUP] ?: false,
+            )
+        }
+
+    override suspend fun setWifiOnly(enabled: Boolean) {
+        dataStore.edit { it[WIFI_ONLY] = enabled }
+    }
+
+    override suspend fun setChargingOnlyForVideos(enabled: Boolean) {
+        dataStore.edit { it[CHARGING_ONLY_VIDEOS] = enabled }
+    }
+
+    override suspend fun setAutoBackup(enabled: Boolean) {
+        dataStore.edit { it[AUTO_BACKUP] = enabled }
+    }
+
+    override suspend fun backupWatermark(): Long = dataStore.data.first()[BACKUP_WATERMARK] ?: 0L
+
+    override suspend fun setBackupWatermark(seconds: Long) {
+        dataStore.edit { it[BACKUP_WATERMARK] = seconds }
+    }
+
+    private companion object {
+        val WIFI_ONLY = booleanPreferencesKey("wifi_only")
+        val CHARGING_ONLY_VIDEOS = booleanPreferencesKey("charging_only_videos")
+        val AUTO_BACKUP = booleanPreferencesKey("auto_backup")
+        val BACKUP_WATERMARK = longPreferencesKey("backup_watermark")
+    }
+}

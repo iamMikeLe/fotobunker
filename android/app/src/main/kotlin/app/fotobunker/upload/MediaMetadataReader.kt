@@ -1,0 +1,193 @@
+package app.fotobunker.upload
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import androidx.exifinterface.media.ExifInterface
+import java.io.IOException
+import java.time.DateTimeException
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+
+/**
+ * Reads when, where and how big a file is. The time is a real instant: the media database's `DATE_TAKEN`
+ * first, then EXIF with its offset, then EXIF local time in this phone's zone, then the file's own time.
+ */
+class MediaMetadataReader(
+    private val context: Context,
+    private val deviceZone: () -> ZoneId = ZoneId::systemDefault,
+) {
+    fun read(
+        uri: Uri,
+        kind: MediaKind,
+    ): MediaDetails =
+        try {
+            if (kind == MediaKind.PHOTO) readPhoto(uri) else readVideo(uri)
+        } catch (error: IOException) {
+            throw SourceUnavailableException("The file cannot be read", error)
+        } catch (error: SecurityException) {
+            throw SourceUnavailableException("Access to the file ended", error)
+        }
+
+    private fun readPhoto(uri: Uri): MediaDetails {
+        val resolver = context.contentResolver
+        val exif = (resolver.openInputStream(uri) ?: throw IOException("Cannot open $uri")).use { ExifInterface(it) }
+        var width = exif.getAttributeInt(ExifInterface.TAG_IMAGE_WIDTH, 0)
+        var height = exif.getAttributeInt(ExifInterface.TAG_IMAGE_LENGTH, 0)
+        if (width == 0 || height == 0) {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            width = bounds.outWidth
+            height = bounds.outHeight
+        }
+        if (exif.rotationDegrees % HALF_TURN != 0) width = height.also { height = width }
+        val local = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+        val offset = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
+        val taken = takenAtOf(mediaStoreDateTaken(uri), local, offset, fallbackMillis(uri), deviceZone())
+        val position = exif.latLong
+        return MediaDetails(
+            takenAt = taken.instant,
+            timezone = taken.timezone,
+            width = width,
+            height = height,
+            latitude = position?.get(0),
+            longitude = position?.get(1),
+        )
+    }
+
+    private fun readVideo(uri: Uri): MediaDetails {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(context, uri)
+
+            fun number(key: Int) = retriever.extractMetadata(key)?.toLongOrNull()
+            var width = number(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toInt() ?: 0
+            var height = number(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toInt() ?: 0
+            if ((number(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) ?: 0L) % HALF_TURN != 0L) width = height.also { height = width }
+            val created = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)?.let(::parseRetrieverDate)
+            val taken = takenAtOf(mediaStoreDateTaken(uri) ?: created?.toEpochMilli(), null, null, fallbackMillis(uri), deviceZone())
+            val position = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)?.let(::parseIso6709)
+            return MediaDetails(
+                takenAt = taken.instant,
+                timezone = taken.timezone,
+                width = width,
+                height = height,
+                durationMillis = number(MediaMetadataRetriever.METADATA_KEY_DURATION),
+                hdr = isHdr(retriever),
+                latitude = position?.first,
+                longitude = position?.second,
+            )
+        } finally {
+            retriever.release()
+        }
+    }
+
+    private fun isHdr(retriever: MediaMetadataRetriever): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        val transfer = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COLOR_TRANSFER)?.toIntOrNull()
+        return transfer == COLOR_TRANSFER_ST2084 || transfer == COLOR_TRANSFER_HLG
+    }
+
+    private fun mediaStoreDateTaken(uri: Uri): Long? =
+        try {
+            context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DATE_TAKEN), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).takeIf { it > 0 } else null
+            }
+        } catch (error: IllegalArgumentException) {
+            null // a provider without that column, such as the photo picker's
+        } catch (error: SecurityException) {
+            null
+        }
+
+    // The last resort when a file says nothing about when it was taken: when it was last changed.
+    private fun fallbackMillis(uri: Uri): Long =
+        try {
+            context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DATE_MODIFIED), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) * MILLIS_PER_SECOND else null
+            }
+        } catch (error: IllegalArgumentException) {
+            null
+        } catch (error: SecurityException) {
+            null
+        } ?: System.currentTimeMillis()
+
+    private companion object {
+        const val HALF_TURN = 180
+        const val MILLIS_PER_SECOND = 1000L
+        const val COLOR_TRANSFER_ST2084 = 6
+        const val COLOR_TRANSFER_HLG = 7
+    }
+}
+
+/** When a file was taken: the instant, and the zone name when it can be told. */
+data class TakenAt(
+    val instant: Instant,
+    val timezone: String?,
+)
+
+private val EXIF_TIME = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
+private val RETRIEVER_TIME = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss[.SSS]'Z'")
+
+/**
+ * Picks the best real instant. The zone name is only given when it is this phone's zone, which is
+ * the case unless the EXIF offset says the photo was taken somewhere else.
+ */
+fun takenAtOf(
+    dateTakenMillis: Long?,
+    exifLocal: String?,
+    exifOffset: String?,
+    fallbackMillis: Long,
+    deviceZone: ZoneId,
+): TakenAt {
+    val offset = exifOffset?.let { parseOffset(it) }
+    if (dateTakenMillis != null) {
+        val instant = Instant.ofEpochMilli(dateTakenMillis)
+        return TakenAt(instant, deviceZone.id.takeIf { offset == null || deviceZone.rules.getOffset(instant) == offset })
+    }
+    val local =
+        exifLocal?.let {
+            try {
+                LocalDateTime.parse(it.trim(), EXIF_TIME)
+            } catch (error: DateTimeParseException) {
+                null
+            }
+        }
+    if (local != null && offset != null) {
+        val instant = local.toInstant(offset)
+        return TakenAt(instant, deviceZone.id.takeIf { deviceZone.rules.getOffset(instant) == offset })
+    }
+    if (local != null) return TakenAt(local.atZone(deviceZone).toInstant(), deviceZone.id)
+    return TakenAt(Instant.ofEpochMilli(fallbackMillis), null)
+}
+
+private fun parseOffset(text: String): ZoneOffset? =
+    try {
+        ZoneOffset.of(text.trim())
+    } catch (error: DateTimeException) {
+        null
+    }
+
+private fun parseRetrieverDate(text: String): Instant? =
+    try {
+        OffsetDateTime.of(LocalDateTime.parse(text.trim(), RETRIEVER_TIME), ZoneOffset.UTC).toInstant()
+    } catch (error: DateTimeParseException) {
+        null
+    }
+
+// "+47.3769+008.5417/" (ISO 6709), as videos store their position.
+private val ISO_6709 = Regex("""([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)""")
+
+private fun parseIso6709(text: String): Pair<Double, Double>? {
+    val match = ISO_6709.find(text) ?: return null
+    val latitude = match.groupValues[1].toDoubleOrNull()
+    val longitude = match.groupValues[2].toDoubleOrNull()
+    return if (latitude != null && longitude != null) latitude to longitude else null
+}

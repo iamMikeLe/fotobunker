@@ -54,23 +54,28 @@ object SessionModule {
         store: SessionStore,
     ): ApiClientFactory = ApiClientFactory(client.newBuilder().addInterceptor(BearerInterceptor(store)).build(), json)
 
+    /** The bearer client with the refresh-on-401 authenticator; calls that are not Retrofit services (tus) use it directly. */
+    @Provides
+    @Singleton
+    @AuthenticatedApi
+    fun provideAuthenticatedClient(
+        client: OkHttpClient,
+        store: SessionStore,
+        refresher: SessionRefresher,
+    ): OkHttpClient =
+        client
+            .newBuilder()
+            .addInterceptor(BearerInterceptor(store))
+            .authenticator(TokenAuthenticator(store, refresher))
+            .build()
+
     @Provides
     @Singleton
     @AuthenticatedApi
     fun provideAuthenticatedFactory(
-        client: OkHttpClient,
+        @AuthenticatedApi client: OkHttpClient,
         json: Json,
-        store: SessionStore,
-        refresher: SessionRefresher,
-    ): ApiClientFactory =
-        ApiClientFactory(
-            client
-                .newBuilder()
-                .addInterceptor(BearerInterceptor(store))
-                .authenticator(TokenAuthenticator(store, refresher))
-                .build(),
-            json,
-        )
+    ): ApiClientFactory = ApiClientFactory(client, json)
 
     @Provides
     @Singleton

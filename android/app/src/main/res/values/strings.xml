@@ -31,4 +31,34 @@
     </plurals>
     <string name="sign_in_error_storage">Signed in, but this phone could not save the sign-in securely. Try again.</string>
     <string name="sign_in_error_server">The server answered with something unexpected. Check that the address is your Fotobunker server.</string>
+
+    <string name="upload_pick">Pick from phone</string>
+    <string name="upload_queue_title">Queue · %1$d of %2$d done</string>
+    <string name="upload_queue_empty">Nothing in the queue. Pick photos and videos, or turn on auto-backup.</string>
+    <string name="upload_sizes_before_after">%1$s → %2$s</string>
+    <string name="upload_status_waiting">Waiting</string>
+    <string name="upload_status_checking">Checking</string>
+    <string name="upload_status_compressing">Compressing</string>
+    <string name="upload_status_uploading">Uploading %1$d%%</string>
+    <string name="upload_status_done">Done</string>
+    <string name="upload_status_duplicate">Already uploaded</string>
+    <string name="upload_status_failed">Failed</string>
+    <string name="upload_failed_too_large">The server won\'t take a file this large.</string>
+    <string name="upload_failed_unsupported">The server doesn\'t accept this kind of file.</string>
+    <string name="upload_failed_rejected">The server refused this file.</string>
+    <string name="upload_failed_source">The original is gone or can\'t be read. Pick it again.</string>
+    <string name="upload_failed_retries">Couldn\'t reach the server. Check your connection and retry.</string>
+    <string name="upload_retry">Retry</string>
+    <string name="upload_retry_failed">Retry failed</string>
+    <string name="upload_clear_finished">Clear finished</string>
+    <string name="upload_setting_wifi">Upload on Wi-Fi only</string>
+    <string name="upload_setting_charging">Upload videos only while charging</string>
+    <string name="upload_setting_backup">Back up the camera folder</string>
+    <string name="upload_backup_denied">Auto-backup needs access to your photos and videos.</string>
+    <string name="upload_backup_partial">Only the photos you shared with Fotobunker are backed up. Allow all photos in the app settings to back up everything.</string>
+    <string name="upload_backup_open_settings">Open app settings</string>
+    <string name="upload_video_preview">Video</string>
+    <string name="upload_notification_channel">Uploads</string>
+    <string name="upload_notification_title">Uploading photos and videos</string>
+    <string name="upload_notification_text">%1$d of %2$d</string>
 </resources>

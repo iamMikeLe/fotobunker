@@ -30,7 +30,14 @@ class UploadDaoTest {
         name: String,
         kind: MediaKind = MediaKind.PHOTO,
         status: UploadStatus = UploadStatus.QUEUED,
-    ) = UploadItem(sourceUri = "content://media/$name", displayName = name, kind = kind, mime = "image/jpeg", originalBytes = 10, status = status)
+    ) = UploadItem(
+        sourceUri = "content://media/$name",
+        displayName = name,
+        kind = kind,
+        mime = "image/jpeg",
+        originalBytes = 10,
+        status = status,
+    )
 
     @Test
     fun `items come back with their state and the next waiting item is the oldest`() =

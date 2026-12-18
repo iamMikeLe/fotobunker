@@ -59,7 +59,8 @@ class TusUploaderTest {
         chunkBytes: Int = 4,
     ) = uploader(chunkBytes).upload(request(), source, saved, { savedUrls += it }, { progress += it })
 
-    private fun offsetReply(offset: Int) = MockResponse().setResponseCode(200).addHeader("Upload-Offset", offset).addHeader("Upload-Length", 10)
+    private fun offsetReply(offset: Int) =
+        MockResponse().setResponseCode(200).addHeader("Upload-Offset", offset).addHeader("Upload-Length", 10)
 
     private fun chunkReply(
         offset: Int,
@@ -82,7 +83,12 @@ class TusUploaderTest {
             assertEquals("/api/v1/uploads", create.path)
             assertEquals("10", create.getHeader("Upload-Length"))
             assertEquals("1.0.0", create.getHeader("Tus-Resumable"))
-            val kind = create.getHeader("Upload-Metadata")!!.split(",").first { it.startsWith("kind ") }.removePrefix("kind ")
+            val kind =
+                create
+                    .getHeader("Upload-Metadata")!!
+                    .split(",")
+                    .first { it.startsWith("kind ") }
+                    .removePrefix("kind ")
             assertEquals("photo", String(Base64.getDecoder().decode(kind)))
             // The address in Location is rebuilt on the server the person signed in to.
             assertEquals(listOf("/api/v1/uploads/abc"), savedUrls.map { it.substringAfter(server.port.toString()) })

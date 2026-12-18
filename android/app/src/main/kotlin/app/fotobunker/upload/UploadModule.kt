@@ -1,0 +1,106 @@
+package app.fotobunker.upload
+
+import android.content.Context
+import androidx.work.WorkManager
+import app.fotobunker.api.ApiClientFactory
+import app.fotobunker.optimise.Optimiser
+import app.fotobunker.optimise.PhotoOptimiser
+import app.fotobunker.optimise.VideoOptimiser
+import app.fotobunker.session.AuthenticatedApi
+import app.fotobunker.session.SessionStore
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object UploadModule {
+    @Provides
+    @Singleton
+    fun provideMediaAccess(
+        @ApplicationContext context: Context,
+    ): MediaAccess = AndroidMediaAccess(context)
+
+    @Provides
+    @Singleton
+    fun provideSettings(
+        @ApplicationContext context: Context,
+    ): UploadSettingsStore = DataStoreUploadSettings(context)
+
+    @Provides
+    @Singleton
+    fun provideDeviceConditions(
+        @ApplicationContext context: Context,
+    ): DeviceConditions = AndroidDeviceConditions(context)
+
+    @Provides
+    @Singleton
+    fun provideNotifications(
+        @ApplicationContext context: Context,
+    ): UploadNotifications = UploadNotifications(context)
+
+    @Provides
+    @Singleton
+    fun provideQueue(
+        dao: UploadDao,
+        media: MediaAccess,
+    ): UploadQueue = UploadQueue(dao, media)
+
+    @Provides
+    @Singleton
+    fun provideScheduler(
+        @ApplicationContext context: Context,
+        dao: UploadDao,
+        settings: UploadSettingsStore,
+    ): UploadScheduler = UploadScheduler(WorkManager.getInstance(context), dao, settings)
+
+    @Provides
+    @Singleton
+    fun provideCameraBackup(
+        @ApplicationContext context: Context,
+        queue: UploadQueue,
+        settings: UploadSettingsStore,
+    ): CameraBackup = CameraBackup(context, queue, settings)
+
+    @Provides
+    @Singleton
+    fun provideMediaLookup(
+        @AuthenticatedApi factory: ApiClientFactory,
+        store: SessionStore,
+    ): MediaLookup = ApiMediaLookup(factory, store)
+
+    @Provides
+    @Singleton
+    fun provideSender(
+        @AuthenticatedApi client: OkHttpClient,
+        lookup: MediaLookup,
+        store: SessionStore,
+    ): UploadSender {
+        // The last chunk is answered only after the server has checked the whole file, so reads wait longer.
+        val tusClient =
+            client
+                .newBuilder()
+                .readTimeout(TUS_READ_TIMEOUT_MINUTES, TimeUnit.MINUTES)
+                .writeTimeout(TUS_WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .build()
+        return TusSender(TusUploader(TusClient(tusClient), lookup), store)
+    }
+
+    @Provides
+    fun provideProcessor(
+        dao: UploadDao,
+        media: MediaAccess,
+        lookup: MediaLookup,
+        @PhotoOptimiser photoOptimiser: Optimiser,
+        @VideoOptimiser videoOptimiser: Optimiser,
+        sender: UploadSender,
+    ): UploadProcessor = UploadProcessor(dao, media, lookup, photoOptimiser, videoOptimiser, sender)
+
+    private const val TUS_READ_TIMEOUT_MINUTES = 10L
+    private const val TUS_WRITE_TIMEOUT_SECONDS = 60L
+}
