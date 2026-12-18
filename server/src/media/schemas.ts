@@ -33,7 +33,8 @@ export const mediaItemComponent = component(
     }),
     takenAt: Timestamp,
     timezone: Type.Union([Type.String(), Type.Null()], {
-      description: "IANA name, for example Europe/Paris",
+      description:
+        "IANA name such as Europe/Paris, or a fixed offset such as +02:00 or Z, as the phone sent it",
     }),
     mime: Type.String(),
     hdr: Type.Boolean(),
