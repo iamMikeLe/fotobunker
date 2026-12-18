@@ -34,33 +34,35 @@ its visibility to public so people can pull it without signing in.
 
 ## Cutting a release
 
-1. Run `/release`. It drafts the notes, bumps the version files and opens the release PR. Make sure the
-   notes are also in `CHANGELOG.md`: move the `## [Unreleased]` entries under a heading
-   `## [1.2.3] - YYYY-MM-DD` and start a new empty `## [Unreleased]`. The release notes are that section.
-2. Merge the release PR to `main` with a merge commit.
-3. Say `Released`. `/release` creates the tag `vX.Y.Z` (or `vX.Y.Z-rc.1`, `-beta.1` for a
-   pre-release) and the GitHub release.
-4. The tag starts the two workflows below. Check both ran green under Actions.
+1. Run `/release`. It drafts the notes, bumps the versions, moves `CHANGELOG.md`'s Unreleased entries
+   under `## [X.Y.Z] - date` and opens the release PR.
+2. Merge the release PR to `main` with a merge commit, then say `Released`. `/release` creates the tag
+   `vX.Y.Z` and the GitHub release from that changelog section.
+3. The tag starts the two workflows below. Check both ran green under Actions.
 
-To try the pipeline first, tag a pre-release such as `v0.1.0-rc.1`. It publishes the image tags `0.1.0-rc.1`
-and a `sha-` tag, but not `latest`, and the release is marked as a pre-release.
+To try the pipeline first, tag a pre-release such as `v0.1.0-rc.1`. It needs its own
+`## [0.1.0-rc.1]` section in `CHANGELOG.md`. It publishes the image tags `0.1.0-rc.1` and a `sha-<commit>`
+tag, but not `latest`, and the release is marked as a pre-release.
 
 ## What the workflows do
 
 `release images` (`.github/workflows/release-images.yml`)
-- Builds the server image for amd64 and arm64, runs the native-module and ffmpeg checks, and scans the
-  amd64 image with Trivy. The run fails on a HIGH or CRITICAL vulnerability that has a fix. Nothing is
-  pushed before the scan passes.
-- Pushes `1.2.3`, `1.2` and, for a full release only, `latest`, with provenance and an SBOM.
-- Prints the image size in the run summary: put it in the release notes.
-- On a pull request that changes the image, and on a manual run with `dry_run` on, it does everything
-  except the push.
+- Builds the server image for amd64 and arm64 separately, runs the native-module, ffmpeg and ffprobe
+  checks on each (arm64 under QEMU) and scans each with Trivy. The run fails on a HIGH or CRITICAL
+  vulnerability that has a fix. Nothing is pushed before both scans pass.
+- A second job, on tags only, pushes `1.2.3`, `1.2` and, for a full release only, `latest`, with
+  provenance and an SBOM. It reuses the layers that were scanned.
+- The image size is in the run summary. The static ffmpeg is pinned by digest in `server/Dockerfile`;
+  Trivy cannot see inside it, so bump it by hand now and then.
+- Pull requests that change the image, and manual runs, build and scan only.
 
 `release apk` (`.github/workflows/release-apk.yml`)
 - Builds `assembleRelease` with the version from the tag, signs it with the keystore secrets, checks the
-  signature with `apksigner`, and attaches `fotobunker-<tag>.apk` to the GitHub release. The release body
-  is the tag's section of `CHANGELOG.md` (`scripts/release-notes.sh <tag>`); a tag without one fails.
-- On a pull request that changes the app it builds an unsigned APK and publishes nothing.
+  signature with `apksigner`, and a second job attaches `fotobunker-<tag>.apk` to the GitHub release
+  with the tag's section of `CHANGELOG.md` (`scripts/release-notes.sh <tag>`) as its body. A tag
+  without a section fails.
+- The signing secrets are only used on tag builds. Pull requests and manual runs build an unsigned APK
+  and publish nothing.
 
 Local builds are never signed: the signing settings are read from the environment only when
 `ANDROID_KEYSTORE_FILE` is set.
