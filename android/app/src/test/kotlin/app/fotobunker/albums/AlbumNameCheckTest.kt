@@ -3,7 +3,7 @@ package app.fotobunker.albums
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class AlbumNameTest {
+class AlbumNameCheckTest {
     @Test
     fun `a name is trimmed and accepted`() {
         assertEquals(AlbumNameCheck.Valid("Summer"), checkAlbumName("  Summer  "))

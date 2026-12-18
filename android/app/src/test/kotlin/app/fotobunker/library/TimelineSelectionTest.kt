@@ -48,4 +48,16 @@ class TimelineSelectionTest {
 
         assertEquals(setOf("a", "b"), restored.ids.value)
     }
+
+    @Test
+    fun `the selection stops growing at the cap`() {
+        val selection = TimelineSelection(SavedStateHandle())
+
+        repeat(MAX_SELECTION + 5) { selection.toggle("id-$it") }
+
+        assertEquals(MAX_SELECTION, selection.count)
+        assertTrue(selection.isFull)
+        selection.toggle("id-0")
+        assertFalse(selection.isFull)
+    }
 }
