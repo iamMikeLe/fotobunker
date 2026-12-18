@@ -178,13 +178,13 @@ dependencies {
 // release runtime classpath, so a transitive dependency is caught too.
 val checkNoPlayServices by tasks.registering {
     group = "verification"
-    description = "Fails when the release runtime classpath contains Google Play Services or Firebase."
+    description = "Fails when the release runtime classpath contains Google Play Services, Play Core, Firebase or ML Kit."
     val root =
         configurations
             .named("releaseRuntimeClasspath")
             .flatMap { it.incoming.resolutionResult.rootComponent }
     doLast {
-        val forbidden = listOf("com.google.android.gms", "com.google.firebase")
+        val forbidden = listOf("com.google.android.gms", "com.google.android.play", "com.google.firebase", "com.google.mlkit")
         val modules = mutableSetOf<String>()
 
         fun visit(component: ResolvedComponentResult) {
@@ -193,7 +193,11 @@ val checkNoPlayServices by tasks.registering {
             component.dependencies.filterIsInstance<ResolvedDependencyResult>().forEach { visit(it.selected) }
         }
         visit(root.get())
-        val offending = modules.filter { module -> forbidden.any { module.startsWith(it) } }
+        val offending =
+            modules.filter { module ->
+                val group = module.substringBefore(":")
+                forbidden.any { group == it || group.startsWith("$it.") }
+            }
         check(offending.isEmpty()) { "Google Play Services or Firebase on the release classpath: $offending" }
     }
 }

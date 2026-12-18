@@ -1,28 +1,47 @@
 /** The app's version name and code, read from a git tag such as `v1.2.3` or `v1.2.3-rc.1`. */
-data class AppVersion(val name: String, val code: Int) {
+data class AppVersion(
+    val name: String,
+    val code: Int,
+) {
     companion object {
-        // vMAJOR.MINOR.PATCH, an optional pre-release (-rc.1) and the extra part git describe
-        // adds after a tag (-4-gabc1234).
-        private val tagPattern = Regex("""^v?(\d+)\.(\d+)\.(\d+)(-.+)?$""")
-        private val describeSuffix = Regex("""-\d+-g[0-9a-f]+$""")
+        // vMAJOR.MINOR.PATCH, an optional -rc.N or -beta.N, and the -N-gSHA that git describe adds
+        // when there are commits after the tag.
+        private val tagPattern = Regex("""^v?(\d+)\.(\d+)\.(\d+)(?:-(?:rc|beta)\.(\d+))?(?:-(\d+)-g[0-9a-f]+)?$""")
+        private const val RELEASE = 99
 
         /**
-         * The code is MMmmpprr: major, minor and patch take two digits each, and the last two digits
-         * are 99 for a release, 01 for a pre-release and 00 for a build after the tag, so a release
-         * always has a higher code than its candidates.
+         * The code is MMmmppss: major, minor and patch take two digits each (minor and patch below 100),
+         * and ss is the pre-release number (1-98) or 99 for the release. A build after a release tag takes
+         * the next patch's 00 slot; after a pre-release tag it keeps that pre-release's code. Returns
+         * null for anything else.
          */
         fun fromTag(tag: String): AppVersion? {
-            val match = tagPattern.matchEntire(tag.trim()) ?: return null
-            val (major, minor, patch) = match.destructured
-            val suffix = match.groupValues[4]
-            val stage =
+            val trimmed = tag.trim()
+            val match = tagPattern.matchEntire(trimmed) ?: return null
+            val major = match.groupValues[1].toIntOrNull() ?: return null
+            val minor = match.groupValues[2].toIntOrNull() ?: return null
+            val patch = match.groupValues[3].toIntOrNull() ?: return null
+            val preRelease = match.groupValues[4].takeIf { it.isNotEmpty() }?.toIntOrNull()
+            val afterTag = match.groupValues[5].isNotEmpty()
+            if (major > 2000 || minor > 99 || patch > 99) return null
+            if (match.groupValues[4].isNotEmpty() && preRelease !in 1..98) return null
+
+            val code =
                 when {
-                    suffix.isEmpty() -> 99
-                    describeSuffix.containsMatchIn(suffix) -> 0
-                    else -> 1
+                    afterTag && preRelease == null -> {
+                        if (patch + 1 > 99) return null
+                        code(major, minor, patch + 1, 0)
+                    }
+                    else -> code(major, minor, patch, preRelease ?: RELEASE)
                 }
-            val code = major.toInt() * 1_00_00_00 + minor.toInt() * 1_00_00 + patch.toInt() * 100 + stage
-            return AppVersion(tag.trim().removePrefix("v"), code)
+            return AppVersion(trimmed.removePrefix("v"), code)
         }
+
+        private fun code(
+            major: Int,
+            minor: Int,
+            patch: Int,
+            stage: Int,
+        ) = major * 1_00_00_00 + minor * 1_00_00 + patch * 100 + stage
     }
 }
