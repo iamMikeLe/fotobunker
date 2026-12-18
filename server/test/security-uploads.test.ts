@@ -105,15 +105,16 @@ describeOnEachDatabase("security: uploads and files", (open) => {
   it("files and serves an upload under the type found in its bytes, not the declared one", async () => {
     const { app, ana, upload, timeline } = await start();
     const response = await upload(await readFile(sample), { mime: "text/html" });
-    expect([204, 415, 422]).toContain(response.statusCode);
-    for (const item of await timeline()) {
-      const file = await app.inject({
-        method: "GET",
-        url: `/api/v1/media/${item.id}/file`,
-        headers: { authorization: ana.authorization },
-      });
-      expect(file.headers["content-type"]).toBe("image/jpeg");
-    }
+    expect(response.statusCode).toBe(204);
+    const items = await timeline();
+    expect(items).toHaveLength(1);
+    const file = await app.inject({
+      method: "GET",
+      url: `/api/v1/media/${items[0]?.id ?? ""}/file`,
+      headers: { authorization: ana.authorization },
+    });
+    expect(file.headers["content-type"]).toBe("image/jpeg");
+    expect(JSON.stringify(items)).not.toContain("text/html");
   });
 
   it("builds the path from ids and dates, never from a file name the client sends", async () => {

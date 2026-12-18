@@ -18,7 +18,7 @@ describeOnEachDatabase("security: response headers and error bodies", (open) => 
     return { app: testApp.app, alice: await addUser(testApp.app, "alice") };
   }
 
-  it("sets the security headers on success, validation, 401, 404 and 405 answers", async () => {
+  it("sets the security headers on success, validation, 401, 404 and unknown-method answers", async () => {
     const { app, alice } = await start();
     const authorization = alice.authorization;
     const responses = await Promise.all([
@@ -43,6 +43,42 @@ describeOnEachDatabase("security: response headers and error bodies", (open) => 
       expect(response.headers["content-security-policy"]).toBe(
         "default-src 'none'; frame-ancestors 'none'",
       );
+    }
+  });
+
+  it("sets the headers on tus answers", async () => {
+    const { app, alice } = await start();
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/v1/uploads",
+      headers: {
+        authorization: alice.authorization,
+        "tus-resumable": "1.0.0",
+        "upload-length": "10",
+        "upload-metadata": [
+          ["sha256", "0".repeat(64)],
+          ["taken_at", "2024-06-15T10:30:00+02:00"],
+          ["kind", "photo"],
+          ["mime", "image/jpeg"],
+          ["width", "10"],
+          ["height", "10"],
+          ["original_bytes", "20"],
+        ]
+          .map(([key, value]) => `${key ?? ""} ${Buffer.from(value ?? "").toString("base64")}`)
+          .join(","),
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    const head = await app.inject({
+      method: "HEAD",
+      url: new URL(String(created.headers["location"])).pathname,
+      headers: { authorization: alice.authorization, "tus-resumable": "1.0.0" },
+    });
+    for (const response of [created, head]) {
+      expect(response.headers["x-content-type-options"]).toBe("nosniff");
+      expect(response.headers["referrer-policy"]).toBe("no-referrer");
+      expect(response.headers["x-frame-options"]).toBe("DENY");
+      expect(response.headers["content-security-policy"]).toContain("frame-ancestors 'none'");
     }
   });
 

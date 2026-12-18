@@ -20,6 +20,8 @@ export interface JobQueueOptions {
   shutdownGraceMs?: number;
   /** How long a finished (done) job stays in the table before it is removed. */
   doneRetentionMs?: number;
+  /** Called with errors that do not stop the queue, such as a failed cleanup of old jobs. */
+  onError?: (error: unknown) => void;
 }
 
 export interface JobQueue {
@@ -81,7 +83,10 @@ export function createJobQueue(options: JobQueueOptions): JobQueue {
   }
 
   async function removeOldDoneJobs(): Promise<void> {
-    await store.removeDoneBefore(new Date(Date.now() - doneRetentionMs)).catch(() => undefined); // tried again at the next run
+    // A failure is reported and the cleanup is tried again at the next run
+    await store
+      .removeDoneBefore(new Date(Date.now() - doneRetentionMs))
+      .catch((error: unknown) => options.onError?.(error));
   }
 
   function wake(): void {

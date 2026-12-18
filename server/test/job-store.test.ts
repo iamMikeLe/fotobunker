@@ -7,6 +7,7 @@ import pg from "pg";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openDatabase, type Database } from "../src/database/connection.js";
 import { migrateDatabase } from "../src/database/migrate.js";
+import { jobs } from "../src/database/schema.sqlite.js";
 import { createJobStore, type JobStore } from "../src/processing/store.js";
 
 // The Postgres variant runs only when TEST_POSTGRES_URL is set, which is the case in CI.
@@ -139,6 +140,17 @@ function describeStore(
         expect(await store.find(id), id).toBeDefined();
       }
       expect(await store.removeDoneBefore(cutoff)).toBe(0);
+    });
+
+    it("looks up the jobs of a media item through the index on SQLite", () => {
+      if (database.dialect !== "sqlite") return;
+      const plan = database.db
+        .all<{ detail: string }>(
+          sql`explain query plan select id from jobs where json_extract(${jobs.payload}, '$.mediaId') = 'm1'`,
+        )
+        .map((row) => row.detail)
+        .join("\n");
+      expect(plan).toContain("jobs_media_id_idx");
     });
 
     it("indexes the jobs of a media item", async () => {

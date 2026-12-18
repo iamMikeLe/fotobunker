@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { describeOnEachDatabase } from "./helpers/databases.js";
 import type { TestApp } from "./helpers/app.js";
+import { createAuthStore } from "../src/auth/store.js";
 import { addUser } from "./helpers/library.js";
 
 interface Tokens {
@@ -37,7 +38,14 @@ describeOnEachDatabase("security: sign-in and tokens", (open) => {
         url: "/api/v1/albums",
         headers: { authorization: `Bearer ${accessToken}` },
       });
-    return { app, login, signIn, refresh, listAlbums };
+    return {
+      app,
+      login,
+      signIn,
+      refresh,
+      listAlbums,
+      adminAuthorization: testApp.adminAuthorization,
+    };
   }
 
   it("answers 401 to an access token after its 15 minutes, and 200 just before", async () => {
@@ -114,5 +122,33 @@ describeOnEachDatabase("security: sign-in and tokens", (open) => {
     const wrong = await login("alice", "whatever-password");
     expect(unknown.statusCode).toBe(401);
     expect(unknown.json()).toEqual(wrong.json());
+  });
+
+  it("stores passwords as Argon2id hashes, including for users the admin creates", async () => {
+    const { app, adminAuthorization } = await start();
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/v1/admin/users",
+      headers: { authorization: await adminAuthorization() },
+      payload: { username: "carol", password: "a-long-password", quotaBytes: null },
+    });
+    expect(created.statusCode).toBe(201);
+    const store = createAuthStore(app.database);
+    for (const username of ["carol", "alice", "admin"]) {
+      const user = await store.findUserByUsername(username);
+      expect(user?.passwordHash, username).toMatch(/^\$argon2id\$/);
+      expect(user?.passwordHash).not.toContain("a-long-password");
+    }
+  });
+
+  it("keeps only a hash of the refresh token in the session row", async () => {
+    const { app, signIn } = await start();
+    const { refreshToken } = await signIn();
+    const [sessionId = "", secret = ""] = refreshToken.split(".");
+    const session = await createAuthStore(app.database).findSession(sessionId);
+    expect(session).toBeDefined();
+    expect(session?.refreshTokenHash).not.toBe(refreshToken);
+    expect(session?.refreshTokenHash).not.toContain(secret);
+    expect(session?.refreshTokenHash).toMatch(/^[0-9a-f]{64}$/);
   });
 });

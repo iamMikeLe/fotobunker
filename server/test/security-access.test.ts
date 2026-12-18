@@ -41,7 +41,9 @@ describeOnEachDatabase("security: who can reach what", (open) => {
       ["GET", `/media/${id}/file`],
       ["HEAD", `/media/${id}/file`],
       ["GET", `/media/${id}/thumb`],
+      ["HEAD", `/media/${id}/thumb`],
       ["GET", `/media/${id}/preview`],
+      ["HEAD", `/media/${id}/preview`],
       ["DELETE", `/media/${id}`],
       ["POST", `/media/${id}/restore`],
     ];
@@ -52,8 +54,23 @@ describeOnEachDatabase("security: who can reach what", (open) => {
     expect((await send(alice, "GET", `/media/${id}/file`)).statusCode).toBe(200);
     const timeline = await send(bob, "GET", "/media");
     expect(timeline.json<{ items: unknown[] }>().items).toHaveLength(0);
-    const mediaCheck = await send(alice, "GET", `/media/check?sha256=${"0".repeat(64)}`);
-    expect(mediaCheck.json()).toEqual({ mediaId: null });
+    expect((await send(alice, "GET", `/media/${id}/file`)).statusCode).toBe(200);
+  });
+
+  it("does not reveal another user's file through the duplicate check or the trash", async () => {
+    const { app, alice, bob, send } = await start();
+    const { id, sha256 } = await seedMedia(app, alice);
+    const own = await send(alice, "GET", `/media/check?sha256=${sha256}`);
+    expect(own.json()).toEqual({ mediaId: id });
+    const other = await send(bob, "GET", `/media/check?sha256=${sha256}`);
+    expect(other.json()).toEqual({ mediaId: null });
+    expect((await send(alice, "DELETE", `/media/${id}`)).statusCode).toBe(204);
+    const aliceTrash = await send(alice, "GET", "/media/trash");
+    expect(aliceTrash.json<{ items: { id: string }[] }>().items.map((item) => item.id)).toEqual([
+      id,
+    ]);
+    const bobTrash = await send(bob, "GET", "/media/trash");
+    expect(bobTrash.json<{ items: unknown[] }>().items).toEqual([]);
   });
 
   it("answers 404 for another user's albums, and for adding media that is not yours", async () => {

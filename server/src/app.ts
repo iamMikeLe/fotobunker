@@ -72,6 +72,9 @@ export function buildApp(config: Config) {
   app.decorate("storage", storage);
   const jobQueue = createJobQueue({
     database,
+    onError: (error) => {
+      app.log.error({ err: error }, "removing old jobs failed");
+    },
     handlers: createMediaHandlers(storage, temporaryDirectory, (mediaId) =>
       createLibraryStore(database).exists(mediaId),
     ),
