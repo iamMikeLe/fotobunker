@@ -58,4 +58,10 @@ fun MediaItem.toTimelineItem() =
         takenAt = Instant.from(takenAt),
         timezone = timezone,
         durationMillis = durationMs?.toLong(),
+        width = width,
+        height = height,
+        bytes = bytes,
+        originalBytes = originalBytes,
+        preset = preset?.value,
+        hdr = hdr,
     )

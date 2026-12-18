@@ -7,12 +7,15 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import androidx.paging.filter
 import coil3.ImageLoader
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -26,6 +29,7 @@ data class LibraryUiState(
     val serverAddress: String? = null,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class LibraryViewModel
     @Inject
@@ -43,7 +47,10 @@ class LibraryViewModel
         private val mutableState = MutableStateFlow(LibraryUiState())
         val state: StateFlow<LibraryUiState> = mutableState.asStateFlow()
 
-        val rows: Flow<PagingData<TimelineRow>> =
+        // Ids moved to the trash since the list was last loaded; a fresh load comes from the server without them.
+        private var removedIds = MutableStateFlow<Set<String>>(emptySet())
+
+        private val pagedItems: Flow<PagingData<TimelineItem>> =
             Pager(
                 PagingConfig(
                     pageSize = PAGE_SIZE,
@@ -53,9 +60,23 @@ class LibraryViewModel
                 ),
             ) {
                 TimelinePagingSource(repository)
-            }.flow
-                .map { it.withMonthHeaders() }
-                .cachedIn(viewModelScope)
+            }.flow.cachedIn(viewModelScope)
+
+        /** The timeline the grid and the viewer both page through, minus what was just moved to the trash. */
+        val items: Flow<PagingData<TimelineItem>> =
+            pagedItems
+                .flatMapLatest { data ->
+                    val removed = MutableStateFlow<Set<String>>(emptySet()).also { removedIds = it }
+                    removed.map { ids -> data.filter { it.id !in ids } }
+                }.cachedIn(viewModelScope)
+
+        val rows: Flow<PagingData<TimelineRow>> = items.map { it.withMonthHeaders() }.cachedIn(viewModelScope)
+
+        /** An item was moved to the trash from the viewer: the grid drops it at once and the storage card is read again. */
+        fun itemDeleted(id: String) {
+            removedIds.update { it + id }
+            refreshStorage()
+        }
 
         init {
             viewModelScope.launch {

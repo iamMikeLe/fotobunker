@@ -14,6 +14,15 @@ data class TimelineItem(
     /** IANA name of the zone the photo was taken in, when the phone recorded one. */
     val timezone: String?,
     val durationMillis: Long?,
+    /** What the viewer's info panel shows; the grid does not need them. */
+    val width: Int = 0,
+    val height: Int = 0,
+    /** Size on the server, and of the original before it was shrunk. */
+    val bytes: Long = 0,
+    val originalBytes: Long = 0,
+    /** The server's name of the preset the file was shrunk with; null when it was uploaded unchanged. */
+    val preset: String? = null,
+    val hdr: Boolean = false,
 )
 
 /** A month label between groups of tiles. */

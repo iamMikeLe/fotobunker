@@ -14,7 +14,7 @@ export interface MediaPathInput {
   /** From the detected file type, never from a name the client sent. */
   extension: string;
   takenAt: Date;
-  /** The IANA zone the photo was taken in. Missing or unknown means UTC. */
+  /** The IANA zone or fixed offset (`+02:00`) the photo was taken in. Missing or unknown means UTC. */
   timezone?: string | null;
 }
 

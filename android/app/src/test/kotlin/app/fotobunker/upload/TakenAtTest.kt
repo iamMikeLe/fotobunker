@@ -24,10 +24,16 @@ class TakenAtTest {
     }
 
     @Test
-    fun `a photo taken in another zone keeps its instant but not a zone name`() {
+    fun `a photo taken in another zone keeps its instant and sends the offset as its zone`() {
         val taken = takenAtOf("2026:06:15 10:30:00", "-07:00", null, 0, zurich)
         assertEquals(Instant.parse("2026-06-15T17:30:00Z"), taken.instant)
-        assertNull(taken.timezone)
+        assertEquals("-07:00", taken.timezone)
+    }
+
+    @Test
+    fun `an offset of zero is sent as Z`() {
+        val taken = takenAtOf("2026:06:15 10:30:00", "+00:00", null, 0, zurich)
+        assertEquals("Z", taken.timezone)
     }
 
     @Test

@@ -26,6 +26,19 @@ describe("buildMediaPath", () => {
     expect(path).toBe("library/alice/2025/03/20250301_083000_01JABC.jpg");
   });
 
+  it("builds the date in a fixed-offset zone", () => {
+    const takenAt = new Date("2024-06-30T22:30:00Z");
+    expect(buildMediaPath({ ...base, takenAt, timezone: "+02:00" })).toContain(
+      "/2024/07/20240701_003000_",
+    );
+    expect(buildMediaPath({ ...base, takenAt, timezone: "-05:30" })).toContain(
+      "/2024/06/20240630_170000_",
+    );
+    expect(buildMediaPath({ ...base, takenAt, timezone: "Z" })).toContain(
+      "/2024/06/20240630_223000_",
+    );
+  });
+
   it.each([null, undefined, "Not/AZone", ""])("falls back to UTC for time zone %j", (timezone) => {
     const takenAt = new Date("2024-02-29T23:59:59Z");
     expect(buildMediaPath({ ...base, takenAt, timezone })).toBe(

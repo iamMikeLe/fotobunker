@@ -1,19 +1,23 @@
 package app.fotobunker.navigation
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -25,11 +29,12 @@ import app.fotobunker.admin.AdminRoute
 import app.fotobunker.albums.AlbumDetailRoute
 import app.fotobunker.albums.AlbumsRoute
 import app.fotobunker.library.LibraryRoute
+import app.fotobunker.library.LibraryViewModel
 import app.fotobunker.settings.SettingsRoute
 import app.fotobunker.theme.FotobunkerTheme
 import app.fotobunker.trash.TrashRoute
 import app.fotobunker.upload.UploadRoute
-import app.fotobunker.viewer.ViewerScreen
+import app.fotobunker.viewer.ViewerRoute
 
 // Past this font scale the four labels no longer fit the bar, so it shows icons only.
 private const val ICONS_ONLY_FONT_SCALE = 1.3f
@@ -40,8 +45,11 @@ fun MainNavigation(onSignOut: () -> Unit) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
+    val onViewer = destination?.hasRoute(Viewer::class) == true
     val iconsOnly = LocalConfiguration.current.fontScale > ICONS_ONLY_FONT_SCALE
     Scaffold(
+        // The viewer draws under the system bars itself.
+        contentWindowInsets = if (onViewer) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         bottomBar = {
             if (TopLevelDestination.entries.any { destination?.hasRoute(it.route::class) == true }) {
                 NavigationBar(containerColor = FotobunkerTheme.colors.surface) {
@@ -85,7 +93,16 @@ fun MainNavigation(onSignOut: () -> Unit) {
                     navController.navigate(Viewer(mediaId))
                 })
             }
-            composable<Viewer> { ViewerScreen(it.toRoute<Viewer>().mediaId) }
+            composable<Viewer> { entry ->
+                // The viewer pages through the same timeline as the grid, so it shares the grid's view model.
+                val library: LibraryViewModel = hiltViewModel(remember(entry) { navController.getBackStackEntry<Library>() })
+                ViewerRoute(
+                    mediaId = entry.toRoute<Viewer>().mediaId,
+                    items = library.items,
+                    onDeleted = library::itemDeleted,
+                    onClose = { navController.popBackStack() },
+                )
+            }
             composable<Settings> {
                 SettingsRoute(
                     onOpenTrash = { navController.navigate(Trash) },

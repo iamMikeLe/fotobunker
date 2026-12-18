@@ -116,6 +116,8 @@ android {
     }
 
     testOptions {
+        // Robolectric supplies android.net.Uri and friends to the tests that drive Media3 classes.
+        unitTests.isIncludeAndroidResources = true
         unitTests.all { it.systemProperty("themeCss", rootDir.resolve("../docs/design/theme.css").canonicalPath) }
     }
 
@@ -187,11 +189,14 @@ dependencies {
     implementation(libs.androidx.media3.common)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.ui)
+    implementation(libs.androidx.media3.datasource.okhttp)
     implementation(libs.androidx.media3.transformer)
     implementation(libs.androidx.media3.effect)
 
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.paging.testing)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.androidx.room.testing)
 

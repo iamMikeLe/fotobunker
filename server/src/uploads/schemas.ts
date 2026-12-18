@@ -14,7 +14,7 @@ export const CreateUploadHeaders = Type.Object({
   }),
   "upload-metadata": Type.String({
     description:
-      "tus metadata: comma-separated `key base64value` pairs. Required: `sha256` (lowercase hex), `taken_at` (ISO 8601 with an offset or Z, never local time without one), `kind` (photo or video), `mime`, `width`, `height`, `original_bytes`. Optional: `timezone` (IANA name), `duration_ms`, `hdr` (true or false), `preset`, `original_sha256` (lowercase hex checksum of the original file, when the upload is a smaller copy of it; a hint from the phone that the server cannot verify, used only to recognise duplicates), `latitude` and `longitude` (both or neither). Other keys are ignored.",
+      "tus metadata: comma-separated `key base64value` pairs. Required: `sha256` (lowercase hex), `taken_at` (ISO 8601 with an offset or Z, never local time without one), `kind` (photo or video), `mime`, `width`, `height`, `original_bytes`. Optional: `timezone` (IANA name, or a fixed offset such as `+02:00` or `Z` when the photo only has an offset), `duration_ms`, `hdr` (true or false), `preset`, `original_sha256` (lowercase hex checksum of the original file, when the upload is a smaller copy of it; a hint from the phone that the server cannot verify, used only to recognise duplicates), `latitude` and `longitude` (both or neither). Other keys are ignored.",
   }),
 });
 

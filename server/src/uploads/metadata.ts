@@ -11,7 +11,7 @@ export interface UploadMetadata {
   /** Checksum of the original file when the upload is a smaller copy of it; null when it is the original. */
   originalSha256: string | null;
   takenAt: Date;
-  /** IANA zone name, or null when the phone does not know it. */
+  /** IANA zone name, fixed offset (`+02:00`) or `Z`; null when the phone does not know it. */
   timezone: string | null;
   kind: "photo" | "video";
   mime: string;
@@ -79,13 +79,20 @@ function decimal(
   return number;
 }
 
+// A fixed offset such as +02:00 or -05:30, within the range Java and Android accept (up to 18:00).
+const offsetZone = /^[+-](?:(?:0\d|1[0-7]):[0-5]\d|18:00)$/;
+
 function zone(value: string | undefined): string | null {
   if (value === undefined) return null;
+  if (value === "Z" || offsetZone.test(value)) return value;
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: value });
   } catch {
-    fail("`timezone` must be an IANA zone name");
+    fail("`timezone` must be an IANA zone name or a fixed offset such as +02:00");
   }
+  // Intl also takes offsets without a colon, such as +0200; only the +HH:MM form is allowed.
+  if (/^[+-]/.test(value))
+    fail("`timezone` must be an IANA zone name or a fixed offset such as +02:00");
   return value;
 }
 
