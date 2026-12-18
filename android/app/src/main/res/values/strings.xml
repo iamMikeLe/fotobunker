@@ -46,7 +46,7 @@
     <string name="upload_failed_too_large">The server won\'t take a file this large.</string>
     <string name="upload_failed_unsupported">The server doesn\'t accept this kind of file.</string>
     <string name="upload_failed_rejected">The server refused this file.</string>
-    <string name="upload_failed_source">The original is gone or can\'t be read. Pick it again.</string>
+    <string name="upload_failed_source">The original is gone or can\'t be read.</string>
     <string name="upload_failed_retries">Couldn\'t reach the server. Check your connection and retry.</string>
     <string name="upload_retry">Retry</string>
     <string name="upload_retry_failed">Retry failed</string>

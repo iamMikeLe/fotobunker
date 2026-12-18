@@ -47,6 +47,8 @@ data class UploadItem(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val createdAtMillis: Long = 0,
+    /** The server said the bytes did not match once and the file was hashed again; a second time is final. */
+    val rehashed: Boolean = false,
 ) {
     /** The item moved to [next]; throws when the state machine does not allow it. */
     fun moveTo(next: UploadStatus): UploadItem {
@@ -54,6 +56,9 @@ data class UploadItem(
         return copy(status = next, progress = 0f)
     }
 
-    /** A failed item, queued again from the start of its steps. */
-    fun retry(): UploadItem = moveTo(UploadStatus.QUEUED).copy(attempts = 0, failure = null)
+    /** A failed item, queued again from the start of its steps; the file is hashed again, as it may have changed. */
+    fun retry(): UploadItem = moveTo(UploadStatus.QUEUED).copy(attempts = 0, failure = null, rehashed = false).withoutHash()
+
+    /** Forgets the checksums, the optimised size and the upload address, so the next run starts from the file. */
+    fun withoutHash(): UploadItem = copy(sha256 = null, uploadSha256 = null, optimisedBytes = null, uploadUrl = null)
 }

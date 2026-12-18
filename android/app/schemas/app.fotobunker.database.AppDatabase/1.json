@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "3fca2792277c441b2f6af165822d1683",
+    "identityHash": "c8d3710366348f189ab36b82e9a45fdc",
     "entities": [
       {
         "tableName": "upload_item",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sourceUri` TEXT NOT NULL, `displayName` TEXT NOT NULL, `kind` TEXT NOT NULL, `mime` TEXT NOT NULL, `originalBytes` INTEGER NOT NULL, `status` TEXT NOT NULL, `progress` REAL NOT NULL, `attempts` INTEGER NOT NULL, `failure` TEXT, `sha256` TEXT, `uploadSha256` TEXT, `optimisedBytes` INTEGER, `uploadUrl` TEXT, `mediaId` TEXT, `takenAtMillis` INTEGER, `timezone` TEXT, `width` INTEGER, `height` INTEGER, `durationMillis` INTEGER, `hdr` INTEGER NOT NULL, `latitude` REAL, `longitude` REAL, `createdAtMillis` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sourceUri` TEXT NOT NULL, `displayName` TEXT NOT NULL, `kind` TEXT NOT NULL, `mime` TEXT NOT NULL, `originalBytes` INTEGER NOT NULL, `status` TEXT NOT NULL, `progress` REAL NOT NULL, `attempts` INTEGER NOT NULL, `failure` TEXT, `sha256` TEXT, `uploadSha256` TEXT, `optimisedBytes` INTEGER, `uploadUrl` TEXT, `mediaId` TEXT, `takenAtMillis` INTEGER, `timezone` TEXT, `width` INTEGER, `height` INTEGER, `durationMillis` INTEGER, `hdr` INTEGER NOT NULL, `latitude` REAL, `longitude` REAL, `createdAtMillis` INTEGER NOT NULL, `rehashed` INTEGER NOT NULL)",
         "fields": [
           {
             "fieldPath": "id",
@@ -138,6 +138,12 @@
             "columnName": "createdAtMillis",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "rehashed",
+            "columnName": "rehashed",
+            "affinity": "INTEGER",
+            "notNull": true
           }
         ],
         "primaryKey": {
@@ -161,7 +167,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '3fca2792277c441b2f6af165822d1683')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c8d3710366348f189ab36b82e9a45fdc')"
     ]
   }
 }

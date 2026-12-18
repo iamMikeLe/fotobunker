@@ -13,14 +13,29 @@ interface UploadDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(item: UploadItem): Long
 
+    /** One transaction for a whole batch, so queueing a camera roll is not a write per file. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(items: List<UploadItem>): List<Long>
+
     @Update
     suspend fun update(item: UploadItem)
 
     @Query("SELECT * FROM upload_item WHERE id = :id")
     suspend fun get(id: Long): UploadItem?
 
-    @Query("SELECT * FROM upload_item ORDER BY id DESC")
-    fun observeAll(): Flow<List<UploadItem>>
+    /** What the screen shows: every unfinished item and the newest [finishedLimit] finished ones. */
+    @Query(
+        "SELECT * FROM upload_item WHERE status NOT IN ('DONE', 'DUPLICATE') OR id IN " +
+            "(SELECT id FROM upload_item WHERE status IN ('DONE', 'DUPLICATE') ORDER BY id DESC LIMIT :finishedLimit) " +
+            "ORDER BY id DESC",
+    )
+    fun observeVisible(finishedLimit: Int): Flow<List<UploadItem>>
+
+    @Query("SELECT COUNT(*) FROM upload_item WHERE status IN ('DONE', 'DUPLICATE')")
+    fun observeFinishedCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM upload_item")
+    fun observeTotalCount(): Flow<Int>
 
     /** The oldest item the worker still has to handle; videos only when [includeVideos] (charging rule). */
     @Query(
@@ -45,7 +60,9 @@ interface UploadDao {
     @Query("UPDATE upload_item SET status = 'QUEUED', progress = 0 WHERE status IN ('HASHING', 'OPTIMISING', 'UPLOADING')")
     suspend fun requeueInterrupted()
 
-    @Query("UPDATE upload_item SET status = 'QUEUED', progress = 0, attempts = 0, failure = NULL WHERE status = 'FAILED'")
+    @Query(
+        "UPDATE upload_item SET status = 'QUEUED', progress = 0, attempts = 0, failure = NULL, rehashed = 0, sha256 = NULL, uploadSha256 = NULL, optimisedBytes = NULL, uploadUrl = NULL WHERE status = 'FAILED'",
+    )
     suspend fun retryAllFailed()
 
     @Query("DELETE FROM upload_item WHERE status IN ('DONE', 'DUPLICATE')")

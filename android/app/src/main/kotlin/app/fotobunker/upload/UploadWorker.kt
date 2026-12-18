@@ -12,6 +12,7 @@ import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 
@@ -42,10 +43,12 @@ class UploadWorker
             return coroutineScope {
                 val progressWatcher =
                     launch {
-                        queue.observeAll().sample(NOTIFICATION_MILLIS).collect { items ->
-                            val running = items.firstOrNull { it.status.isActive }
-                            showNotification(items.count { it.status.isFinished }, items.size, running?.progress ?: 0f)
-                        }
+                        combine(queue.observeVisible(0), queue.observeFinishedCount(), queue.observeTotalCount(), ::Triple)
+                            .sample(NOTIFICATION_MILLIS)
+                            .collect { (unfinished, finished, total) ->
+                                val running = unfinished.firstOrNull { it.status.isActive }
+                                showNotification(finished, total, running?.progress ?: 0f)
+                            }
                     }
                 try {
                     runQueue()

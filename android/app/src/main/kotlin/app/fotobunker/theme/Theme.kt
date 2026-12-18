@@ -28,7 +28,7 @@ enum class AppTheme(
 ) {
     LIGHT(lightPalette, Radii(card = 14, control = 10, thumb = 8, track = 2), spaceGroteskFamily, isDark = false),
     DARK(darkPalette, Radii(card = 14, control = 10, thumb = 8, track = 2), spaceGroteskFamily, isDark = true),
-    SAND(sandPalette, Radii(card = 6, control = 4, thumb = 4, track = 2), frauncesFamily, isDark = false),
+    SAND(sandPalette, Radii(card = 6, control = 4, thumb = 8, track = 2), frauncesFamily, isDark = false),
 }
 
 /** The photo viewer is always dark, whatever theme the person picked. */

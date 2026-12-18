@@ -123,7 +123,7 @@ private fun QueueHeader(state: UploadUiState) {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
-            stringResource(R.string.upload_queue_title, state.finishedCount, state.items.size),
+            stringResource(R.string.upload_queue_title, state.finishedCount, state.totalCount),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onBackground,
         )

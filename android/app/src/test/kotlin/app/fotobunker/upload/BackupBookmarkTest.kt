@@ -26,6 +26,17 @@ class BackupBookmarkTest {
     }
 
     @Test
+    fun `a pending file older than a day no longer holds the bookmark`() {
+        val now = 1_000_000L
+        val stale = ScannedRow(11, isPending = true, modifiedSeconds = now - 25 * 3600)
+        val recent = ScannedRow(11, isPending = true, modifiedSeconds = now - 3600)
+        val done = listOf(ScannedRow(10, false), ScannedRow(12, false))
+
+        assertEquals(12L, BackupBookmark.next(5, done + stale, now))
+        assertEquals(10L, BackupBookmark.next(5, done + recent, now))
+    }
+
+    @Test
     fun `a new MediaStore version starts the scan again`() {
         assertEquals(0L, BackupBookmark.forVersion("v1", "v2", 500))
         assertEquals(0L, BackupBookmark.forVersion(null, "v2", 500))

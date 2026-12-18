@@ -57,7 +57,12 @@ class UploadProcessor(
                 upload(item, reporter, onAdvance = { advanced.set(true) }) { item = it }
                 ProcessOutcome.Finished
             } catch (error: UploadRefused) {
-                save(item.copy(failure = error.reason).moveTo(UploadStatus.FAILED))
+                if (error.isChangedFile && !item.rehashed) {
+                    // The file changed after it was hashed: hash it again, once, instead of failing.
+                    save(item.withoutHash().copy(status = UploadStatus.QUEUED, progress = 0f, rehashed = true))
+                } else {
+                    save(item.copy(failure = error.reason).moveTo(UploadStatus.FAILED))
+                }
                 ProcessOutcome.Finished
             } catch (error: SourceUnavailableException) {
                 save(item.copy(failure = FailureReason.SOURCE_UNAVAILABLE).moveTo(UploadStatus.FAILED))

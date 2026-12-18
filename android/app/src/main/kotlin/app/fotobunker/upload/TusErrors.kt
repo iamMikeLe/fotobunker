@@ -10,7 +10,12 @@ class UploadRefused(
     val status: Int,
     val reason: FailureReason,
     message: String,
-) : Exception(message)
+    /** The server's error code, for example `checksum_mismatch`. */
+    val code: String? = null,
+) : Exception(message) {
+    /** The bytes the server received are not the bytes that were hashed: the file changed on the phone. */
+    val isChangedFile: Boolean get() = code == "checksum_mismatch" || code == "size_mismatch"
+}
 
 /** The server or the network did not answer well: try again later. */
 class UploadUnavailable(
@@ -30,19 +35,23 @@ internal fun failureFor(
     status: Int,
     body: String,
 ): Exception {
-    val message = messageOf(body) ?: "The server answered $status"
+    val message = fieldOf(body, "message") ?: "The server answered $status"
+    val code = fieldOf(body, "code")
     val retryable = status >= HTTP_SERVER_ERROR || status in setOf(HTTP_UNAUTHORIZED, HTTP_REQUEST_TIMEOUT, HTTP_TOO_MANY_REQUESTS)
     return when {
         retryable -> UploadUnavailable(message, null)
-        status == HTTP_TOO_LARGE -> UploadRefused(status, FailureReason.TOO_LARGE, message)
-        status == HTTP_UNSUPPORTED -> UploadRefused(status, FailureReason.UNSUPPORTED, message)
-        else -> UploadRefused(status, FailureReason.REJECTED, message)
+        status == HTTP_TOO_LARGE -> UploadRefused(status, FailureReason.TOO_LARGE, message, code)
+        status == HTTP_UNSUPPORTED -> UploadRefused(status, FailureReason.UNSUPPORTED, message, code)
+        else -> UploadRefused(status, FailureReason.REJECTED, message, code)
     }
 }
 
-private fun messageOf(body: String): String? =
+private fun fieldOf(
+    body: String,
+    name: String,
+): String? =
     try {
-        (Json.parseToJsonElement(body) as? JsonObject)?.get("message")?.jsonPrimitive?.contentOrNull
+        (Json.parseToJsonElement(body) as? JsonObject)?.get(name)?.jsonPrimitive?.contentOrNull
     } catch (error: kotlinx.serialization.SerializationException) {
         null // not the JSON error shape, for example a proxy's error page
     } catch (error: IllegalArgumentException) {

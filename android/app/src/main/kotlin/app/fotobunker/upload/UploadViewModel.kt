@@ -13,9 +13,10 @@ import javax.inject.Inject
 data class UploadUiState(
     val items: List<UploadItem> = emptyList(),
     val settings: UploadSettings = UploadSettings(),
+    /** All finished items, also those the list no longer shows. */
+    val finishedCount: Int = 0,
+    val totalCount: Int = 0,
 ) {
-    val finishedCount: Int get() = items.count { it.status.isFinished }
-
     /** Total size of the finished items that were optimised, before and after; null when none were. */
     val savedSizes: Pair<Long, Long>?
         get() {
@@ -34,7 +35,7 @@ class UploadViewModel
         private val scheduler: UploadScheduler,
     ) : ViewModel() {
         val state: StateFlow<UploadUiState> =
-            combine(queue.items, settingsStore.settings, ::UploadUiState)
+            combine(queue.items, settingsStore.settings, queue.finishedCount, queue.totalCount, ::UploadUiState)
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UploadUiState())
 
         init {

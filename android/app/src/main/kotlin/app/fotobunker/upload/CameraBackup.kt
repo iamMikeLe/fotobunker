@@ -50,6 +50,7 @@ class CameraBackup(
                 MediaStore.MediaColumns.MIME_TYPE,
                 MediaStore.MediaColumns.SIZE,
                 MediaStore.MediaColumns.IS_PENDING,
+                MediaStore.MediaColumns.DATE_MODIFIED,
             )
         val rows = mutableListOf<ScannedRow>()
         val files = mutableMapOf<Long, QueuedCandidate>()
@@ -58,7 +59,7 @@ class CameraBackup(
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(0)
                     val pending = cursor.getInt(4) != 0
-                    rows += ScannedRow(id, pending)
+                    rows += ScannedRow(id, pending, cursor.getLong(5))
                     val mime = cursor.getString(2) ?: continue
                     files[id] =
                         QueuedCandidate(
@@ -72,7 +73,7 @@ class CameraBackup(
             return afterId
         }
         BackupBookmark.toQueue(rows).forEach { row -> files[row.id]?.let(into::add) }
-        return BackupBookmark.next(afterId, rows)
+        return BackupBookmark.next(afterId, rows, System.currentTimeMillis() / MILLIS_PER_SECOND)
     }
 
     // Files still being written (pending) are hidden unless the query asks for them; without them the bookmark
@@ -102,6 +103,7 @@ class CameraBackup(
 
     companion object {
         /** The folder every phone camera app writes to. */
+        private const val MILLIS_PER_SECOND = 1000L
         const val CAMERA_FOLDER = "DCIM/Camera/"
         private val COLLECTIONS =
             mapOf("images" to MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "video" to MediaStore.Video.Media.EXTERNAL_CONTENT_URI)

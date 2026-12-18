@@ -48,7 +48,7 @@ class UploadDaoTest {
             dao.insert(item("second.jpg"))
 
             assertEquals("first.jpg", dao.next(includeVideos = true)?.displayName)
-            assertEquals(3, dao.observeAll().first().size)
+            assertEquals(3, dao.observeVisible(50).first().size)
             assertEquals(2, dao.waitingCount())
         }
 
@@ -57,7 +57,7 @@ class UploadDaoTest {
         runBlocking {
             assertEquals(1L, dao.insert(item("a.jpg")))
             assertEquals(-1L, dao.insert(item("a.jpg")))
-            assertEquals(1, dao.observeAll().first().size)
+            assertEquals(1, dao.observeVisible(50).first().size)
         }
 
     @Test
@@ -90,8 +90,50 @@ class UploadDaoTest {
             dao.requeueInterrupted()
             dao.clearFinished()
 
-            val remaining = dao.observeAll().first()
+            val remaining = dao.observeVisible(50).first()
             assertEquals(listOf("a.jpg"), remaining.map { it.displayName })
             assertEquals(UploadStatus.QUEUED, remaining.single().status)
+        }
+
+    @Test
+    fun theListKeepsEveryUnfinishedItemAndOnlyTheNewestFinishedOnes() =
+        runBlocking {
+            dao.insert(item("old-done.jpg", status = UploadStatus.DONE))
+            dao.insert(item("failed.jpg", status = UploadStatus.FAILED))
+            dao.insert(item("new-done.jpg", status = UploadStatus.DONE))
+            dao.insert(item("waiting.jpg"))
+
+            val visible = dao.observeVisible(1).first().map { it.displayName }
+
+            assertEquals(listOf("waiting.jpg", "new-done.jpg", "failed.jpg"), visible)
+            assertEquals(2, dao.observeFinishedCount().first())
+            assertEquals(4, dao.observeTotalCount().first())
+        }
+
+    @Test
+    fun aBatchIsInsertedAtOnceAndKnownSourcesAreSkipped() =
+        runBlocking {
+            dao.insert(item("a.jpg"))
+
+            val ids = dao.insertAll(listOf(item("a.jpg"), item("b.jpg"), item("c.jpg")))
+
+            assertEquals(listOf(-1L), ids.filter { it == -1L })
+            assertEquals(3, dao.observeTotalCount().first())
+        }
+
+    @Test
+    fun retryingFailedItemsForgetsTheirHashes() =
+        runBlocking {
+            dao.insert(
+                item("bad.jpg", status = UploadStatus.FAILED).copy(sha256 = "aa", uploadSha256 = "bb", optimisedBytes = 5, uploadUrl = "u"),
+            )
+
+            dao.retryAllFailed()
+
+            val retried = dao.next(includeVideos = true)
+            assertNull(retried?.sha256)
+            assertNull(retried?.uploadSha256)
+            assertNull(retried?.optimisedBytes)
+            assertNull(retried?.uploadUrl)
         }
 }

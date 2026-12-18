@@ -2,6 +2,7 @@ package app.fotobunker.upload
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 
 /** An in-memory [UploadDao] for tests that do not need a database. */
 class FakeUploadDao : UploadDao {
@@ -16,13 +17,19 @@ class FakeUploadDao : UploadDao {
         return stored.id
     }
 
+    override suspend fun insertAll(items: List<UploadItem>): List<Long> = items.map { insert(it) }
+
     override suspend fun update(item: UploadItem) {
         state.value = items.map { if (it.id == item.id) item else it }
     }
 
     override suspend fun get(id: Long): UploadItem? = items.firstOrNull { it.id == id }
 
-    override fun observeAll(): Flow<List<UploadItem>> = state
+    override fun observeVisible(finishedLimit: Int): Flow<List<UploadItem>> = state
+
+    override fun observeFinishedCount(): Flow<Int> = state.map { list -> list.count { it.status.isFinished } }
+
+    override fun observeTotalCount(): Flow<Int> = state.map { it.size }
 
     override suspend fun next(includeVideos: Boolean): UploadItem? =
         items.firstOrNull { it.status.isWaiting && (includeVideos || it.kind == MediaKind.PHOTO) }

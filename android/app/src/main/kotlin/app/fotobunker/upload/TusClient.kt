@@ -117,16 +117,8 @@ class TusClient(
         handle: (Response) -> T,
     ): T =
         coroutineScope {
-            val call =
-                (
-                    if (readTimeoutMillis ==
-                        null
-                    ) {
-                        client
-                    } else {
-                        client.newBuilder().readTimeout(readTimeoutMillis, TimeUnit.MILLISECONDS).build()
-                    }
-                ).newCall(request)
+            val timed = readTimeoutMillis?.let { client.newBuilder().readTimeout(it, TimeUnit.MILLISECONDS).build() } ?: client
+            val call = timed.newCall(request)
             val watcher =
                 launch {
                     try {

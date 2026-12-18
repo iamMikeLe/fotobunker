@@ -4,6 +4,7 @@ import app.fotobunker.optimise.PassThroughOptimiser
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.InputStream
@@ -170,5 +171,46 @@ class UploadProcessorTest {
             assertEquals(ProcessOutcome.Finished, processor().process(saved))
             assertEquals(1, inspections)
             assertEquals(UploadStatus.DONE, dao.items.single().status)
+        }
+
+    @Test
+    fun `a checksum mismatch hashes the file again once and then fails for good`() =
+        runTest {
+            uploadOutcome = { throw UploadRefused(422, FailureReason.REJECTED, "x", code = "checksum_mismatch") }
+            queued()
+
+            assertEquals(ProcessOutcome.Finished, processor().process(dao.items.single()))
+            val requeued = dao.items.single()
+            assertEquals(UploadStatus.QUEUED, requeued.status)
+            assertNull(requeued.sha256)
+            assertNull(requeued.uploadUrl)
+            assertTrue(requeued.rehashed)
+
+            assertEquals(ProcessOutcome.Finished, processor().process(requeued))
+            assertEquals(UploadStatus.FAILED, dao.items.single().status)
+            assertEquals(2, inspections)
+        }
+
+    @Test
+    fun `retrying a failed item clears its hashes so the file is read again`() =
+        runTest {
+            val failed =
+                queued().copy(
+                    sha256 = "aa",
+                    uploadSha256 = "bb",
+                    optimisedBytes = 3,
+                    uploadUrl = "u",
+                    rehashed = true,
+                    status = UploadStatus.FAILED,
+                )
+
+            val retried = failed.retry()
+
+            assertNull(retried.sha256)
+            assertNull(retried.uploadSha256)
+            assertNull(retried.optimisedBytes)
+            assertNull(retried.uploadUrl)
+            assertEquals(false, retried.rehashed)
+            assertEquals(UploadStatus.QUEUED, retried.status)
         }
 }
