@@ -1,7 +1,6 @@
 package app.fotobunker.upload
 
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -14,7 +13,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -27,8 +25,12 @@ fun UploadRoute(viewModel: UploadViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     var access by remember { mutableStateOf(currentAccess(context)) }
+    var originalsReadable by remember { mutableStateOf(canReadOriginals(context)) }
     var backupDenied by remember { mutableStateOf(false) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = currentAccess(context) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        access = currentAccess(context)
+        originalsReadable = canReadOriginals(context)
+    }
 
     val askForNotifications = rememberNotificationPermissionRequest()
 
@@ -50,8 +52,19 @@ fun UploadRoute(viewModel: UploadViewModel = hiltViewModel()) {
             }
         }
 
+    // Asked from the notice about picked photos: nothing is switched on, and when the system will not ask again
+    // (it was refused for good) the app settings open instead.
+    val originalsPermissions =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            access = currentAccess(context)
+            originalsReadable = canReadOriginals(context)
+            if (!originalsReadable) context.startActivity(appSettingsIntent(context))
+        }
+
     UploadScreen(
         state = state,
+        pickedKeepsLocation = originalsReadable,
+        onGrantOriginalsAccess = { originalsPermissions.launch(MediaPermissions.required(Build.VERSION.SDK_INT)) },
         backupAccess = access,
         backupDenied = backupDenied,
         onPick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
@@ -69,17 +82,15 @@ fun UploadRoute(viewModel: UploadViewModel = hiltViewModel()) {
             }
         },
         freeSpace = { FreeSpaceSection() },
-        onOpenAppSettings = {
-            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-        },
+        onOpenAppSettings = { context.startActivity(appSettingsIntent(context)) },
     )
 }
 
-internal fun currentAccess(context: android.content.Context): MediaAccessLevel {
-    val granted =
-        MediaPermissions
-            .required(Build.VERSION.SDK_INT)
-            .filter { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
-            .toSet()
-    return MediaPermissions.levelFor(Build.VERSION.SDK_INT, granted)
-}
+internal fun currentAccess(context: android.content.Context): MediaAccessLevel =
+    MediaPermissions.levelFor(Build.VERSION.SDK_INT, grantedMediaPermissions(context))
+
+private fun canReadOriginals(context: android.content.Context): Boolean =
+    MediaPermissions.canReadOriginals(Build.VERSION.SDK_INT, grantedMediaPermissions(context))
+
+private fun appSettingsIntent(context: android.content.Context) =
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))

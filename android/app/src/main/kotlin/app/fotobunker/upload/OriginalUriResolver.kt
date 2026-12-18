@@ -23,5 +23,8 @@ class OriginalUriResolver(
      */
     fun readsOriginal(uri: String): Boolean = !isMediaStoreFile(uri) || (holdsMediaLocation() && canOpen(originalOf(uri)))
 
-    private fun isMediaStoreFile(uri: String) = uri.startsWith("content://media/external")
+    private fun isMediaStoreFile(uri: String) = isMediaLibraryUri(uri)
 }
+
+/** Whether [uri] is a file of the phone's media library (not a picker or document copy). */
+internal fun isMediaLibraryUri(uri: String): Boolean = uri.startsWith("content://media/external")

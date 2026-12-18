@@ -21,9 +21,12 @@ class UploadQueue(
     /** Queues picked files; ones that cannot be read are skipped. Returns how many were new. */
     suspend fun enqueue(uris: List<String>): Int =
         enqueueDescribed(
-            uris.mapNotNull { uri ->
+            uris.mapNotNull { picked ->
                 try {
-                    media.keepAccess(uri)
+                    media.keepAccess(picked)
+                    // The original, when it is found, is queued under its own address: it is read with its
+                    // location, has its real name, and is the same item auto-backup queues for the camera copy.
+                    val uri = media.resolvePicked(picked)
                     QueuedCandidate(uri, media.describe(uri))
                 } catch (error: SourceUnavailableException) {
                     null

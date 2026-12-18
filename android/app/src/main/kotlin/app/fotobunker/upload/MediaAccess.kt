@@ -30,6 +30,13 @@ class SourceUnavailableException(
 
 /** Reads photos and videos by their URI. */
 interface MediaAccess {
+    /**
+     * The media library original of a file the person picked, or [uri] itself when it cannot be found for sure. The
+     * photo picker hands out a copy without location, so the original is looked up by name and size; see
+     * [PickedOriginalChooser].
+     */
+    fun resolvePicked(uri: String): String = uri
+
     /** Name, type and size; throws [SourceUnavailableException] when the file cannot be read. */
     fun describe(uri: String): MediaDescription
 

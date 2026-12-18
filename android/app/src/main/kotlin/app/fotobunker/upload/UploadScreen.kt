@@ -36,6 +36,9 @@ import app.fotobunker.theme.FotobunkerTheme
 fun UploadScreen(
     state: UploadUiState,
     backupAccess: MediaAccessLevel,
+    /** Picked files can be traced to their originals, so they keep their location; false shows a notice. */
+    pickedKeepsLocation: Boolean,
+    onGrantOriginalsAccess: () -> Unit,
     /** The person just said no to photo access: say why the switch stayed off. */
     backupDenied: Boolean,
     onPick: () -> Unit,
@@ -71,6 +74,7 @@ fun UploadScreen(
                 ) { Text(stringResource(R.string.upload_pick)) }
             }
         }
+        if (!pickedKeepsLocation) item { PickedLocationNotice(onGrantOriginalsAccess) }
         item { Column(Modifier.padding(horizontal = 16.dp)) { freeSpace() } }
         item { QueueHeader(state) }
         if (state.items.isEmpty()) {
@@ -194,5 +198,17 @@ internal fun BackupAccessNotice(
     Text(stringResource(message), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     TextButton(onClick = onOpenAppSettings, Modifier.heightIn(min = 48.dp)) {
         Text(stringResource(R.string.upload_backup_open_settings))
+    }
+}
+
+@Composable
+private fun PickedLocationNotice(onGrant: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Text(
+            stringResource(R.string.upload_picked_without_location),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = onGrant, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.upload_picked_allow_access)) }
     }
 }

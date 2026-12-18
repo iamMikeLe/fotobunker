@@ -1,8 +1,10 @@
 package app.fotobunker.optimise.video
 
+import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.net.Uri
 import java.io.File
 import java.io.IOException
 
@@ -27,10 +29,21 @@ data class VideoInfo(
 }
 
 /** Reads the first video track of [file]; null when there is none or it cannot be read. */
-fun probeVideo(file: File): VideoInfo? {
+fun probeVideo(file: File): VideoInfo? = probeVideo({ it.setDataSource(file.path) }, { it.setDataSource(file.path) })
+
+/** The same for a content [uri], so a video is read where it lies and needs no copy. */
+fun probeVideo(
+    context: Context,
+    uri: Uri,
+): VideoInfo? = probeVideo({ it.setDataSource(context, uri, null) }, { it.setDataSource(context, uri) })
+
+private fun probeVideo(
+    open: (MediaExtractor) -> Unit,
+    openForRetriever: (MediaMetadataRetriever) -> Unit,
+): VideoInfo? {
     val extractor = MediaExtractor()
     try {
-        extractor.setDataSource(file.path)
+        open(extractor)
         val format =
             (0 until extractor.trackCount)
                 .map { extractor.getTrackFormat(it) }
@@ -42,9 +55,9 @@ fun probeVideo(file: File): VideoInfo? {
         return VideoInfo(
             width = if (turned) height else width,
             height = if (turned) width else height,
-            frameRate = format.optionalFloat(MediaFormat.KEY_FRAME_RATE) ?: averageFrameRate(file) ?: DEFAULT_FRAME_RATE,
+            frameRate = format.optionalFloat(MediaFormat.KEY_FRAME_RATE) ?: averageFrameRate(openForRetriever) ?: DEFAULT_FRAME_RATE,
             colorTransfer = format.optionalInt(MediaFormat.KEY_COLOR_TRANSFER),
-            captureFrameRate = captureFrameRate(file),
+            captureFrameRate = captureFrameRate(openForRetriever),
         )
     } catch (error: IOException) {
         return null
@@ -69,10 +82,10 @@ private fun MediaFormat.optionalFloat(key: String): Float? =
             }
     }
 
-private fun averageFrameRate(file: File): Float? {
+private fun averageFrameRate(open: (MediaMetadataRetriever) -> Unit): Float? {
     val retriever = MediaMetadataRetriever()
     return try {
-        retriever.setDataSource(file.path)
+        open(retriever)
         val frames = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toLongOrNull()
         val millis = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
         if (frames != null && millis != null && millis > 0) frames * 1000f / millis else null
@@ -83,10 +96,10 @@ private fun averageFrameRate(file: File): Float? {
     }
 }
 
-private fun captureFrameRate(file: File): Float? {
+private fun captureFrameRate(open: (MediaMetadataRetriever) -> Unit): Float? {
     val retriever = MediaMetadataRetriever()
     return try {
-        retriever.setDataSource(file.path)
+        open(retriever)
         retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)?.toFloatOrNull()
     } catch (error: RuntimeException) {
         null

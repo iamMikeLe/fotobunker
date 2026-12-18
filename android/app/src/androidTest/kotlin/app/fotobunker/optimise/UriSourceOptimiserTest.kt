@@ -52,7 +52,7 @@ class UriSourceOptimiserTest {
     @Test
     fun photoIsDecodedFromTheUriWithoutACopyInTheCache() {
         val file = sample("photo-sdr.jpg")
-        val optimiser = ImagePhotoOptimiser(File(work, "out"), { balanced }, instrumentation.targetContext.contentResolver)
+        val optimiser = ImagePhotoOptimiser(File(work, "out"), instrumentation.targetContext.contentResolver) { balanced }
 
         val output = runBlocking { optimiser.optimise(OptimiserInput(uriOnly(file), "image/jpeg")) {} }
 

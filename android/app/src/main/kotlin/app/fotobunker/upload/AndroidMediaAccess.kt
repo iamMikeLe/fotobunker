@@ -20,6 +20,7 @@ class AndroidMediaAccess(
 ) : MediaAccess {
     private val resolver: ContentResolver = context.contentResolver
     private val metadataReader = MediaMetadataReader(context)
+    private val pickedOriginals = PickedOriginalLookup(context)
     private val originals =
         OriginalUriResolver(
             holdsMediaLocation = {
@@ -39,6 +40,8 @@ class AndroidMediaAccess(
         } catch (error: IOException) {
             false
         }
+
+    override fun resolvePicked(uri: String): String = pickedOriginals.find(uri)
 
     override fun describe(uri: String): MediaDescription {
         val parsed = Uri.parse(originals.resolve(uri))
@@ -64,6 +67,7 @@ class AndroidMediaAccess(
         if (length < 0) throw SourceUnavailableException("The size of the file is unknown")
         return object : ByteSource {
             override val length = length
+            override val contentUri: String = parsed.toString()
 
             // A seekable stream, so the chunk at 3 GB does not read the 3 GB before it.
             override fun open(offset: Long): InputStream {
