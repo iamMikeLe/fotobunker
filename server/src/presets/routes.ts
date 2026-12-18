@@ -1,8 +1,13 @@
-import { adminErrors, authenticatedErrors, notImplemented } from "../api/errors.js";
+import { adminErrors, authenticatedErrors } from "../api/errors.js";
 import type { RoutePlugin } from "../api/plugin.js";
+import { createSettingsStore } from "../settings/store.js";
+import { readDefaultPreset, writeDefaultPreset } from "./default-preset.js";
+import { presets } from "./presets.js";
 import { AdminSettings, PresetList, UpdateAdminSettingsBody } from "./schemas.js";
 
 export const presetRoutes: RoutePlugin = (app, _options, done) => {
+  const store = createSettingsStore(app.database);
+
   app.get(
     "/presets",
     {
@@ -13,7 +18,7 @@ export const presetRoutes: RoutePlugin = (app, _options, done) => {
         response: { 200: PresetList, ...authenticatedErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async () => ({ defaultPreset: await readDefaultPreset(store), presets }),
   );
 
   app.get(
@@ -27,7 +32,7 @@ export const presetRoutes: RoutePlugin = (app, _options, done) => {
         response: { 200: AdminSettings, ...adminErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async () => ({ defaultPreset: await readDefaultPreset(store) }),
   );
 
   app.patch(
@@ -42,7 +47,12 @@ export const presetRoutes: RoutePlugin = (app, _options, done) => {
         response: { 200: AdminSettings, ...adminErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request) => {
+      if (request.body.defaultPreset !== undefined) {
+        await writeDefaultPreset(store, request.body.defaultPreset);
+      }
+      return { defaultPreset: await readDefaultPreset(store) };
+    },
   );
   done();
 };

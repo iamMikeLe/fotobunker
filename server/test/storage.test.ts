@@ -101,4 +101,12 @@ describe("local disk storage", () => {
       await rm(outside, { recursive: true, force: true });
     }
   });
+
+  it("gives the local path of an existing file, and refuses traversal and missing files", async () => {
+    await storage.write(key, Readable.from([Buffer.from("x")]));
+    expect(await storage.localPath?.(key)).toBe(join(folder, key));
+    await expect(storage.localPath?.("library/../../etc/passwd")).rejects.toThrow();
+    await expect(storage.localPath?.("library/alice/missing.jpg")).rejects.toThrow();
+    await expect(storage.localPath?.("library/alice")).rejects.toThrow();
+  });
 });
