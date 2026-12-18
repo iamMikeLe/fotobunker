@@ -18,6 +18,8 @@ export interface JobQueueOptions {
   pollIntervalMs?: number;
   /** How long `stop` lets running jobs finish before it aborts them. */
   shutdownGraceMs?: number;
+  /** How long a finished (done) job stays in the table before it is removed. */
+  doneRetentionMs?: number;
 }
 
 export interface JobQueue {
@@ -30,6 +32,9 @@ export interface JobQueue {
   stop: () => Promise<void>;
 }
 
+const defaultDoneRetentionMs = 7 * 24 * 60 * 60 * 1000;
+const cleanupIntervalMs = 60 * 60 * 1000;
+
 /** An in-process queue over the `jobs` table: no Redis, and a restart loses nothing. */
 export function createJobQueue(options: JobQueueOptions): JobQueue {
   const store = createJobStore(options.database);
@@ -37,10 +42,12 @@ export function createJobQueue(options: JobQueueOptions): JobQueue {
   const retryPolicy = options.retryPolicy ?? defaultRetryPolicy;
   const pollIntervalMs = options.pollIntervalMs ?? 1000;
   const shutdownGraceMs = options.shutdownGraceMs ?? 10_000;
+  const doneRetentionMs = options.doneRetentionMs ?? defaultDoneRetentionMs;
   const running = new Set<Promise<void>>();
   let abortController = new AbortController();
   let started = false;
   let timer: NodeJS.Timeout | undefined;
+  let cleanupTimer: NodeJS.Timeout | undefined;
   let filling: Promise<void> | undefined;
 
   async function runJob(job: Job): Promise<void> {
@@ -73,6 +80,10 @@ export function createJobQueue(options: JobQueueOptions): JobQueue {
     }
   }
 
+  async function removeOldDoneJobs(): Promise<void> {
+    await store.removeDoneBefore(new Date(Date.now() - doneRetentionMs)).catch(() => undefined); // tried again at the next run
+  }
+
   function wake(): void {
     if (!started || filling) return;
     const current = claimWhileThereIsRoom()
@@ -94,6 +105,9 @@ export function createJobQueue(options: JobQueueOptions): JobQueue {
     async start() {
       if (started) return;
       await store.recoverRunning(new Date(), retryPolicy.maxAttempts);
+      await removeOldDoneJobs();
+      cleanupTimer = setInterval(() => void removeOldDoneJobs(), cleanupIntervalMs);
+      cleanupTimer.unref();
       abortController = new AbortController();
       started = true;
       timer = setInterval(wake, pollIntervalMs);
@@ -103,6 +117,7 @@ export function createJobQueue(options: JobQueueOptions): JobQueue {
     async stop() {
       started = false;
       clearInterval(timer);
+      clearInterval(cleanupTimer);
       const grace = setTimeout(() => {
         abortController.abort();
       }, shutdownGraceMs);

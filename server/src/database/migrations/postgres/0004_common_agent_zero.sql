@@ -1,0 +1,1 @@
+CREATE INDEX "jobs_media_id_idx" ON "jobs" USING btree (("payload"->>'mediaId'));
