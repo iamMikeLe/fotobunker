@@ -16,5 +16,10 @@ export function createPostgresSettingsStore(db: NodePgDatabase): SettingsStore {
         .values({ key, value, updatedAt: now })
         .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: now } });
     },
+    setIfMissing: async (key, value, now) => {
+      await db.insert(settings).values({ key, value, updatedAt: now }).onConflictDoNothing();
+      const [stored] = await db.select().from(settings).where(eq(settings.key, key));
+      return stored?.value ?? value;
+    },
   };
 }

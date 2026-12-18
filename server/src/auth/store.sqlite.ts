@@ -1,6 +1,6 @@
 import { and, count, eq } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
-import { sessions, settings, users } from "../database/schema.sqlite.js";
+import { sessions, users } from "../database/schema.sqlite.js";
 import type { AuthStore } from "./store.js";
 
 // Keep in step with store.postgres.ts.
@@ -38,11 +38,6 @@ export function createSqliteStore(db: BetterSQLite3Database): AuthStore {
         )
         .run();
       return Promise.resolve();
-    },
-    ensureSetting: (key, value, now) => {
-      db.insert(settings).values({ key, value, updatedAt: now }).onConflictDoNothing().run();
-      const stored = db.select().from(settings).where(eq(settings.key, key)).get();
-      return Promise.resolve(stored?.value ?? value);
     },
   };
 }

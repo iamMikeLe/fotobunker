@@ -44,6 +44,26 @@ function describeStore(
       expect(await store.get("key")).toBe("second");
     });
 
+    it("keeps the first value when a setting is set if missing", async () => {
+      expect(await store.setIfMissing("key", "first", now)).toBe("first");
+      expect(await store.setIfMissing("key", "second", now)).toBe("first");
+      expect(await store.get("key")).toBe("first");
+    });
+
+    it("does not replace a value that set already stored", async () => {
+      await store.set("key", "stored", now);
+      expect(await store.setIfMissing("key", "other", now)).toBe("stored");
+    });
+
+    it("returns the same value to two concurrent set-if-missing calls", async () => {
+      const [first, second] = await Promise.all([
+        store.setIfMissing("key", "a", now),
+        store.setIfMissing("key", "b", now),
+      ]);
+      expect(first).toBe(second);
+      expect(await store.get("key")).toBe(first);
+    });
+
     it("reads an unknown stored default preset back as balanced", async () => {
       await store.set("default_preset", "ultra", now);
       expect(await readDefaultPreset(store)).toBe("balanced");

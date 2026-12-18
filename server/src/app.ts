@@ -11,6 +11,7 @@ import { authenticateRequest } from "./auth/hooks.js";
 import { createFirstAdmin } from "./auth/first-run.js";
 import { createAuthService, type AuthService } from "./auth/service.js";
 import { createAuthStore } from "./auth/store.js";
+import { createSettingsStore } from "./settings/store.js";
 import { authRoutes } from "./auth/routes.js";
 import type { Config } from "./config/config.js";
 import { openDatabase, type Database } from "./database/connection.js";
@@ -56,7 +57,10 @@ export function buildApp(config: Config) {
   app.decorate("config", config);
   app.decorate("database", { getter: () => database });
   const authStore = createAuthStore(database);
-  const authService = createAuthService({ store: authStore });
+  const authService = createAuthService({
+    store: authStore,
+    settings: createSettingsStore(database),
+  });
   app.decorate("auth", authService);
   app.decorateRequest("auth", undefined);
   const temporaryDirectory = join(config.dataDirectory, "cache", ".tmp");
