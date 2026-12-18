@@ -7,7 +7,9 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import androidx.paging.filter
 import app.fotobunker.library.ThumbnailImages
+import app.fotobunker.library.TimelineItem
 import app.fotobunker.library.TimelineRow
 import app.fotobunker.library.TimelineSelection
 import app.fotobunker.library.withMonthHeaders
@@ -34,6 +36,8 @@ data class AlbumDetailUiState(
     val working: Boolean = false,
     val actionFailure: AlbumFailure? = null,
     val deleted: Boolean = false,
+    /** A rename went through; the screen closes its dialog and calls [AlbumDetailViewModel.renameHandled]. */
+    val renamed: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -57,20 +61,33 @@ class AlbumDetailViewModel
 
         // A new pager starts from the newest item again; it is how the grid reloads after a change.
         private val generation = MutableStateFlow(0)
-        val rows: Flow<PagingData<TimelineRow>> =
-            generation
-                .flatMapLatest {
-                    Pager(
-                        PagingConfig(
-                            pageSize = PAGE_SIZE,
-                            initialLoadSize = PAGE_SIZE * 2,
-                            prefetchDistance = PAGE_SIZE / 2,
-                            enablePlaceholders = false,
-                        ),
-                    ) {
-                        AlbumMediaPagingSource(repository, albumId)
-                    }.flow.map { it.withMonthHeaders() }
+        private val pagedItems: Flow<PagingData<TimelineItem>> =
+            generation.flatMapLatest {
+                Pager(
+                    PagingConfig(
+                        pageSize = PAGE_SIZE,
+                        initialLoadSize = PAGE_SIZE * 2,
+                        prefetchDistance = PAGE_SIZE / 2,
+                        enablePlaceholders = false,
+                    ),
+                ) {
+                    AlbumMediaPagingSource(repository, albumId)
+                }.flow
+            }
+        private var removedIds = MutableStateFlow<Set<String>>(emptySet())
+
+        /** The album's photos the grid and the viewer both page through, minus what was just moved to the trash. */
+        val items: Flow<PagingData<TimelineItem>> =
+            pagedItems
+                .flatMapLatest { data ->
+                    val removed = MutableStateFlow<Set<String>>(emptySet()).also { removedIds = it }
+                    removed.map { ids -> data.filter { it.id !in ids } }
                 }.cachedIn(viewModelScope)
+
+        val rows: Flow<PagingData<TimelineRow>> = items.map { it.withMonthHeaders() }.cachedIn(viewModelScope)
+
+        /** An item was moved to the trash from the viewer: the grid drops it at once. */
+        fun itemDeleted(id: String) = removedIds.update { it + id }
 
         init {
             refresh()
@@ -90,10 +107,10 @@ class AlbumDetailViewModel
             }
         }
 
-        fun rename(
-            name: String,
-            onRenamed: () -> Unit,
-        ) = change(onSuccess = onRenamed) { mutableState.update { state -> state.copy(album = repository.rename(albumId, name)) } }
+        fun rename(name: String) =
+            change { mutableState.update { state -> state.copy(album = repository.rename(albumId, name), renamed = true) } }
+
+        fun renameHandled() = mutableState.update { it.copy(renamed = false) }
 
         fun delete() =
             change {

@@ -2,6 +2,7 @@ package app.fotobunker.albums
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,6 +34,12 @@ fun AlbumDetailRoute(
     var renaming by rememberSaveable { mutableStateOf(false) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.deleted) { if (state.deleted) onBack() }
+    LaunchedEffect(state.renamed) {
+        if (state.renamed) {
+            renaming = false
+            viewModel.renameHandled()
+        }
+    }
     BackHandler(enabled = selected.isNotEmpty()) { viewModel.selection.clear() }
     AlbumDetailScreen(
         state = state,
@@ -68,7 +75,7 @@ fun AlbumDetailRoute(
             initialName = state.album?.name.orEmpty(),
             failure = state.actionFailure,
             working = state.working,
-            onConfirm = { name -> viewModel.rename(name) { renaming = false } },
+            onConfirm = viewModel::rename,
             onDismiss = {
                 viewModel.clearActionFailure()
                 renaming = false
@@ -88,7 +95,7 @@ fun AlbumDetailRoute(
                         confirmingDelete = false
                         viewModel.delete()
                     },
-                ) { Text(stringResource(R.string.album_delete_confirm), color = colors.accent) }
+                ) { Text(stringResource(R.string.album_delete_confirm), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmingDelete = false }) { Text(stringResource(R.string.album_cancel), color = colors.accent) }
