@@ -81,13 +81,7 @@ object UploadModule {
         lookup: MediaLookup,
         store: SessionStore,
     ): UploadSender {
-        // The last chunk is answered only after the server has checked the whole file, so reads wait longer.
-        val tusClient =
-            client
-                .newBuilder()
-                .readTimeout(TUS_READ_TIMEOUT_MINUTES, TimeUnit.MINUTES)
-                .writeTimeout(TUS_WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                .build()
+        val tusClient = client.newBuilder().writeTimeout(TUS_WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
         return TusSender(TusUploader(TusClient(tusClient), lookup), store)
     }
 
@@ -101,6 +95,5 @@ object UploadModule {
         sender: UploadSender,
     ): UploadProcessor = UploadProcessor(dao, media, lookup, photoOptimiser, videoOptimiser, sender)
 
-    private const val TUS_READ_TIMEOUT_MINUTES = 10L
     private const val TUS_WRITE_TIMEOUT_SECONDS = 60L
 }

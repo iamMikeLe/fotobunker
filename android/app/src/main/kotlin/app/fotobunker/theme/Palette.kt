@@ -19,6 +19,8 @@ data class FotobunkerColors(
     val accentOnDark: Color,
     val switchOff: Color,
     val knob: Color,
+    /** Icons and badges drawn over a tile or thumbnail. */
+    val onTile: Color,
     val tiles: List<Color>,
 )
 
@@ -41,6 +43,7 @@ val lightPalette =
         accentOnDark = Color(0xFF5FC4B5),
         switchOff = Color(0xFFC9C6BF),
         knob = Color(0xFFFFFFFF),
+        onTile = Color(0xFFFFFFFF),
         tiles = tiles(0xC9D6CF, 0xD8CBB8, 0xB9C4D6, 0xE0D3C3, 0xA9B8AE, 0xCDBFD4, 0xD6C7B0, 0xBCCAD1, 0xC4B6A6),
     )
 
@@ -61,6 +64,7 @@ val darkPalette =
         accentOnDark = Color(0xFF4FC1B0),
         switchOff = Color(0xFF4A4F58),
         knob = Color(0xFFFFFFFF),
+        onTile = Color(0xFFFFFFFF),
         tiles = tiles(0x3E4A44, 0x4D4436, 0x39424F, 0x514738, 0x33403A, 0x463D4D, 0x4A412F, 0x36444B, 0x45392D),
     )
 
@@ -81,5 +85,6 @@ val sandPalette =
         accentOnDark = Color(0xFFF0A070),
         switchOff = Color(0xFFD2C4B0),
         knob = Color(0xFFFFFFFF),
+        onTile = Color(0xFFFFFFFF),
         tiles = tiles(0xE3CDB4, 0xD6B89A, 0xC9B8A6, 0xE8D6BF, 0xC7A98A, 0xD9C3B0, 0xE0C6A4, 0xCDB49B, 0xBFA187),
     )

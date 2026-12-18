@@ -1,10 +1,13 @@
 package app.fotobunker.upload
 
+import android.Manifest
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import java.io.FileInputStream
 import java.io.FilterInputStream
@@ -17,9 +20,28 @@ class AndroidMediaAccess(
 ) : MediaAccess {
     private val resolver: ContentResolver = context.contentResolver
     private val metadataReader = MediaMetadataReader(context)
+    private val originals =
+        OriginalUriResolver(
+            holdsMediaLocation = {
+                context.checkSelfPermission(Manifest.permission.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED
+            },
+            originalOf = { MediaStore.setRequireOriginal(Uri.parse(it)).toString() },
+            canOpen = ::canOpenDescriptor,
+        )
+
+    private fun canOpenDescriptor(uri: String): Boolean =
+        try {
+            resolver.openFileDescriptor(Uri.parse(uri), "r")?.use { true } ?: false
+        } catch (error: UnsupportedOperationException) {
+            false
+        } catch (error: SecurityException) {
+            false
+        } catch (error: IOException) {
+            false
+        }
 
     override fun describe(uri: String): MediaDescription {
-        val parsed = Uri.parse(uri)
+        val parsed = Uri.parse(originals.resolve(uri))
         val mime = resolver.getType(parsed) ?: throw SourceUnavailableException("The file is no longer available")
         var name: String? = null
         var bytes = -1L
@@ -37,7 +59,7 @@ class AndroidMediaAccess(
     }
 
     override fun open(uri: String): ByteSource {
-        val parsed = Uri.parse(uri)
+        val parsed = Uri.parse(originals.resolve(uri))
         val length = openDescriptor(parsed).use { it.statSize }
         if (length < 0) throw SourceUnavailableException("The size of the file is unknown")
         return object : ByteSource {
@@ -79,7 +101,7 @@ class AndroidMediaAccess(
     override fun inspect(
         uri: String,
         kind: MediaKind,
-    ): MediaDetails = metadataReader.read(Uri.parse(uri), kind)
+    ): MediaDetails = metadataReader.read(Uri.parse(originals.resolve(uri)), kind)
 
     private fun openDescriptor(uri: Uri): ParcelFileDescriptor =
         try {

@@ -1,12 +1,15 @@
 package app.fotobunker.upload
 
 import android.content.Context
+import android.os.Build
+import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import app.fotobunker.session.SessionStore
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.sample
@@ -46,6 +49,11 @@ class UploadWorker
                     }
                 try {
                     runQueue()
+                } catch (error: CancellationException) {
+                    // The reason tells a lost constraint apart from the Android 15 data-transfer time limit.
+                    val reason = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) stopReason else "unknown"
+                    Log.i(TAG, "Upload worker stopped, reason $reason")
+                    throw error
                 } finally {
                     progressWatcher.cancel()
                 }
@@ -80,5 +88,6 @@ class UploadWorker
 
         private companion object {
             const val NOTIFICATION_MILLIS = 1000L
+            const val TAG = "UploadWorker"
         }
     }

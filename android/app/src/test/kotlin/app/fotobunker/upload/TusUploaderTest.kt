@@ -70,7 +70,7 @@ class TusUploaderTest {
     @Test
     fun `a new upload creates the upload with its metadata and sends the file in chunks`() =
         runTest {
-            server.enqueue(MockResponse().setResponseCode(201).addHeader("Location", "http://localhost:1/api/v1/uploads/abc"))
+            server.enqueue(MockResponse().setResponseCode(201).addHeader("Location", "http://localhost:1/api/v1/uploads/$ID"))
             server.enqueue(chunkReply(4))
             server.enqueue(chunkReply(8))
             server.enqueue(chunkReply(10, mediaId = "m1"))
@@ -85,15 +85,15 @@ class TusUploaderTest {
             assertEquals("1.0.0", create.getHeader("Tus-Resumable"))
             val kind =
                 create
-                    .getHeader("Upload-Metadata")!!
+                    .let { checkNotNull(it.getHeader("Upload-Metadata")) }
                     .split(",")
                     .first { it.startsWith("kind ") }
                     .removePrefix("kind ")
             assertEquals("photo", String(Base64.getDecoder().decode(kind)))
             // The address in Location is rebuilt on the server the person signed in to.
-            assertEquals(listOf("/api/v1/uploads/abc"), savedUrls.map { it.substringAfter(server.port.toString()) })
+            assertEquals(listOf("/api/v1/uploads/$ID"), savedUrls.map { it.substringAfter(server.port.toString()) })
             val patches = List(3) { server.takeRequest() }
-            assertEquals(listOf("/api/v1/uploads/abc"), patches.map { it.path }.distinct())
+            assertEquals(listOf("/api/v1/uploads/$ID"), patches.map { it.path }.distinct())
             assertEquals(listOf("0", "4", "8"), patches.map { it.getHeader("Upload-Offset") })
             assertEquals(listOf("0123", "4567", "89"), patches.map { it.body.readUtf8() })
             assertEquals("application/offset+octet-stream", patches[0].getHeader("Content-Type"))
@@ -107,7 +107,7 @@ class TusUploaderTest {
             server.enqueue(chunkReply(8))
             server.enqueue(chunkReply(10, mediaId = "m1"))
 
-            val result = run(saved = url("abc"))
+            val result = run(saved = url(ID))
 
             assertEquals(UploadResult.Stored("m1"), result)
             assertEquals(listOf("HEAD", "PATCH", "PATCH"), List(3) { server.takeRequest() }.map { it.method })
@@ -123,7 +123,7 @@ class TusUploaderTest {
             server.enqueue(offsetReply(6))
             server.enqueue(chunkReply(10, mediaId = "m2"))
 
-            val result = run(saved = url("abc"), chunkBytes = 6)
+            val result = run(saved = url(ID), chunkBytes = 6)
 
             assertEquals(UploadResult.Stored("m2"), result)
             val requests = List(4) { server.takeRequest() }
@@ -150,7 +150,7 @@ class TusUploaderTest {
             existing = "m9"
             server.enqueue(MockResponse().setResponseCode(404).setBody("""{"code":"not_found","message":"No such upload"}"""))
 
-            val result = run(saved = url("abc"))
+            val result = run(saved = url(ID))
 
             assertEquals(UploadResult.AlreadyOnServer("m9"), result)
             assertEquals(listOf("ab".repeat(32)), lookedUp)
@@ -161,15 +161,15 @@ class TusUploaderTest {
     fun `an upload that is gone and not on the server starts again`() =
         runTest {
             server.enqueue(MockResponse().setResponseCode(410))
-            server.enqueue(MockResponse().setResponseCode(201).addHeader("Location", url("new")))
+            server.enqueue(MockResponse().setResponseCode(201).addHeader("Location", url(NEW_ID)))
             server.enqueue(chunkReply(10, mediaId = "m3"))
 
-            val result = run(saved = url("old"), chunkBytes = 10)
+            val result = run(saved = url(OLD_ID), chunkBytes = 10)
 
             assertEquals(UploadResult.Stored("m3"), result)
             assertNull(existing)
             assertEquals(listOf("HEAD", "POST", "PATCH"), List(3) { server.takeRequest() }.map { it.method })
-            assertTrue(savedUrls.single().endsWith("/api/v1/uploads/new"))
+            assertTrue(savedUrls.single().endsWith("/api/v1/uploads/$NEW_ID"))
         }
 
     @Test
@@ -178,6 +178,33 @@ class TusUploaderTest {
             server.enqueue(offsetReply(0))
             server.enqueue(MockResponse().setResponseCode(503))
 
-            assertThrows(UploadUnavailable::class.java) { kotlinx.coroutines.runBlocking { run(saved = url("abc")) } }
+            assertThrows(UploadUnavailable::class.java) { kotlinx.coroutines.runBlocking { run(saved = url(ID)) } }
         }
+
+    @Test
+    fun `a saved address that is not an upload id is not used`() =
+        runTest {
+            existing = null
+            server.enqueue(MockResponse().setResponseCode(201).addHeader("Location", url(NEW_ID)))
+            server.enqueue(chunkReply(10, mediaId = "m4"))
+
+            val result = run(saved = "http://example.com/api/v1/uploads/../../admin", chunkBytes = 10)
+
+            assertEquals(UploadResult.Stored("m4"), result)
+            assertEquals(listOf("POST", "PATCH"), List(2) { server.takeRequest() }.map { it.method })
+        }
+
+    @Test
+    fun `a location that is not an upload id is refused`() =
+        runTest {
+            server.enqueue(MockResponse().setResponseCode(201).addHeader("Location", url("not-an-id")))
+
+            assertThrows(UploadUnavailable::class.java) { kotlinx.coroutines.runBlocking { run() } }
+        }
+
+    private companion object {
+        const val ID = "0123456789abcdef0123456789abcdef"
+        const val OLD_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        const val NEW_ID = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
 }

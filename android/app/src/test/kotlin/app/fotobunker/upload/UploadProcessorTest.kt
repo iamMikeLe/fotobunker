@@ -13,6 +13,9 @@ class UploadProcessorTest {
     private val dao = FakeUploadDao()
     private var existing: String? = null
     private var uploadOutcome: () -> UploadResult = { UploadResult.Stored("new-id") }
+    private var lookupFailure: UploadUnavailable? = null
+    private var brokenUri: String? = null
+    private var inspections = 0
     private val bytes = "abc".toByteArray()
 
     private val media =
@@ -29,31 +32,40 @@ class UploadProcessorTest {
             override fun inspect(
                 uri: String,
                 kind: MediaKind,
-            ) = MediaDetails(takenAt = Instant.parse("2026-12-12T14:10:00Z"), timezone = "Europe/Zurich", width = 4000, height = 3000)
+            ): MediaDetails {
+                inspections++
+                if (uri == brokenUri) throw SourceUnavailableException("broken file")
+                return MediaDetails(
+                    takenAt = Instant.parse("2026-12-12T14:10:00Z"),
+                    timezone = "Europe/Zurich",
+                    width = 4000,
+                    height = 3000,
+                )
+            }
         }
 
     private fun processor() =
         UploadProcessor(
             queue = dao,
             media = media,
-            lookup = { existing },
+            lookup = { lookupFailure?.let { throw it } ?: existing },
             photoOptimiser = PassThroughOptimiser(),
             videoOptimiser = PassThroughOptimiser(),
             send = { _, _, _ -> uploadOutcome() },
         )
 
-    private suspend fun queued(): UploadItem {
+    private suspend fun queued(uri: String = "content://a"): UploadItem {
         val id =
             dao.insert(
                 UploadItem(
-                    sourceUri = "content://a",
+                    sourceUri = uri,
                     displayName = "a.jpg",
                     kind = MediaKind.PHOTO,
                     mime = "image/jpeg",
                     originalBytes = 3,
                 ),
             )
-        return dao.get(id)!!
+        return checkNotNull(dao.get(id))
     }
 
     @Test
@@ -120,5 +132,43 @@ class UploadProcessorTest {
 
             assertEquals(UploadStatus.FAILED, dao.items.single().status)
             assertEquals(FailureReason.TOO_MANY_RETRIES, dao.items.single().failure)
+        }
+
+    @Test
+    fun `a file that cannot be read fails alone and the next one is still uploaded`() =
+        runTest {
+            brokenUri = "content://broken"
+            queued("content://broken")
+            queued("content://good")
+
+            while (true) {
+                val next = dao.next(includeVideos = true) ?: break
+                assertEquals(ProcessOutcome.Finished, processor().process(next))
+            }
+
+            val byUri = dao.items.associateBy { it.sourceUri }
+            assertEquals(UploadStatus.FAILED, byUri.getValue("content://broken").status)
+            assertEquals(FailureReason.SOURCE_UNAVAILABLE, byUri.getValue("content://broken").failure)
+            assertEquals(UploadStatus.DONE, byUri.getValue("content://good").status)
+        }
+
+    @Test
+    fun `a failed server check keeps the hash and details, and the retry does not hash again`() =
+        runTest {
+            lookupFailure = UploadUnavailable("offline", null)
+            val item = queued()
+
+            assertEquals(ProcessOutcome.RetryLater, processor().process(item))
+
+            val saved = dao.items.single()
+            assertEquals(UploadStatus.QUEUED, saved.status)
+            assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", saved.sha256)
+            assertEquals(4000, saved.width)
+            assertEquals(1, inspections)
+
+            lookupFailure = null
+            assertEquals(ProcessOutcome.Finished, processor().process(saved))
+            assertEquals(1, inspections)
+            assertEquals(UploadStatus.DONE, dao.items.single().status)
         }
 }

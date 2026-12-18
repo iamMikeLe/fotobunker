@@ -46,7 +46,10 @@ class TusUploader(
         onProgress: (Long) -> Unit,
     ): UploadResult {
         // Only the id is kept from a saved address: it is always rebuilt on the server the person is signed in to.
-        var url = savedUrl?.trimEnd('/')?.substringAfterLast('/')?.let { "${request.serverUrl}$UPLOADS_PATH/$it" }
+        val savedId = savedUrl?.trimEnd('/')?.substringAfterLast('/')
+        var url = savedId?.takeIf(::isUploadId)?.let { "${request.serverUrl}$UPLOADS_PATH/$it" }
+        // A saved address that is not an upload id is treated like one the server lost.
+        if (savedId != null && url == null) lookup.existingMediaId(request.sha256)?.let { return UploadResult.AlreadyOnServer(it) }
         repeat(MAX_STARTS) {
             // A new upload starts at 0; one from an earlier attempt asks the server where it stands.
             val created = if (url == null) client.create(request.serverUrl, source.length, request.metadata).also { onUrl(it) } else null

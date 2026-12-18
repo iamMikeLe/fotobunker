@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -58,7 +56,7 @@ fun UploadItemRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).background(colors.tiles[(item.id % colors.tiles.size).toInt()]),
+            Modifier.size(52.dp).clip(FotobunkerTheme.thumbShape).background(colors.tiles[(item.id % colors.tiles.size).toInt()]),
             contentAlignment = Alignment.Center,
         ) {
             if (item.kind == MediaKind.PHOTO) {
@@ -73,7 +71,7 @@ fun UploadItemRow(
                     painterResource(R.drawable.ic_play),
                     stringResource(R.string.upload_video_preview),
                     Modifier.size(16.dp),
-                    tint = Color.White,
+                    tint = colors.onTile,
                 )
             }
         }
@@ -116,7 +114,7 @@ private fun ProgressBar(fraction: Float) {
         Modifier
             .fillMaxWidth()
             .height(4.dp)
-            .clip(RoundedCornerShape(2.dp))
+            .clip(FotobunkerTheme.trackShape)
             .background(colors.track),
     ) {
         Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().background(colors.accent))

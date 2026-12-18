@@ -8,7 +8,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
-import java.io.FileNotFoundException
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 enum class ProcessOutcome {
     /** The item is done, a duplicate or failed for good: go on to the next one. */
@@ -50,10 +51,10 @@ class UploadProcessor(
         coroutineScope {
             val reporter = ProgressReporter(this) { queue.updateProgress(start.id, it) }
             var item = if (start.status == UploadStatus.QUEUED) start else start.copy(status = UploadStatus.QUEUED)
-            var advanced = false
+            val advanced = AtomicBoolean(false)
             try {
-                item = checkOnServer(item, reporter) ?: return@coroutineScope ProcessOutcome.Finished
-                upload(item, reporter, onAdvance = { advanced = true }) { item = it }
+                item = checkOnServer(item, reporter) { item = it } ?: return@coroutineScope ProcessOutcome.Finished
+                upload(item, reporter, onAdvance = { advanced.set(true) }) { item = it }
                 ProcessOutcome.Finished
             } catch (error: UploadRefused) {
                 save(item.copy(failure = error.reason).moveTo(UploadStatus.FAILED))
@@ -61,11 +62,12 @@ class UploadProcessor(
             } catch (error: SourceUnavailableException) {
                 save(item.copy(failure = FailureReason.SOURCE_UNAVAILABLE).moveTo(UploadStatus.FAILED))
                 ProcessOutcome.Finished
-            } catch (error: FileNotFoundException) {
+            } catch (error: IOException) {
+                // A local read that fails is not the network: this file fails, and the queue goes on with the next.
                 save(item.copy(failure = FailureReason.SOURCE_UNAVAILABLE).moveTo(UploadStatus.FAILED))
                 ProcessOutcome.Finished
             } catch (error: UploadUnavailable) {
-                retryLater(item, advanced)
+                retryLater(item, advanced.get())
             } finally {
                 reporter.stop()
             }
@@ -75,8 +77,10 @@ class UploadProcessor(
     private suspend fun checkOnServer(
         queued: UploadItem,
         reporter: ProgressReporter,
+        onItem: (UploadItem) -> Unit,
     ): UploadItem? {
         var item = save(queued.moveTo(UploadStatus.HASHING))
+        onItem(item)
         if (item.sha256 == null) {
             val source = media.open(item.sourceUri)
             val hash = source.open(0).use { stream -> Sha256Hasher.hex(stream) { reporter.report(it, source.length) } }
@@ -96,6 +100,7 @@ class UploadProcessor(
                         longitude = details.longitude,
                     ),
                 )
+            onItem(item)
         }
         val existing = lookup.existingMediaId(checkNotNull(item.sha256))
         if (statusAfterCheck(existing) != UploadStatus.DUPLICATE) return item

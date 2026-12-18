@@ -34,8 +34,10 @@ class MediaMetadataReader(
             if (kind == MediaKind.PHOTO) readPhoto(uri) else readVideo(uri)
         } catch (error: IOException) {
             throw SourceUnavailableException("The file cannot be read", error)
-        } catch (error: SecurityException) {
-            throw SourceUnavailableException("Access to the file ended", error)
+        } catch (error: RuntimeException) {
+            // MediaMetadataRetriever and the decoders signal a broken or unreadable file with runtime exceptions
+            // (and a lost grant is a SecurityException): the file fails, the queue goes on.
+            throw SourceUnavailableException("The file cannot be read", error)
         }
 
     private fun readPhoto(uri: Uri): MediaDetails {

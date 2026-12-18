@@ -9,6 +9,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 /**
@@ -37,7 +38,7 @@ class UploadScheduler(
                 .setConstraints(constraints)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
                 .build()
-        val existing = workManager.getWorkInfosForUniqueWork(UPLOAD_WORK).get()
+        val existing = workManager.getWorkInfosForUniqueWorkFlow(UPLOAD_WORK).first()
         // A worker that is running loops over the queue; the new request waits behind it so no item is missed.
         // One that is only waiting (for the charger, say) is replaced, so new photos do not wait with it.
         when {

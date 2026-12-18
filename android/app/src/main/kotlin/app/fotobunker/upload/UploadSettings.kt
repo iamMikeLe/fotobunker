@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -36,6 +37,11 @@ interface UploadSettingsStore {
         collection: String,
         id: Long,
     )
+
+    /** The `MediaStore` version the bookmarks were made with. */
+    suspend fun backupVersion(): String?
+
+    suspend fun setBackupVersion(version: String)
 }
 
 private val Context.uploadSettingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "upload_settings")
@@ -76,7 +82,14 @@ class DataStoreUploadSettings(
         dataStore.edit { it[longPreferencesKey("backup_watermark_$collection")] = id }
     }
 
+    override suspend fun backupVersion(): String? = dataStore.data.first()[BACKUP_VERSION]
+
+    override suspend fun setBackupVersion(version: String) {
+        dataStore.edit { it[BACKUP_VERSION] = version }
+    }
+
     private companion object {
+        val BACKUP_VERSION = stringPreferencesKey("backup_version")
         val WIFI_ONLY = booleanPreferencesKey("wifi_only")
         val CHARGING_ONLY_VIDEOS = booleanPreferencesKey("charging_only_videos")
         val AUTO_BACKUP = booleanPreferencesKey("auto_backup")

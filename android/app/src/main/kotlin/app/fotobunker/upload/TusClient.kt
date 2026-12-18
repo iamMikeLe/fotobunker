@@ -18,6 +18,7 @@ import okio.source
 import java.io.EOFException
 import java.io.IOException
 import java.util.Base64
+import java.util.concurrent.TimeUnit
 
 /** What the server said about a chunk. */
 sealed interface ChunkResult {
@@ -39,6 +40,8 @@ sealed interface ChunkResult {
  */
 class TusClient(
     private val client: OkHttpClient,
+    /** The last chunk is answered only after the server has checked the whole file, so that call may take long. */
+    private val finalChunkReadTimeoutMillis: Long = FINAL_CHUNK_READ_TIMEOUT_MILLIS,
 ) {
     /** Starts an upload and returns its address on the signed-in server. */
     suspend fun create(
@@ -59,7 +62,7 @@ class TusClient(
         return call(request) { reply ->
             if (reply.code != HTTP_CREATED) throw failureFor(reply.code, reply.body.string())
             val id = reply.header("Location")?.trimEnd('/')?.substringAfterLast('/')
-            if (id.isNullOrEmpty()) throw UploadUnavailable("The server did not say where the upload is", null)
+            if (id == null || !isUploadId(id)) throw UploadUnavailable("The server did not say where the upload is", null)
             "$serverUrl$UPLOADS_PATH/$id"
         }
     }
@@ -89,7 +92,8 @@ class TusClient(
                 .header("Upload-Offset", offset.toString())
                 .patch(ChunkBody(source, offset, count, onOffset))
                 .build()
-        return call(request) { reply ->
+        val isFinal = offset + count >= source.length
+        return call(request, if (isFinal) finalChunkReadTimeoutMillis else null) { reply ->
             when {
                 reply.code == HTTP_CONFLICT -> ChunkResult.OffsetConflict
                 reply.code in GONE_CODES -> ChunkResult.Gone
@@ -109,10 +113,20 @@ class TusClient(
 
     private suspend fun <T> call(
         request: Request,
+        readTimeoutMillis: Long? = null,
         handle: (Response) -> T,
     ): T =
         coroutineScope {
-            val call = client.newCall(request)
+            val call =
+                (
+                    if (readTimeoutMillis ==
+                        null
+                    ) {
+                        client
+                    } else {
+                        client.newBuilder().readTimeout(readTimeoutMillis, TimeUnit.MILLISECONDS).build()
+                    }
+                ).newCall(request)
             val watcher =
                 launch {
                     try {
@@ -159,6 +173,7 @@ class TusClient(
 
     private companion object {
         const val UPLOADS_PATH = "/api/v1/uploads"
+        const val FINAL_CHUNK_READ_TIMEOUT_MILLIS = 10 * 60 * 1000L
         const val TUS_VERSION = "1.0.0"
         const val PIECE_BYTES = 64L * 1024
         const val HTTP_OK = 200
@@ -169,3 +184,8 @@ class TusClient(
         val CONTENT_TYPE = "application/offset+octet-stream".toMediaType()
     }
 }
+
+private val UPLOAD_ID = Regex("^[0-9a-f]{32}$")
+
+/** The server's upload ids are 32 lowercase hex digits; anything else never goes into a URL. */
+internal fun isUploadId(id: String): Boolean = UPLOAD_ID.matches(id)

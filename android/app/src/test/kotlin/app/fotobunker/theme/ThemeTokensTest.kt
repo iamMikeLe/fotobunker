@@ -42,6 +42,7 @@ class ThemeTokensTest {
         assertEquals(color(theme, "accent-on-dark"), colors.accentOnDark)
         assertEquals(color(theme, "switch-off"), colors.switchOff)
         assertEquals(color(theme, "knob"), colors.knob)
+        assertEquals(color(theme, "on-tile"), colors.onTile)
         assertEquals(9, colors.tiles.size)
         colors.tiles.forEachIndexed { index, tile ->
             assertEquals(Color(("FF" + token(theme, "tile-${index + 1}").removePrefix("#")).toLong(16)), tile)
@@ -62,6 +63,8 @@ class ThemeTokensTest {
         listOf("light" to AppTheme.LIGHT, "dark" to AppTheme.DARK, "sand" to AppTheme.SAND).forEach { (name, theme) ->
             assertEquals(token(name, "radius-card"), "${theme.radii.card}px")
             assertEquals(token(name, "radius-control"), "${theme.radii.control}px")
+            assertEquals(token(name, "radius-thumb"), "${theme.radii.thumb}px")
+            assertEquals(token(name, "radius-track"), "${theme.radii.track}px")
         }
     }
 
