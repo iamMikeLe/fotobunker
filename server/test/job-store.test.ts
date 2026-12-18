@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openDatabase, type Database } from "../src/database/connection.js";
 import { migrateDatabase } from "../src/database/migrate.js";
+import { jobs } from "../src/database/schema.sqlite.js";
 import { createJobStore, type JobStore } from "../src/processing/store.js";
 
 // The Postgres variant runs only when TEST_POSTGRES_URL is set, which is the case in CI.
@@ -110,6 +112,59 @@ function describeStore(
       await store.claimNext(now);
       await store.recoverRunning(now, 3);
       expect(await store.find("again")).toMatchObject({ status: "pending", runAfter: now });
+    });
+
+    it("removes done jobs older than the cutoff and keeps everything else", async () => {
+      const old = new Date("2025-01-01T00:00:00Z");
+      const recent = new Date("2025-12-31T00:00:00Z");
+      const cutoff = new Date("2025-06-01T00:00:00Z");
+      for (const [id, runAfter] of [
+        ["old-done", old],
+        ["old-failed", old],
+        ["old-pending", old],
+        ["recent-done", recent],
+      ] as const) {
+        await add(id, runAfter);
+      }
+      await store.claimNext(now);
+      await store.claimNext(now);
+      await store.claimNext(now);
+      await store.claimNext(now);
+      await store.complete("old-done");
+      await store.fail("old-failed", "bad");
+      await store.complete("recent-done");
+      await store.reschedule("old-pending", old, "later");
+      expect(await store.removeDoneBefore(cutoff)).toBe(1);
+      expect(await store.find("old-done")).toBeUndefined();
+      for (const id of ["old-failed", "old-pending", "recent-done"]) {
+        expect(await store.find(id), id).toBeDefined();
+      }
+      expect(await store.removeDoneBefore(cutoff)).toBe(0);
+    });
+
+    it("looks up the jobs of a media item through the index on SQLite", () => {
+      if (database.dialect !== "sqlite") return;
+      const plan = database.db
+        .all<{ detail: string }>(
+          sql`explain query plan select id from jobs where json_extract(${jobs.payload}, '$.mediaId') = 'm1'`,
+        )
+        .map((row) => row.detail)
+        .join("\n");
+      expect(plan).toContain("jobs_media_id_idx");
+    });
+
+    it("indexes the jobs of a media item", async () => {
+      const names: string[] =
+        database.dialect === "sqlite"
+          ? database.db
+              .all<{ name: string }>(sql`select name from sqlite_master where tbl_name = 'jobs'`)
+              .map((row) => row.name)
+          : (
+              await database.db.execute<{ name: string }>(
+                sql`select indexname as name from pg_indexes where tablename = 'jobs'`,
+              )
+            ).rows.map((row) => row.name);
+      expect(names).toContain("jobs_media_id_idx");
     });
   });
 }

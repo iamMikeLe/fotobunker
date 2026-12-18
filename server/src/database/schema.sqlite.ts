@@ -115,7 +115,11 @@ export const jobs = sqliteTable(
     runAfter: timestamp("run_after").notNull(),
     error: text("error"),
   },
-  (table) => [index("jobs_status_run_after_idx").on(table.status, table.runAfter)],
+  (table) => [
+    index("jobs_status_run_after_idx").on(table.status, table.runAfter),
+    // The thumbnail and poster lookups ask for the jobs of one media item
+    index("jobs_media_id_idx").on(sql`json_extract(${table.payload}, '$.mediaId')`),
+  ],
 );
 
 export const settings = sqliteTable("settings", {

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, lte, or, sql } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { jobs } from "../database/schema.sqlite.js";
 import { interruptedError, type JobStore } from "./store.js";
@@ -64,6 +64,14 @@ export function createSqliteJobStore(db: BetterSQLite3Database): JobStore {
       db.update(jobs).set({ status: "failed", error }).where(eq(jobs.id, id)).run();
       return Promise.resolve();
     },
+    removeDoneBefore: (cutoff) =>
+      Promise.resolve(
+        db
+          .delete(jobs)
+          .where(and(eq(jobs.status, "done"), lt(jobs.runAfter, cutoff)))
+          .returning({ id: jobs.id })
+          .all().length,
+      ),
     recoverRunning: (now, maxAttempts) => {
       db.transaction((transaction) => {
         transaction

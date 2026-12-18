@@ -18,6 +18,8 @@ export interface JobStore {
    */
   mediaJobState: (mediaId: string, types: string[]) => Promise<"active" | "failed" | "none">;
   fail: (id: string, error: string) => Promise<void>;
+  /** Deletes the done jobs that were due before `cutoff`. Resolves to how many were removed. */
+  removeDoneBefore: (cutoff: Date) => Promise<number>;
   /**
    * Run at startup: jobs left running by a crash go back to pending; those that already used
    * `maxAttempts` fail instead, so a job that kills the process cannot loop forever.

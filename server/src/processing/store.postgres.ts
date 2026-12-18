@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, lte, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { jobs } from "../database/schema.postgres.js";
 import { interruptedError, type JobStore } from "./store.js";
@@ -59,6 +59,13 @@ export function createPostgresJobStore(db: NodePgDatabase): JobStore {
     fail: async (id, error) => {
       await db.update(jobs).set({ status: "failed", error }).where(eq(jobs.id, id));
     },
+    removeDoneBefore: async (cutoff) =>
+      (
+        await db
+          .delete(jobs)
+          .where(and(eq(jobs.status, "done"), lt(jobs.runAfter, cutoff)))
+          .returning({ id: jobs.id })
+      ).length,
     recoverRunning: (now, maxAttempts) =>
       db.transaction(async (transaction) => {
         await transaction
