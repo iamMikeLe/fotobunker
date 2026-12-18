@@ -1,16 +1,21 @@
 package app.fotobunker.viewer
 
+import android.app.Activity
+import android.content.ContextWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -23,6 +28,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -43,6 +50,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.media3.datasource.DataSource
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -69,6 +77,7 @@ fun ViewerScreen(
     ViewerTheme {
         val colors = FotobunkerTheme.colors
         val title = stringResource(R.string.title_viewer)
+        LightSystemBarIcons()
         Box(
             Modifier
                 .fillMaxSize()
@@ -106,7 +115,7 @@ private fun rememberStartIndex(
     val index = items.itemSnapshotList.indexOfFirst { it?.id == startId }
     if (found == null && index >= 0) found = index
     val ended = items.loadState.append.endOfPaginationReached
-    LaunchedEffect(items.itemCount, found) {
+    LaunchedEffect(items.itemCount, found, ended) {
         if (found != null || items.itemCount == 0) return@LaunchedEffect
         if (ended) onClose() else items[items.itemCount - 1] // reading the last item makes the list load the next page
     }
@@ -146,7 +155,8 @@ private fun ViewerContent(
     }
     val locale = LocalConfiguration.current.locales[0]
     val info = current?.let { viewerInfo(it, ZoneId.systemDefault(), locale) }
-    Column(Modifier.fillMaxSize()) {
+    // The picture's background runs under the system bars; the controls stay clear of them.
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         TopBar(info, onClose)
         Box(Modifier.weight(1f).fillMaxWidth().pagerAccessibility(pagerState, scope)) {
             HorizontalPager(
@@ -310,4 +320,24 @@ private fun ConfirmDelete(
         },
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.viewer_delete_cancel)) } },
     )
+}
+
+/** The viewer is dark, so the status and navigation bar icons are light while it is open; the person's setting comes back after. */
+@Composable
+private fun LightSystemBarIcons() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        var context = view.context
+        while (context is ContextWrapper && context !is Activity) context = context.baseContext
+        val window = (context as? Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        val lightStatus = controller?.isAppearanceLightStatusBars
+        val lightNavigation = controller?.isAppearanceLightNavigationBars
+        controller?.isAppearanceLightStatusBars = false
+        controller?.isAppearanceLightNavigationBars = false
+        onDispose {
+            lightStatus?.let { controller.isAppearanceLightStatusBars = it }
+            lightNavigation?.let { controller.isAppearanceLightNavigationBars = it }
+        }
+    }
 }

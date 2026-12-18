@@ -1,11 +1,13 @@
 package app.fotobunker.navigation
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,7 +40,10 @@ fun MainNavigation(onSignOut: () -> Unit) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
+    val onViewer = destination?.hasRoute(Viewer::class) == true
     Scaffold(
+        // The viewer draws under the system bars itself.
+        contentWindowInsets = if (onViewer) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         bottomBar = {
             if (TopLevelDestination.entries.any { destination?.hasRoute(it.route::class) == true }) {
                 NavigationBar(containerColor = FotobunkerTheme.colors.surface) {

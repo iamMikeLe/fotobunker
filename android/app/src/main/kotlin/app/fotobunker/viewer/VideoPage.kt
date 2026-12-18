@@ -58,8 +58,9 @@ fun VideoPage(
     val playback = if (isCurrent) rememberVideoPlayback("$serverAddress/api/v1/media/${item.id}/file", dataSourceFactory) else null
     Column(Modifier.fillMaxSize().semantics { contentDescription = description }) {
         Box(Modifier.weight(1f).fillMaxWidth().background(FotobunkerTheme.colors.tiles[0]), contentAlignment = Alignment.Center) {
-            PreviewImage(item.id, serverAddress, imageLoader, null, {}, Modifier.fillMaxSize())
             if (playback != null) VideoSurface(playback)
+            // The poster stays on top until the player has drawn its first frame.
+            if (playback?.hasFrame != true) PreviewImage(item.id, serverAddress, imageLoader, null, {}, Modifier.fillMaxSize())
             if (playback?.failed == true) {
                 VideoError(playback::retry)
             } else if (playback?.isPlaying != true) {

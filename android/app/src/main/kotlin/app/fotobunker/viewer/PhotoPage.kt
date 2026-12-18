@@ -107,8 +107,9 @@ private fun FullImage(
                 .Builder(context)
                 .data("$serverAddress/api/v1/media/$mediaId/file")
                 .size(Size(FULL_SIDE_PIXELS, FULL_SIDE_PIXELS))
-                // The full file is large and seen once: keep it out of the shared thumbnail cache.
+                // The full file is large and seen once: keep it out of the shared thumbnail caches.
                 .diskCachePolicy(CachePolicy.DISABLED)
+                .memoryCachePolicy(CachePolicy.DISABLED)
                 .crossfade(true)
                 .build(),
         contentDescription = null,
