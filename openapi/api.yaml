@@ -1236,11 +1236,13 @@ paths:
         - media
       description: "Thumbnail as WebP. Answers 404 with code `derivative_not_ready`
         and `Retry-After` while it is being rebuilt: ask again after a few
-        seconds. Send the bearer token as a header. Answers `ETag` and
-        `Cache-Control: private`; `If-None-Match` gets 304. One byte range
-        (`bytes=0-99`, `bytes=100-`, `bytes=-100`) gets 206, an unsatisfiable
-        range 416 with `Content-Range: bytes */size`; several ranges are ignored
-        and the whole file is sent. `If-Range` takes the ETag."
+        seconds. Code `derivative_failed` (no `Retry-After`) means the rebuild
+        failed and asking again will not help. Send the bearer token as a
+        header. Answers `ETag` and `Cache-Control: private`; `If-None-Match`
+        gets 304. One byte range (`bytes=0-99`, `bytes=100-`, `bytes=-100`) gets
+        206, an unsatisfiable range 416 with `Content-Range: bytes */size`;
+        several ranges are ignored and the whole file is sent. `If-Range` takes
+        the ETag."
       parameters:
         - schema:
             type: string
@@ -1310,12 +1312,13 @@ paths:
         - media
       description: "Screen-size preview as WebP. Answers 404 with code
         `derivative_not_ready` and `Retry-After` while it is being rebuilt: ask
-        again after a few seconds. Send the bearer token as a header. Answers
-        `ETag` and `Cache-Control: private`; `If-None-Match` gets 304. One byte
-        range (`bytes=0-99`, `bytes=100-`, `bytes=-100`) gets 206, an
-        unsatisfiable range 416 with `Content-Range: bytes */size`; several
-        ranges are ignored and the whole file is sent. `If-Range` takes the
-        ETag."
+        again after a few seconds. Code `derivative_failed` (no `Retry-After`)
+        means the rebuild failed and asking again will not help. Send the bearer
+        token as a header. Answers `ETag` and `Cache-Control: private`;
+        `If-None-Match` gets 304. One byte range (`bytes=0-99`, `bytes=100-`,
+        `bytes=-100`) gets 206, an unsatisfiable range 416 with `Content-Range:
+        bytes */size`; several ranges are ignored and the whole file is sent.
+        `If-Range` takes the ETag."
       parameters:
         - schema:
             type: string
