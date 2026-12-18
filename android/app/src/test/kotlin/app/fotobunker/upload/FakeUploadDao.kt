@@ -1,5 +1,7 @@
 package app.fotobunker.upload
 
+import app.fotobunker.upload.freespace.FreeableTotals
+import app.fotobunker.upload.freespace.isFreeable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -53,5 +55,17 @@ class FakeUploadDao : UploadDao {
 
     override suspend fun clearFinished() {
         state.value = items.filterNot { it.status.isFinished }
+    }
+
+    override fun observeFreeable(): Flow<FreeableTotals> =
+        state.map { list ->
+            val freeable = list.filter { it.isFreeable() }
+            FreeableTotals(freeable.size, freeable.sumOf { it.originalBytes })
+        }
+
+    override suspend fun freeable(): List<UploadItem> = items.filter { it.isFreeable() }
+
+    override suspend fun markPhoneCopyRemoved(id: Long) {
+        items.firstOrNull { it.id == id }?.let { update(it.copy(phoneCopyRemoved = true)) }
     }
 }
