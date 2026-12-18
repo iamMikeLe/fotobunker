@@ -1,0 +1,143 @@
+name: release apk
+
+# A v* tag builds the release APK, signs it with the keystore from the repository secrets, checks the
+# signature and attaches it to the GitHub release, with the notes from CHANGELOG.md. Pull requests that
+# change the build and manual runs build an unsigned APK and publish nothing. The signing secrets are
+# only used on tag builds.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - android/**
+      - scripts/release-notes.sh
+      - .github/workflows/release-apk.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build and sign the apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      RELEASE: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+      TAG: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v0.0.0' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: tag is a release version and the signing secrets exist
+        if: env.RELEASE == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)\.[0-9]+)?$ ]]; then
+            echo "::error::Tag $TAG is not vX.Y.Z, vX.Y.Z-rc.N or vX.Y.Z-beta.N"
+            exit 1
+          fi
+          missing=""
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing. See docs/releasing.md."
+            exit 1
+          fi
+
+      - name: release notes from CHANGELOG.md
+        if: env.RELEASE == 'true'
+        run: scripts/release-notes.sh "$TAG" > "$RUNNER_TEMP/release-notes.md"
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: 'platform-tools platforms;android-37.2 build-tools;36.0.0'
+
+      - uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947 # v4
+
+      - name: build the unsigned apk
+        if: env.RELEASE != 'true'
+        run: ./gradlew -p android assembleRelease checkNoPlayServices "-PappVersion=$TAG"
+
+      - name: build the signed apk
+        if: env.RELEASE == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          ./gradlew -p android assembleRelease checkNoPlayServices "-PappVersion=$TAG"
+
+      - name: name the apk and check its signature
+        run: |
+          apk="$(find android/app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          mkdir -p "$RUNNER_TEMP/upload"
+          target="$RUNNER_TEMP/upload/fotobunker-${TAG}.apk"
+          cp "$apk" "$target"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -n 1)"
+          if [ "$RELEASE" = true ]; then
+            "$apksigner" verify --verbose --print-certs "$target"
+            cp "$RUNNER_TEMP/release-notes.md" "$RUNNER_TEMP/upload/release-notes.md"
+          else
+            echo "Not a tag build: the apk is unsigned and nothing is published"
+            if "$apksigner" verify "$target" 2>/dev/null; then
+              echo "::error::The apk should be unsigned"
+              exit 1
+            fi
+          fi
+
+      - name: remove the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: keep the apk and notes for the release job
+        if: env.RELEASE == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/upload/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: attach the apk to the release
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-files
+          path: release-files
+
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          body_path: release-files/release-notes.md
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: release-files/*.apk
+          fail_on_unmatched_files: true
