@@ -1,11 +1,15 @@
-import { adminErrors, authenticatedErrors, notImplemented } from "../api/errors.js";
+import { adminErrors, authenticatedErrors } from "../api/errors.js";
 import type { RoutePlugin } from "../api/plugin.js";
+import { signedInUser } from "../api/signed-in-user.js";
+import { createLibraryStore } from "../media/library-store.js";
 import { createUserStore } from "../users/store.js";
 import { buildAdminStorageReport } from "./admin-report.js";
+import { summarizeOwnStorage } from "./own-usage.js";
 import { AdminStorage, OwnStorage } from "./schemas.js";
 
 export const storageRoutes: RoutePlugin = (app, _options, done) => {
   const userStore = createUserStore(app.database);
+  const library = createLibraryStore(app.database);
 
   app.get(
     "/me/storage",
@@ -17,7 +21,10 @@ export const storageRoutes: RoutePlugin = (app, _options, done) => {
         response: { 200: OwnStorage, ...authenticatedErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request) => {
+      const user = signedInUser(request);
+      return summarizeOwnStorage(await library.usageOf(user.id), user.quotaBytes);
+    },
   );
 
   app.get(

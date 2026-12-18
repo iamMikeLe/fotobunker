@@ -1,4 +1,4 @@
-import { and, asc, eq, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lte, or, sql } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { jobs } from "../database/schema.sqlite.js";
 import { interruptedError, type JobStore } from "./store.js";
@@ -38,6 +38,27 @@ export function createSqliteJobStore(db: BetterSQLite3Database): JobStore {
     reschedule: (id, runAfter, error) => {
       db.update(jobs).set({ status: "pending", runAfter, error }).where(eq(jobs.id, id)).run();
       return Promise.resolve();
+    },
+    mediaJobState: (mediaId, types) => {
+      const forMedia = and(
+        inArray(jobs.type, types),
+        sql`json_extract(${jobs.payload}, '$.mediaId') = ${mediaId}`,
+      );
+      const active = db
+        .select({ id: jobs.id })
+        .from(jobs)
+        .where(and(forMedia, or(eq(jobs.status, "pending"), eq(jobs.status, "running"))))
+        .limit(1)
+        .get();
+      if (active) return Promise.resolve("active");
+      const latest = db
+        .select({ status: jobs.status })
+        .from(jobs)
+        .where(forMedia)
+        .orderBy(desc(jobs.runAfter))
+        .limit(1)
+        .get();
+      return Promise.resolve(latest?.status === "failed" ? "failed" : "none");
     },
     fail: (id, error) => {
       db.update(jobs).set({ status: "failed", error }).where(eq(jobs.id, id)).run();

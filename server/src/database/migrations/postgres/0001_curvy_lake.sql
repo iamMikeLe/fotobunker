@@ -1,0 +1,1 @@
+CREATE INDEX "media_deleted_at_idx" ON "media" USING btree ("deleted_at");

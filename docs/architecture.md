@@ -45,9 +45,10 @@ phone: timeline and viewer <- authenticated routes serve thumbnails and files
 3. The server writes the file under `library/<username>/<yyyy>/<mm>/`. The path is built from the
    username, the media id and the date taken, never from a file name the client sent.
 4. The server queues a job. The worker makes the thumbnail and preview (and a poster frame for a video)
-   in `cache/`. If a job fails it is tried again.
+   in `cache/`. If a job fails it is tried again. A thumbnail or preview that is missing is queued again
+   when the app asks for it.
 5. The app lists the media in a timeline, newest first, and fetches thumbnails, previews and files from
-   the server. Deleted items go to a trash and stay there for 30 days.
+   the server. Deleted items go to a trash and stay there for 30 days; an hourly sweep then removes their files.
 
 When the last chunk arrives, the server checks the size, the type (read from the file's bytes) and the
 SHA-256 before it files the file, so that answer can take a while for a large file. A file the user
