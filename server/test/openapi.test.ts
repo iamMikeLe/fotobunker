@@ -94,23 +94,6 @@ describe("request validation", () => {
   });
 });
 
-describe("routes that are not built yet", () => {
-  it("answer 501 with the error shape", async () => {
-    const { app, adminAuthorization } = await start();
-    const authorization = await adminAuthorization();
-    const response = await app.inject({
-      method: "GET",
-      url: "/api/v1/albums",
-      headers: { authorization },
-    });
-    expect(response.statusCode).toBe(501);
-    expect(response.json()).toEqual({
-      code: "not_implemented",
-      message: expect.any(String) as unknown,
-    });
-  });
-});
-
 describe("tus chunk upload", () => {
   it("accepts the chunk content type and answers 404 for an unknown upload", async () => {
     const { app, adminAuthorization } = await start();

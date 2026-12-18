@@ -25,7 +25,6 @@ export const authRoutes: FastifyPluginAsyncTypebox = async (app) => {
           400: ErrorResponse,
           401: ErrorResponse,
           429: ErrorResponse,
-          501: ErrorResponse,
         },
       },
     },
@@ -47,7 +46,7 @@ export const authRoutes: FastifyPluginAsyncTypebox = async (app) => {
         summary: "Rotate the refresh token and get a new access token",
         security: [],
         body: RefreshBody,
-        response: { 200: TokenPair, 400: ErrorResponse, 401: ErrorResponse, 501: ErrorResponse },
+        response: { 200: TokenPair, 400: ErrorResponse, 401: ErrorResponse },
       },
     },
     async (request) => {

@@ -97,7 +97,10 @@ export const albumMedia = pgTable(
       .references(() => media.id, { onDelete: "cascade" }),
     addedAt: timestamp("added_at").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.albumId, table.mediaId] })],
+  (table) => [
+    primaryKey({ columns: [table.albumId, table.mediaId] }),
+    index("album_media_media_id_idx").on(table.mediaId),
+  ],
 );
 
 export const jobs = pgTable(
