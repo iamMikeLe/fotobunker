@@ -17,6 +17,7 @@ data class Radii(
     val control: Int,
     val thumb: Int,
     val track: Int,
+    val badge: Int,
 )
 
 /** The three themes of `docs/design/theme.css`. */
@@ -26,9 +27,9 @@ enum class AppTheme(
     val headingFamily: FontFamily,
     val isDark: Boolean,
 ) {
-    LIGHT(lightPalette, Radii(card = 14, control = 10, thumb = 8, track = 2), spaceGroteskFamily, isDark = false),
-    DARK(darkPalette, Radii(card = 14, control = 10, thumb = 8, track = 2), spaceGroteskFamily, isDark = true),
-    SAND(sandPalette, Radii(card = 6, control = 4, thumb = 8, track = 2), frauncesFamily, isDark = false),
+    LIGHT(lightPalette, Radii(card = 14, control = 10, thumb = 8, track = 2, badge = 10), spaceGroteskFamily, isDark = false),
+    DARK(darkPalette, Radii(card = 14, control = 10, thumb = 8, track = 2, badge = 10), spaceGroteskFamily, isDark = true),
+    SAND(sandPalette, Radii(card = 6, control = 4, thumb = 8, track = 2, badge = 10), frauncesFamily, isDark = false),
 }
 
 /** The photo viewer is always dark, whatever theme the person picked. */
@@ -58,6 +59,10 @@ object FotobunkerTheme {
     val trackShape: RoundedCornerShape
         @Composable @ReadOnlyComposable
         get() = RoundedCornerShape(LocalRadii.current.track.dp)
+
+    val badgeShape: RoundedCornerShape
+        @Composable @ReadOnlyComposable
+        get() = RoundedCornerShape(LocalRadii.current.badge.dp)
 }
 
 @Composable

@@ -49,4 +49,22 @@ class TimelineMonthTest {
         assertEquals(YearMonth.of(2025, 2), monthHeaderBetween(alsoMarch, february, phone)?.month)
         assertNull(monthHeaderBetween(february, null, phone))
     }
+
+    @Test
+    fun `a month that comes back after another one gets its own header key`() {
+        // Newest first by instant, but grouped by each photo's own clock: March, April, March again.
+        val first = item("2025-03-31T12:00:00Z", null)
+        val second = item("2025-03-31T11:30:00Z", "Pacific/Auckland")
+        val third = item("2025-03-31T10:00:00Z", null)
+
+        val headers =
+            listOfNotNull(
+                monthHeaderBetween(null, first, phone),
+                monthHeaderBetween(first, second, phone),
+                monthHeaderBetween(second, third, phone),
+            ).map { TimelineRow.Header(it) }
+
+        assertEquals(listOf(YearMonth.of(2025, 3), YearMonth.of(2025, 4), YearMonth.of(2025, 3)), headers.map { it.header.month })
+        assertEquals(3, headers.map { it.key }.toSet().size)
+    }
 }

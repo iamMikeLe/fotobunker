@@ -43,6 +43,9 @@ class ThemeTokensTest {
         assertEquals(color(theme, "switch-off"), colors.switchOff)
         assertEquals(color(theme, "knob"), colors.knob)
         assertEquals(color(theme, "on-tile"), colors.onTile)
+        // CSS writes the alpha last (#RRGGBBAA); Compose wants it first.
+        val scrim = token(theme, "color-scrim").removePrefix("#")
+        assertEquals(Color(("" + scrim.takeLast(2) + scrim.take(6)).toLong(16)), colors.scrim)
         assertEquals(9, colors.tiles.size)
         colors.tiles.forEachIndexed { index, tile ->
             assertEquals(Color(("FF" + token(theme, "tile-${index + 1}").removePrefix("#")).toLong(16)), tile)
@@ -65,6 +68,7 @@ class ThemeTokensTest {
             assertEquals(token(name, "radius-control"), "${theme.radii.control}px")
             assertEquals(token(name, "radius-thumb"), "${theme.radii.thumb}px")
             assertEquals(token(name, "radius-track"), "${theme.radii.track}px")
+            assertEquals(token(name, "radius-badge"), "${theme.radii.badge}px")
         }
     }
 
