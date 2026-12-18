@@ -13,7 +13,7 @@ the port mapping and the proxy.
 | Variable | Required | Default | What it does |
 | --- | --- | --- | --- |
 | `PUBLIC_URL` | Yes | none | The address people and the app use to reach the server, for example `https://photos.example.com`. Must start with `http://` or `https://` and has no username, password, query or fragment. A trailing slash is removed. |
-| `ADMIN_USERNAME` | With `ADMIN_PASSWORD`, on every start | `admin` in the compose files | Name of the first admin. Lowercase letters, digits, dots, underscores and hyphens, starting with a letter or digit. |
+| `ADMIN_USERNAME` | With `ADMIN_PASSWORD`, on every start | `admin` in the compose files | Name of the first admin. The server lowercases it. Lowercase letters, digits, dots, underscores and hyphens, starting with a letter or digit, at most 64 characters. |
 | `ADMIN_PASSWORD` | With `ADMIN_USERNAME`, on every start | none | Password of the first admin. Kept exactly as written, spaces included. The 12-character minimum and the refusal of `change-me` are checked on the first start only. |
 | `TRUST_PROXY` | No | not set (nobody is trusted) | Which proxies' `X-Forwarded-For` header to believe. See below. |
 | `DATA_DIR` | No | `/data` | Folder for the library, the cache and the SQLite file. The Docker image sets `/data`. |
@@ -47,12 +47,18 @@ server reads the visitor's address from `X-Forwarded-For`.
 - Use the proxy's exact address or the Docker network range. `uniquelocal` trusts every private address,
   which is wrong when the port is also reachable from your LAN, or with Docker Desktop, rootless Docker or
   Podman, where the proxy appears as a private address.
+- **Caddy or nginx on the host.** Requests reach the container through Docker's port forwarding, so the
+  server sees the gateway of the compose project's network, not `127.0.0.1`. Find it with
+  `docker network ls` (the network is named `<folder>_default`, for example `fotobunker_default`), then
+  `docker network inspect fotobunker_default`: use its `Gateway` (for example `TRUST_PROXY=172.18.0.1`),
+  or its `Subnet`.
+- **Traefik or another proxy container on a shared network.** Use the shared network's `Subnet` from
+  `docker network inspect proxy`. To be narrower, give the proxy a fixed address (`ipv4_address` under
+  its network in the compose file) or put it alone on a dedicated network with the server, and trust only
+  that address or range.
 - Only set it when the server's port is reachable through the proxy alone. The compose files bind the port
   to `127.0.0.1` for that reason.
 - With no proxy in front, leave it unset.
-- To find the proxy's address, look at the Docker network it shares with the server:
-  `docker network inspect <network name>` shows the `Subnet` (for example `172.18.0.0/16`) and the
-  containers' addresses. Use the subnet, or the proxy container's own address.
 
 ## Choosing the database
 

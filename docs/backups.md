@@ -41,19 +41,21 @@ docker compose -f docker-compose.postgres.yml exec -T postgres \
 ```
 
 `fotobunker backup-db` refuses to run against PostgreSQL and tells you to use `pg_dump`. The
-`backups/` folder here is on the host; create it first.
+`backups/` folder here is on the host, next to `data/`; create it first (`mkdir -p backups`).
 
 ## rsync
 
-Copy the library and the database copies to another disk or machine. Files in `library/` never change
+Copy the data folder and the database copies to another disk or machine. Files in `library/` never change
 after upload, so rsync only sends new ones:
 
 ```sh
-rsync -a --exclude 'fotobunker.db*' ./data/ backup-host:/backups/fotobunker/
+rsync -a --exclude 'fotobunker.db*' ./data/ backup-host:/backups/fotobunker/data/
+rsync -a ./backups/ backup-host:/backups/fotobunker/backups/   # PostgreSQL dumps; skip with SQLite
 ```
 
 `fotobunker.db*` is excluded because the live SQLite file is not safe to copy; the copy from
-`backup-db` sits in `data/backups/` and goes along. Without `--delete`, files you remove from the
+`backup-db` sits in `data/backups/` and goes along with the first line. The PostgreSQL dumps are in
+`./backups`, which the second line copies. Without `--delete`, files you remove from the
 library stay in the backup.
 
 ## restic
@@ -62,7 +64,7 @@ library stay in the backup.
 export RESTIC_REPOSITORY=/mnt/backup/fotobunker-restic   # or sftp:backup-host:/restic, s3:..., and so on
 export RESTIC_PASSWORD_FILE=/root/restic-password
 restic init                                               # once
-restic backup ./data --exclude ./data/fotobunker.db --exclude './data/fotobunker.db-*'
+restic backup ./data ./backups --exclude './data/fotobunker.db' --exclude './data/fotobunker.db-*'
 restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune
 ```
 
@@ -77,23 +79,26 @@ A nightly script, run by cron or a systemd timer, keeps this simple:
 #!/bin/sh
 set -eu
 cd /srv/fotobunker
+# SQLite shown; for PostgreSQL use pg_dump into ./backups as above
 docker compose exec -T fotobunker mkdir -p /data/backups
 docker compose exec -T fotobunker fotobunker backup-db "/data/backups/$(date +%F).db"
-find data/backups -name '*.db' -mtime +14 -delete
+docker compose exec -T fotobunker find /data/backups -name '*.db' -mtime +14 -delete
 # then rsync or restic as above
 ```
 
 ## Restore
 
 1. Stop the server: `docker compose down` (with `-f docker-compose.postgres.yml` for PostgreSQL).
+   The `-f docker-compose.postgres.yml` option goes on every `docker compose` command for a PostgreSQL
+   install, here and in the steps below.
 2. Put the `library/` and `cache/` folders back into the data folder.
 3. Restore the database:
    - SQLite: copy the backup to `<data folder>/fotobunker.db` (remove any `fotobunker.db-wal` and
      `fotobunker.db-shm` next to it).
    - PostgreSQL: the database must be empty. To start clean, remove the volume with
-     `docker compose -f docker-compose.postgres.yml down -v` (this deletes the old database), then start
-     only the database with `docker compose -f docker-compose.postgres.yml up -d postgres`; a new volume
-     creates an empty `fotobunker` database. Load the dump:
+     `docker compose -f docker-compose.postgres.yml down -v` (this deletes the old database in the `postgres-data` volume and leaves `./data` alone), then start
+     only the database with `docker compose -f docker-compose.postgres.yml up -d --wait postgres`; a new
+     volume creates an empty `fotobunker` database, and `--wait` returns when it is ready. Load the dump:
      `docker compose -f docker-compose.postgres.yml exec -T postgres psql -U fotobunker fotobunker < backups/fotobunker-2026-01-15.sql`.
 4. Check that the data folder is owned by user 1000: `sudo chown -R 1000:1000 data`.
 5. Start the server: `docker compose up -d` (with `-f docker-compose.postgres.yml` for PostgreSQL).

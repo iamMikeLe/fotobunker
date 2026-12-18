@@ -74,7 +74,9 @@ docker compose pull && docker compose up -d
 
 ## 3. Put HTTPS in front
 
-All three examples send `photos.example.com` to `127.0.0.1:3000`. They are written for the uploads
+The Caddy and nginx examples run on the host and send `photos.example.com` to `127.0.0.1:3000`. The
+Traefik example runs in a container and reaches the server as `fotobunker:3000` over a shared Docker
+network. All three are written for the uploads
 (tus, `/api/v1/uploads`): a video can be several gigabytes, sent in many `POST`, `HEAD` and `PATCH`
 requests that carry `Tus-Resumable`, `Upload-Offset`, `Upload-Length` and `Upload-Metadata` headers.
 Your proxy must:
@@ -188,14 +190,14 @@ providers:
     filename: /etc/traefik/dynamic.yml
 ```
 
-Dynamic configuration, `dynamic.yml`. Traefik reaches the server over a Docker network that both share, so
-the server needs no published port. Create the network once:
+Traefik reaches the server over a Docker network that both share, so the server needs no published port.
+Create the network once:
 
 ```sh
 docker network create proxy
 ```
 
-Add it to the Fotobunker compose file (remove the `ports:` entry of the `fotobunker` service):
+Add it to the Fotobunker compose file, and remove the `ports:` entry of the `fotobunker` service:
 
 ```yaml
 services:
@@ -208,7 +210,29 @@ networks:
     external: true
 ```
 
-In the Traefik compose file, put the `traefik` service on the same `proxy` network the same way. Then:
+Run Traefik from its own compose file on the same network, with the two config files, the certificate
+folder and ports 80 and 443:
+
+```yaml
+services:
+  traefik:
+    image: traefik:v3
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./dynamic.yml:/etc/traefik/dynamic.yml:ro
+      - ./letsencrypt:/letsencrypt
+    networks:
+      - proxy
+networks:
+  proxy:
+    external: true
+```
+
+Dynamic configuration, `dynamic.yml`:
 
 ```yaml
 http:
@@ -229,7 +253,8 @@ http:
 
 With no published port, the `127.0.0.1` health check in step 2 no longer works: use
 `docker compose exec fotobunker node -e "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>console.log(r.status))"`.
-Set `TRUST_PROXY` to the `proxy` network's range (see below).
+Set `TRUST_PROXY` to the `proxy` network's range, or narrower, see
+[configuration.md](configuration.md#trust_proxy).
 
 ## 4. Sign in
 
