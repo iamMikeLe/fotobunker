@@ -2,7 +2,9 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { jobs } from "../src/database/schema.sqlite.js";
 import { createLibraryStore } from "../src/media/library-store.js";
+import { createJobStore } from "../src/processing/store.js";
 import { createTestApp, type TestApp } from "./helpers/app.js";
 import { addUser, seedMedia } from "./helpers/library.js";
 
@@ -34,6 +36,15 @@ async function start() {
   return { app, alice, bob, get };
 }
 
+function jobCount(app: TestApp["app"], mediaId: string): number {
+  if (app.database.dialect !== "sqlite") throw new Error("tests use SQLite");
+  return app.database.db
+    .select()
+    .from(jobs)
+    .all()
+    .filter((job) => job.payload["mediaId"] === mediaId).length;
+}
+
 describe("owner check", () => {
   it("answers 404 on every file route for another user's media, and for an unknown id", async () => {
     const { app, alice, bob, get } = await start();
@@ -42,6 +53,7 @@ describe("owner check", () => {
       expect((await get(alice, `/media/${id}/${route}`)).statusCode).toBe(200);
       const other = await get(bob, `/media/${id}/${route}`);
       expect(other.statusCode).toBe(404);
+      expect((await get(bob, `/media/${id}/${route}`, {}, "HEAD")).statusCode).toBe(404);
       expect(other.json<{ code: string }>().code).toBe("not_found");
       const unknown = await get(bob, `/media/0b7a2c1e-6d52-4b57-9a77-0f3f5b1c9d10/${route}`);
       expect(unknown.statusCode).toBe(404);
@@ -82,6 +94,7 @@ describe("the whole file", () => {
     expect(response.headers["cache-control"]).toContain("private");
     expect(response.headers["etag"]).toMatch(/^"[^"]+"$/);
     expect(response.headers["x-content-type-options"]).toBe("nosniff");
+    expect(response.headers["content-security-policy"]).toBe("sandbox; default-src 'none'");
     expect(response.headers["content-disposition"]).toBe(`inline; filename="${id}.bin"`);
     expect((await get(alice, `/media/${id}/file`)).headers["etag"]).toBe(response.headers["etag"]);
   });
@@ -227,6 +240,51 @@ describe("thumbnails and previews", () => {
     expect(response.headers["content-type"]).toBe("image/webp");
     expect((await get(alice, `/media/${id}/preview`)).statusCode).toBe(200);
   }, 90_000);
+
+  it("adds no job while one for the item is pending, and keeps answering retryable", async () => {
+    const { app, alice, get } = await start();
+    const { id, path } = await seedMedia(app, alice, { kind: "photo" });
+    await app.jobQueue.enqueue(
+      "photo-derivatives",
+      { mediaId: id, sourceKey: path },
+      new Date(Date.now() + 3_600_000),
+    );
+    for (let poll = 0; poll < 3; poll += 1) {
+      const response = await get(alice, `/media/${id}/thumb`);
+      expect(response.statusCode).toBe(404);
+      expect(response.json<{ code: string }>().code).toBe("derivative_not_ready");
+      expect(response.headers["retry-after"]).toBeDefined();
+    }
+    expect(jobCount(app, id)).toBe(1);
+  });
+
+  it("does not queue again after a failed job, and says asking again will not help", async () => {
+    const { app, alice, get } = await start();
+    const { id, path } = await seedMedia(app, alice, { kind: "photo" });
+    const jobId = await app.jobQueue.enqueue(
+      "photo-derivatives",
+      { mediaId: id, sourceKey: path },
+      new Date(Date.now() + 3_600_000),
+    );
+    await createJobStore(app.database).fail(jobId, "cannot decode");
+    for (const route of ["thumb", "preview"]) {
+      const response = await get(alice, `/media/${id}/${route}`);
+      expect(response.statusCode).toBe(404);
+      expect(response.json<{ code: string }>().code).toBe("derivative_failed");
+      expect(response.headers["retry-after"]).toBeUndefined();
+    }
+    expect(jobCount(app, id)).toBe(1);
+  });
+
+  it("does not rebuild for an item in the trash", async () => {
+    const { app, alice, get } = await start();
+    const { id } = await seedMedia(app, alice, { kind: "photo" });
+    await createLibraryStore(app.database).moveToTrash(alice.id, id, new Date());
+    const response = await get(alice, `/media/${id}/thumb`);
+    expect(response.statusCode).toBe(404);
+    expect(response.json<{ code: string }>().code).toBe("not_found");
+    expect(jobCount(app, id)).toBe(0);
+  });
 
   it("answers 404 not_found when the original is gone from storage", async () => {
     const { app, alice, get } = await start();

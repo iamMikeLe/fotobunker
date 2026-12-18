@@ -26,6 +26,9 @@ const payloadSchema = Type.Object({
   sourceKey: Type.String({ minLength: 1 }),
 });
 
+/** The job types that make a media item's thumbnail and preview. */
+export const derivativeJobTypes = Object.values(jobTypes);
+
 export interface MediaJobTarget extends Static<typeof payloadSchema> {
   kind: MediaKind;
 }
@@ -55,15 +58,18 @@ export async function enqueueMissingMediaJob(
 /**
  * The handlers for the queue: one per job type. ffmpeg needs a seekable file: a storage on a local
  * disk gives its path, and any other driver's video is copied below `temporaryDirectory` first.
+ * `mediaExists` lets a job for an item that was removed meanwhile finish without leaving cache files.
  */
 export function createMediaHandlers(
   storage: Storage,
   temporaryDirectory: string,
+  mediaExists: (mediaId: string) => Promise<boolean> = () => Promise.resolve(true),
 ): Record<string, JobHandler> {
   const handle =
     (kind: MediaKind): JobHandler =>
     async (job, signal) => {
       const { mediaId, sourceKey } = readPayload(job);
+      if (!(await mediaExists(mediaId))) return;
       const image =
         kind === "photo"
           ? await buffer(await storage.read(sourceKey))
@@ -72,6 +78,11 @@ export function createMediaHandlers(
       const keys = cacheKeys(mediaId);
       await storage.write(keys.preview, Readable.from([preview]));
       await storage.write(keys.thumbnail, Readable.from([thumbnail]));
+      // Removed while the files were being made: take them away again.
+      if (!(await mediaExists(mediaId))) {
+        await storage.delete(keys.preview);
+        await storage.delete(keys.thumbnail);
+      }
     };
   async function posterOf(sourceKey: string, signal: AbortSignal): Promise<Buffer> {
     if (storage.localPath) {

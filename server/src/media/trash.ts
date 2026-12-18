@@ -27,9 +27,10 @@ export interface PurgeOptions {
 export async function purgeExpiredMedia({ library, storage, now }: PurgeOptions): Promise<number> {
   const cutoff = retainedSince(now);
   let removed = 0;
+  // Items that failed stay at the front of the list, so later pages skip them instead of stopping.
+  let failed = 0;
   for (;;) {
-    const batch = await library.listExpired(cutoff, batchSize);
-    let failed = 0;
+    const batch = await library.listExpired(cutoff, batchSize, failed);
     for (const item of batch) {
       try {
         const keys = cacheKeys(item.id);
@@ -42,7 +43,7 @@ export async function purgeExpiredMedia({ library, storage, now }: PurgeOptions)
         failed += 1;
       }
     }
-    if (batch.length === 0 || failed > 0) return removed;
+    if (batch.length === 0) return removed;
   }
 }
 

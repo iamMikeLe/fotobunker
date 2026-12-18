@@ -140,6 +140,27 @@ describe("the trash", () => {
     ).toBe(10);
   });
 
+  it("keeps going past an item whose files cannot be deleted", async () => {
+    const { app, alice } = await start();
+    const stuck = await seedMedia(app, alice);
+    const fine = await seedMedia(app, alice);
+    const library = createLibraryStore(app.database);
+    const deletedAt = new Date("2026-01-01T00:00:00Z");
+    await library.moveToTrash(alice.id, stuck.id, deletedAt);
+    await library.moveToTrash(alice.id, fine.id, new Date(deletedAt.getTime() + 1000));
+    const storage = {
+      ...app.storage,
+      delete: (key: string) =>
+        key === stuck.path ? Promise.reject(new Error("disk error")) : app.storage.delete(key),
+    };
+    const later = new Date(deletedAt.getTime() + trashRetentionMs + 5000);
+    expect(await purgeExpiredMedia({ library, storage, now: later })).toBe(1);
+    expect(await library.find(alice.id, fine.id)).toBeUndefined();
+    expect(await library.find(alice.id, stuck.id)).toBeDefined();
+    expect(await purgeExpiredMedia({ library, storage: app.storage, now: later })).toBe(1);
+    expect(await library.find(alice.id, stuck.id)).toBeUndefined();
+  });
+
   it("cannot restore an item past its 30 days, even before the job has run", async () => {
     const { app, alice, request } = await start();
     const { id } = await seedMedia(app, alice);

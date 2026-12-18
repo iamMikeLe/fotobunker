@@ -12,6 +12,11 @@ export interface JobStore {
   complete: (id: string) => Promise<void>;
   /** Puts a running job back to pending to run again at `runAfter`, keeping the error. */
   reschedule: (id: string, runAfter: Date, error: string) => Promise<void>;
+  /**
+   * Where the jobs of these types for one media item stand: `active` when one is pending or running,
+   * otherwise `failed` when the most recent one failed, otherwise `none`.
+   */
+  mediaJobState: (mediaId: string, types: string[]) => Promise<"active" | "failed" | "none">;
   fail: (id: string, error: string) => Promise<void>;
   /**
    * Run at startup: jobs left running by a crash go back to pending; those that already used

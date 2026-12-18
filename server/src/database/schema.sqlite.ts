@@ -64,6 +64,7 @@ export const media = sqliteTable(
   (table) => [
     uniqueIndex("media_user_id_sha256_idx").on(table.userId, table.sha256),
     index("media_timeline_idx").on(table.userId, sql`${table.takenAt} desc`, table.id),
+    index("media_deleted_at_idx").on(table.deletedAt),
   ],
 );
 

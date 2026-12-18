@@ -74,14 +74,19 @@ export function createSqliteLibraryStore(db: BetterSQLite3Database): LibraryStor
           return item?.deletedAt === null ? item : undefined;
         }),
       ),
-    listExpired: (retainedSince, limit) =>
+    exists: (id) =>
+      Promise.resolve(
+        db.select({ id: media.id }).from(media).where(eq(media.id, id)).get() !== undefined,
+      ),
+    listExpired: (retainedSince, limit, offset = 0) =>
       Promise.resolve(
         db
           .select({ id: media.id, userId: media.userId, path: media.path })
           .from(media)
           .where(lte(media.deletedAt, retainedSince))
-          .orderBy(asc(media.deletedAt))
+          .orderBy(asc(media.deletedAt), asc(media.id))
           .limit(limit)
+          .offset(offset)
           .all(),
       ),
     purge: (id) => {

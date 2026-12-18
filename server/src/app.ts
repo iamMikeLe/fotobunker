@@ -71,7 +71,9 @@ export function buildApp(config: Config) {
   app.decorate("storage", storage);
   const jobQueue = createJobQueue({
     database,
-    handlers: createMediaHandlers(storage, temporaryDirectory),
+    handlers: createMediaHandlers(storage, temporaryDirectory, (mediaId) =>
+      createLibraryStore(database).exists(mediaId),
+    ),
   });
   app.decorate("jobQueue", jobQueue);
   app.addHook("onReady", () => migrateDatabase(database));

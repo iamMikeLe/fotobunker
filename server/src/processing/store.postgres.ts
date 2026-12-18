@@ -1,4 +1,4 @@
-import { and, asc, eq, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lte, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { jobs } from "../database/schema.postgres.js";
 import { interruptedError, type JobStore } from "./store.js";
@@ -36,6 +36,25 @@ export function createPostgresJobStore(db: NodePgDatabase): JobStore {
     },
     reschedule: async (id, runAfter, error) => {
       await db.update(jobs).set({ status: "pending", runAfter, error }).where(eq(jobs.id, id));
+    },
+    mediaJobState: async (mediaId, types) => {
+      const forMedia = and(
+        inArray(jobs.type, types),
+        sql`${jobs.payload}->>'mediaId' = ${mediaId}`,
+      );
+      const [active] = await db
+        .select({ id: jobs.id })
+        .from(jobs)
+        .where(and(forMedia, or(eq(jobs.status, "pending"), eq(jobs.status, "running"))))
+        .limit(1);
+      if (active) return "active";
+      const [latest] = await db
+        .select({ status: jobs.status })
+        .from(jobs)
+        .where(forMedia)
+        .orderBy(desc(jobs.runAfter))
+        .limit(1);
+      return latest?.status === "failed" ? "failed" : "none";
     },
     fail: async (id, error) => {
       await db.update(jobs).set({ status: "failed", error }).where(eq(jobs.id, id));

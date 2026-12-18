@@ -13,6 +13,7 @@ import { createJobStore } from "../src/processing/store.js";
 import { createLocalDiskStorage } from "../src/storage/local-disk.js";
 import type { Storage } from "../src/storage/storage.js";
 import { createTestApp, type TestApp } from "./helpers/app.js";
+import { addUser, seedMedia } from "./helpers/library.js";
 
 const samples = join(dirname(fileURLToPath(import.meta.url)), "../../samples");
 const openApps: TestApp[] = [];
@@ -39,11 +40,17 @@ async function waitForJob(app: TestApp, id: string) {
   }
 }
 
+/** The app's job handlers only write cache files for media that has a row. */
+async function addMediaRow(testApp: TestApp, mediaId: string) {
+  await seedMedia(testApp.app, await addUser(testApp.app, `user-${mediaId}`), { id: mediaId });
+}
+
 async function runSample(sample: string, kind: "photo" | "video") {
   const testApp = await startApp();
   const sourceKey = `library/alice/2026/01/${sample}`;
   await mkdir(join(testApp.dataDirectory, "library/alice/2026/01"), { recursive: true });
   await copyFile(join(samples, sample), join(testApp.dataDirectory, sourceKey));
+  await addMediaRow(testApp, "m1");
   const id = await enqueueMediaJob(testApp.app.jobQueue, { mediaId: "m1", sourceKey, kind });
   const job = await waitForJob(testApp, id);
   const read = (name: string) => readFile(join(testApp.dataDirectory, `cache/m1/${name}.webp`));
@@ -88,6 +95,7 @@ describe("media jobs", { timeout: 60_000 }, () => {
       .toBuffer();
     await mkdir(join(testApp.dataDirectory, "library/alice"), { recursive: true });
     await writeFile(join(testApp.dataDirectory, "library/alice/rotated.jpg"), rotated);
+    await addMediaRow(testApp, "r1");
     const id = await enqueueMediaJob(testApp.app.jobQueue, {
       mediaId: "r1",
       sourceKey: "library/alice/rotated.jpg",
@@ -155,6 +163,33 @@ describe("media jobs", { timeout: 60_000 }, () => {
     expect(job.status).toBe("done");
     expect(await storage.stat("cache/c1/thumb.webp")).toBeDefined();
     expect(await readdir(join(testApp.dataDirectory, "cache/.tmp"))).toEqual([]);
+  });
+
+  it("leaves no cache files for an item that no longer exists", async () => {
+    const testApp = await startApp();
+    await mkdir(join(testApp.dataDirectory, "library/alice"), { recursive: true });
+    await copyFile(
+      join(samples, "photo-sdr.jpg"),
+      join(testApp.dataDirectory, "library/alice/gone.jpg"),
+    );
+    const storage = createLocalDiskStorage(testApp.dataDirectory);
+    const handlers = createMediaHandlers(storage, join(testApp.dataDirectory, "cache/.tmp"), () =>
+      Promise.resolve(false),
+    );
+    await handlers["photo-derivatives"]?.(
+      {
+        id: "j1",
+        type: "photo-derivatives",
+        payload: { mediaId: "gone", sourceKey: "library/alice/gone.jpg" },
+        status: "running",
+        attempts: 1,
+        runAfter: new Date(),
+        error: null,
+      },
+      new AbortController().signal,
+    );
+    expect(await storage.stat("cache/gone/thumb.webp")).toBeUndefined();
+    expect(await storage.stat("cache/gone/preview.webp")).toBeUndefined();
   });
 
   it("rebuilds a cache file that went missing", async () => {

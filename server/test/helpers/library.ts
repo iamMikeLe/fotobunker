@@ -35,6 +35,7 @@ export async function addUser(app: FastifyInstance, username: string): Promise<T
 }
 
 export interface SeedOptions {
+  id?: string;
   takenAt?: Date;
   content?: Buffer;
   mime?: string;
@@ -46,7 +47,7 @@ export interface SeedOptions {
 
 /** Writes a library file and its row, as a finished upload would, and returns the row's id and key. */
 export async function seedMedia(app: FastifyInstance, user: TestUser, options: SeedOptions = {}) {
-  const id = randomUUID();
+  const id = options.id ?? randomUUID();
   const content = options.content ?? Buffer.from("abcdefghij");
   const takenAt = options.takenAt ?? new Date("2026-01-01T00:00:00Z");
   const path = buildMediaPath({ username: user.username, mediaId: id, extension: "bin", takenAt });

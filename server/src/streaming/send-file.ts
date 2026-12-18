@@ -51,22 +51,26 @@ export async function sendStoredFile(
       });
   }
 
+  // Open the file first: when that fails nothing of a success answer has been set yet.
+  const head = request.method === "HEAD";
+  const part = range.status === "partial" ? range : undefined;
+  const content = head
+    ? undefined
+    : await storage.read(file.key, part && { start: part.start, end: part.end });
+
   reply.header("content-type", file.contentType);
   reply.header("x-content-type-options", "nosniff");
+  reply.header("content-security-policy", "sandbox; default-src 'none'");
   if (file.disposition !== undefined) reply.header("content-disposition", file.disposition);
-
-  if (range.status === "partial") {
+  if (part) {
     reply.code(206);
     reply.header(
       "content-range",
-      `bytes ${String(range.start)}-${String(range.end)}/${String(file.bytes)}`,
+      `bytes ${String(part.start)}-${String(part.end)}/${String(file.bytes)}`,
     );
-    reply.header("content-length", range.end - range.start + 1);
-    if (request.method === "HEAD") return reply.send();
-    return reply.send(await storage.read(file.key, { start: range.start, end: range.end }));
+    reply.header("content-length", part.end - part.start + 1);
+  } else {
+    reply.header("content-length", file.bytes);
   }
-
-  reply.header("content-length", file.bytes);
-  if (request.method === "HEAD") return reply.send();
-  return reply.send(await storage.read(file.key));
+  return reply.send(content);
 }

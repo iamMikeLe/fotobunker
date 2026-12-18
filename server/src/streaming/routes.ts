@@ -8,11 +8,10 @@ import { signedInUser } from "../api/signed-in-user.js";
 import type { Media } from "../database/types.js";
 import { createLibraryStore } from "../media/library-store.js";
 import { binaryResponse, MediaParameters, RangeHeaders } from "../media/schemas.js";
-import { cacheKeys, enqueueMissingMediaJob } from "../processing/media-jobs.js";
+import { cacheKeys, derivativeJobTypes, enqueueMissingMediaJob } from "../processing/media-jobs.js";
+import { createJobStore } from "../processing/store.js";
 import { sendStoredFile } from "./send-file.js";
 
-/** How long a rebuild request for the same item is not repeated. */
-const rebuildQuietMs = 30_000;
 const retryAfterSeconds = 5;
 
 const variants = [
@@ -34,7 +33,7 @@ const rangeNotes =
 
 export const streamingRoutes: RoutePlugin = (app, _options, done) => {
   const library = createLibraryStore(app.database);
-  const lastRebuildRequest = new Map<string, number>();
+  const jobs = createJobStore(app.database);
 
   /** The GET route with the contract, and a hidden HEAD route: the one Fastify would make reads the whole file. */
   function serve(
@@ -57,21 +56,34 @@ export const streamingRoutes: RoutePlugin = (app, _options, done) => {
     return item;
   }
 
-  /** Queues the thumbnail and preview again, at most once in a while per item. */
-  async function requestRebuild(item: Media): Promise<void> {
-    const last = lastRebuildRequest.get(item.id);
-    if (last !== undefined && Date.now() - last < rebuildQuietMs) return;
-    lastRebuildRequest.set(item.id, Date.now());
-    try {
+  /**
+   * Says why a thumbnail or preview is missing and starts a rebuild when that makes sense: not for
+   * the trash, not while a job for the item is queued or running, and not after a job failed.
+   */
+  async function explainMissing(item: Media, label: string, reply: FastifyReply) {
+    if (item.deletedAt !== null)
+      throw new HttpError(404, `The ${label} is not available in the trash`);
+    const state = await jobs.mediaJobState(item.id, derivativeJobTypes);
+    if (state === "failed") {
+      return reply.code(404).send({
+        code: "derivative_failed",
+        message: `The ${label} could not be made from this file`,
+      });
+    }
+    if (state === "none") {
       await enqueueMissingMediaJob(app.jobQueue, app.storage, {
         mediaId: item.id,
         sourceKey: item.path,
         kind: item.kind,
       });
-    } catch (error) {
-      lastRebuildRequest.delete(item.id);
-      throw error;
     }
+    return reply
+      .code(404)
+      .header("retry-after", retryAfterSeconds)
+      .send({
+        code: "derivative_not_ready",
+        message: `The ${label} is being made; try again in a few seconds`,
+      });
   }
 
   for (const { name, operationId, summary } of variants) {
@@ -82,7 +94,7 @@ export const streamingRoutes: RoutePlugin = (app, _options, done) => {
         tags: ["media"],
         operationId,
         summary,
-        description: `${summary} as WebP. Answers 404 with code \`derivative_not_ready\` and \`Retry-After\` while it is being rebuilt: ask again after a few seconds.${rangeNotes}`,
+        description: `${summary} as WebP. Answers 404 with code \`derivative_not_ready\` and \`Retry-After\` while it is being rebuilt: ask again after a few seconds. Code \`derivative_failed\` (no \`Retry-After\`) means the rebuild failed and asking again will not help.${rangeNotes}`,
         params: MediaParameters,
         headers: RangeHeaders,
         response: {
@@ -99,14 +111,7 @@ export const streamingRoutes: RoutePlugin = (app, _options, done) => {
         const key = cacheKeys(item.id)[label];
         const found = await app.storage.stat(key);
         if (found === undefined) {
-          await requestRebuild(item);
-          return reply
-            .code(404)
-            .header("retry-after", retryAfterSeconds)
-            .send({
-              code: "derivative_not_ready",
-              message: `The ${label} is being made; try again in a few seconds`,
-            });
+          return explainMissing(item, label, reply);
         }
         return sendStoredFile(app.storage, request, reply, {
           key,

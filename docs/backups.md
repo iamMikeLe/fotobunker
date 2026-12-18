@@ -50,7 +50,7 @@ Copy the data folder and the database copies to another disk or machine. Files i
 after upload, so rsync only sends new ones:
 
 ```sh
-rsync -a --exclude 'fotobunker.db*' --exclude 'cache/' ./data/ backup-host:/backups/fotobunker/data/
+rsync -a --exclude 'fotobunker.db*' --exclude '/cache/' ./data/ backup-host:/backups/fotobunker/data/
 rsync -a ./backups/ backup-host:/backups/fotobunker/backups/   # PostgreSQL dumps; skip with SQLite
 ```
 

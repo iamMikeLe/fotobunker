@@ -62,13 +62,18 @@ export function createPostgresLibraryStore(db: NodePgDatabase): LibraryStore {
       const [item] = await db.select().from(media).where(owned(userId, id));
       return item?.deletedAt === null ? item : undefined;
     },
-    listExpired: (retainedSince, limit) =>
+    exists: async (id) => {
+      const [row] = await db.select({ id: media.id }).from(media).where(eq(media.id, id));
+      return row !== undefined;
+    },
+    listExpired: (retainedSince, limit, offset = 0) =>
       db
         .select({ id: media.id, userId: media.userId, path: media.path })
         .from(media)
         .where(lte(media.deletedAt, retainedSince))
-        .orderBy(asc(media.deletedAt))
-        .limit(limit),
+        .orderBy(asc(media.deletedAt), asc(media.id))
+        .limit(limit)
+        .offset(offset),
     purge: async (id) => {
       await db.delete(media).where(and(eq(media.id, id), isNotNull(media.deletedAt)));
     },

@@ -34,8 +34,10 @@ export interface LibraryStore {
    * or before `retainedSince`; an item that is not in the trash comes back unchanged.
    */
   restore: (userId: string, id: string, retainedSince: Date) => Promise<Media | undefined>;
-  /** Items deleted at or before `retainedSince`, oldest deletion first. */
-  listExpired: (retainedSince: Date, limit: number) => Promise<ExpiredMedia[]>;
+  /** Items deleted at or before `retainedSince`, oldest deletion first; `offset` skips that many. */
+  listExpired: (retainedSince: Date, limit: number, offset?: number) => Promise<ExpiredMedia[]>;
+  /** Whether a row with this id exists, whoever owns it. */
+  exists: (id: string) => Promise<boolean>;
   /** Deletes the row of an item that is in the trash; one that is not is left alone. */
   purge: (id: string) => Promise<void>;
   /** Bytes stored (trash included) and bytes saved by optimising; undefined when the user has no media. */
