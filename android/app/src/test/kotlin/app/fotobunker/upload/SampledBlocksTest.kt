@@ -48,10 +48,13 @@ class SampledBlocksTest {
     }
 
     @Test
-    fun `a file smaller than a block is compared whole from the middle`() {
+    fun `a file smaller than two blocks is compared whole`() {
         val original = file(1_000)
 
         assertEquals(true, SampledBlocks.match(source(original), source(original.copyOf())))
         assertEquals(false, SampledBlocks.match(source(original), source(original.copyOf().also { it[999] = 1 })))
+        assertEquals(false, SampledBlocks.match(source(original), source(original.copyOf().also { it[0] = 1 })))
+        val almostTwoBlocks = file(2 * SampledBlocks.BLOCK_BYTES - 1)
+        assertEquals(false, SampledBlocks.match(source(almostTwoBlocks), source(almostTwoBlocks.copyOf().also { it[10] = 1 })))
     }
 }

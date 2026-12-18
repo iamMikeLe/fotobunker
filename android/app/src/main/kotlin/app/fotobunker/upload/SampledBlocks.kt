@@ -4,7 +4,8 @@ import java.io.IOException
 import java.io.InputStream
 
 /**
- * Tells whether two files hold the same bytes by comparing a block in the middle and one three quarters in. The
+ * Tells whether two files hold the same bytes by comparing a block in the middle and one three quarters in (a file
+ * shorter than two blocks is compared whole, from its first byte). The
  * photo picker's copy differs from the original only in metadata, which sits at the start of a file, so these blocks
  * are equal for the true original and differ for a different file that merely has the same size. Any read failure
  * counts as a difference.
@@ -18,8 +19,9 @@ object SampledBlocks {
     ): Boolean {
         if (first.length != second.length) return false
         return try {
-            listOf(first.length / 2, first.length / 4 * 3).all { offset ->
-                val size = minOf(BLOCK_BYTES.toLong(), first.length - offset).toInt()
+            val offsets = if (first.length < 2 * BLOCK_BYTES) listOf(0L) else listOf(first.length / 2, first.length / 4 * 3)
+            offsets.all { offset ->
+                val size = minOf(if (first.length < 2 * BLOCK_BYTES) first.length else BLOCK_BYTES.toLong(), first.length - offset).toInt()
                 size <= 0 || read(first, offset, size).contentEquals(read(second, offset, size))
             }
         } catch (error: IOException) {

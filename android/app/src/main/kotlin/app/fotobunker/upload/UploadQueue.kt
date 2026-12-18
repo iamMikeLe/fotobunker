@@ -1,6 +1,8 @@
 package app.fotobunker.upload
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 
 /** A file to queue, with what is already known about it. */
 data class QueuedCandidate(
@@ -19,8 +21,11 @@ class UploadQueue(
     val totalCount: Flow<Int> = dao.observeTotalCount()
 
     /** Queues picked files; ones that cannot be read are skipped. Returns how many were new. */
-    suspend fun enqueue(uris: List<String>): Int =
-        enqueueDescribed(
+    suspend fun enqueue(uris: List<String>): Int = enqueueDescribed(describePicked(uris))
+
+    // Looking up the original queries the media library and reads file blocks, so it stays off the main thread.
+    private suspend fun describePicked(uris: List<String>): List<QueuedCandidate> =
+        withContext(Dispatchers.IO) {
             uris.mapNotNull { picked ->
                 try {
                     media.keepAccess(picked)
@@ -31,8 +36,8 @@ class UploadQueue(
                 } catch (error: SourceUnavailableException) {
                     null
                 }
-            },
-        )
+            }
+        }
 
     suspend fun enqueueDescribed(candidates: List<QueuedCandidate>): Int {
         val created = now()
