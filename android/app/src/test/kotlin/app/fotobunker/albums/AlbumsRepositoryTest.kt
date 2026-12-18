@@ -121,7 +121,14 @@ class AlbumsRepositoryTest {
             repository.removeMedia(albumId, coverId)
             repository.delete(albumId)
 
-            assertEquals("""{"name":"Autumn"}""", server.takeRequest().also { assertEquals("PATCH", it.method) }.body.readUtf8())
+            assertEquals(
+                """{"name":"Autumn"}""",
+                server
+                    .takeRequest()
+                    .also { assertEquals("PATCH", it.method) }
+                    .body
+                    .readUtf8(),
+            )
             assertEquals("""{"coverMediaId":"$coverId"}""", server.takeRequest().body.readUtf8())
             assertEquals("/api/v1/albums/$albumId/media/$coverId", server.takeRequest().also { assertEquals("DELETE", it.method) }.path)
             assertEquals("/api/v1/albums/$albumId", server.takeRequest().also { assertEquals("DELETE", it.method) }.path)
