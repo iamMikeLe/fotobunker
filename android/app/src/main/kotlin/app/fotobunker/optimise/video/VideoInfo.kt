@@ -12,7 +12,12 @@ data class VideoInfo(
     val height: Int,
     val frameRate: Float,
     val colorTransfer: Int?,
+    /** The `com.android.capture.fps` the camera wrote, set for slow motion and time lapse; null when absent. */
+    val captureFrameRate: Float? = null,
 ) {
+    /** Slow motion is above 65 fps or records a capture rate; it is left alone because a re-encode drops its speed data. */
+    val isSlowMotion: Boolean get() = frameRate > SLOW_MOTION_FRAME_RATE || captureFrameRate != null
+
     /** HDR is PQ (HDR10) or HLG. */
     val isHdr: Boolean get() = colorTransfer == MediaFormat.COLOR_TRANSFER_ST2084 || colorTransfer == MediaFormat.COLOR_TRANSFER_HLG
 }
@@ -35,6 +40,7 @@ fun probeVideo(file: File): VideoInfo? {
             height = if (turned) width else height,
             frameRate = format.optionalFloat(MediaFormat.KEY_FRAME_RATE) ?: averageFrameRate(file) ?: DEFAULT_FRAME_RATE,
             colorTransfer = format.optionalInt(MediaFormat.KEY_COLOR_TRANSFER),
+            captureFrameRate = captureFrameRate(file),
         )
     } catch (error: IOException) {
         return null
@@ -73,4 +79,17 @@ private fun averageFrameRate(file: File): Float? {
     }
 }
 
+private fun captureFrameRate(file: File): Float? {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(file.path)
+        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)?.toFloatOrNull()
+    } catch (error: RuntimeException) {
+        null
+    } finally {
+        retriever.release()
+    }
+}
+
 private const val DEFAULT_FRAME_RATE = 30f
+private const val SLOW_MOTION_FRAME_RATE = 65f

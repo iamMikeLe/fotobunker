@@ -26,6 +26,7 @@ import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -59,8 +60,9 @@ internal fun canEncodeHevc(hdr: ColorInfo?): Boolean =
 
 /**
  * Transcodes [source] to HEVC in [destination] with a Media3 [Transformer]: the picture is scaled to [target]
- * (rotation turned into upright pixels first, so the output needs no rotation flag) and encoded as VBR; the audio is
- * copied; HDR is kept when [keepHdr]. A [Transformer] must be used from one thread with a Looper, so every call on it
+ * (rotation turned into upright pixels first, so the displayed size is the target; Media3 may still write a rotation
+ * flag, which players apply) and encoded as VBR; the audio is copied; HDR is kept when [keepHdr] (as 10-bit PQ or HLG;
+ * HDR10+ dynamic metadata is not carried over). A [Transformer] must be used from one thread with a Looper, so every call on it
  * goes through the main thread; nothing here blocks it. Cancelling the coroutine cancels the export.
  * Throws [ExportException] when the export fails (an encoder that cannot do this is a failure, not a fallback).
  */
@@ -81,19 +83,14 @@ internal suspend fun exportHevc(
                 val holder = ProgressHolder()
                 while (true) {
                     delay(PROGRESS_INTERVAL_MILLIS)
-                    val value =
-                        withContext(Dispatchers.Main) {
-                            transformer?.takeIf { it.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE }?.let {
-                                holder.progress /
-                                    100f
-                            }
-                        }
+                    val value = withContext(Dispatchers.Main) { transformer?.let { progressOf(it, holder) } }
                     if (value != null) onProgress(value)
                 }
             }
         try {
             suspendCancellableCoroutine { continuation ->
                 main.post {
+                    if (!continuation.isActive) return@post
                     try {
                         val listener =
                             object : Transformer.Listener {
@@ -123,6 +120,10 @@ internal suspend fun exportHevc(
                 }
                 continuation.invokeOnCancellation { main.post { transformer?.cancel() } }
             }
+        } catch (cancelled: CancellationException) {
+            // The Transformer is stopped before the caller deletes its files, so it is not still writing to them.
+            withContext(NonCancellable + Dispatchers.Main) { transformer?.cancel() }
+            throw cancelled
         } finally {
             progress.cancel(CancellationException("The export is over"))
         }
@@ -161,7 +162,7 @@ private fun composition(
                 ),
             ).build()
     return Composition
-        .Builder(EditedMediaItemSequence.Builder(item).build())
+        .Builder(EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO)).addItem(item).build())
         .setTransmuxAudio(true)
         .setHdrMode(if (keepHdr) Composition.HDR_MODE_KEEP_HDR else Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
         .build()

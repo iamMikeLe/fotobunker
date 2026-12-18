@@ -96,7 +96,7 @@ class Media3VideoOptimiserTest {
             extractor.setDataSource(file.path)
             return (0 until extractor.trackCount)
                 .map { extractor.getTrackFormat(it) }
-                .first { it.getString(MediaFormat.KEY_MIME)!!.startsWith(prefix) }
+                .first { checkNotNull(it.getString(MediaFormat.KEY_MIME)).startsWith(prefix) }
         } finally {
             extractor.release()
         }
@@ -138,13 +138,13 @@ class Media3VideoOptimiserTest {
         assertEquals(2560, video.getInteger(MediaFormat.KEY_WIDTH))
         assertEquals(1440, video.getInteger(MediaFormat.KEY_HEIGHT))
         assertEquals(MediaFormat.COLOR_TRANSFER_HLG, video.getInteger(MediaFormat.KEY_COLOR_TRANSFER))
-        assertEquals(60f, probeVideo(result)!!.frameRate, 1f)
+        assertEquals(60f, checkNotNull(probeVideo(result)).frameRate, 1f)
         val before = track(original, "audio/")
         val after = track(result, "audio/")
         assertEquals(before.getString(MediaFormat.KEY_MIME), after.getString(MediaFormat.KEY_MIME))
         assertEquals(before.getInteger(MediaFormat.KEY_SAMPLE_RATE), after.getInteger(MediaFormat.KEY_SAMPLE_RATE))
         assertEquals(before.getInteger(MediaFormat.KEY_CHANNEL_COUNT), after.getInteger(MediaFormat.KEY_CHANNEL_COUNT))
-        assertTrue(metadata(result, MediaMetadataRetriever.METADATA_KEY_DATE)!!.startsWith("20240615"))
+        assertTrue(checkNotNull(metadata(result, MediaMetadataRetriever.METADATA_KEY_DATE)).startsWith("20240615"))
         output.cleanup()
         assertTrue(File(work, "out").listFiles().orEmpty().isEmpty())
     }
@@ -161,11 +161,11 @@ class Media3VideoOptimiserTest {
         assertFalse(output.isOriginal)
         assertEquals(720 to 1280, output.width to output.height)
         val result = outputFile(output)
-        val shown = probeVideo(result)!!
+        val shown = checkNotNull(probeVideo(result))
         assertEquals(720 to 1280, shown.width to shown.height)
         assertEquals(30f, shown.frameRate, 1f)
-        assertFalse(output.hdr!!)
-        assertTrue(metadata(result, MediaMetadataRetriever.METADATA_KEY_DATE)!!.startsWith("20240615T1032"))
+        assertEquals(false, output.hdr)
+        assertTrue(checkNotNull(metadata(result, MediaMetadataRetriever.METADATA_KEY_DATE)).startsWith("20240615T1032"))
         output.cleanup()
     }
 
@@ -206,6 +206,19 @@ class Media3VideoOptimiserTest {
     }
 
     @Test
+    fun aHighFrameRateVideoIsSlowMotionAndUploadedAsItIs() {
+        assumeTrue("no HEVC encoder on this device", canEncodeHevc())
+        // The 30 fps sample played 4 times faster is a 120 fps clip.
+        val fast = withLocation(sampleCopy("video-portrait.mp4"), frameRateFactor = 4)
+        assertTrue(checkNotNull(probeVideo(fast)).isSlowMotion)
+
+        val output = optimise(fast, balanced.copy(videoHeightPixels = 720, videoBitrate30fps = BitrateRange(2.0, 2.0)))
+
+        assertTrue(output.isOriginal)
+        assertTrue(File(work, "out").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
     fun aFileThatIsNotAVideoIsUploadedAsItIs() {
         val garbage = File(work, "garbage.mp4").apply { writeBytes(ByteArray(2048) { it.toByte() }) }
 
@@ -236,7 +249,10 @@ class Media3VideoOptimiserTest {
     }
 
     // MediaMuxer is how a camera app would write the location, so the test source gets it the same way.
-    private fun withLocation(source: File): File {
+    private fun withLocation(
+        source: File,
+        frameRateFactor: Int = 1,
+    ): File {
         val target = File(work, "located.mp4")
         val extractor = MediaExtractor().apply { setDataSource(source.path) }
         val muxer = MediaMuxer(target.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
@@ -250,7 +266,7 @@ class Media3VideoOptimiserTest {
             while (true) {
                 info.size = extractor.readSampleData(buffer, 0)
                 if (info.size < 0) break
-                info.presentationTimeUs = extractor.sampleTime
+                info.presentationTimeUs = extractor.sampleTime / frameRateFactor
                 info.flags = extractor.sampleFlags
                 muxer.writeSampleData(muxed, buffer, info)
                 extractor.advance()

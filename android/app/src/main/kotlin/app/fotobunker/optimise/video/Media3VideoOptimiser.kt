@@ -5,12 +5,12 @@ import androidx.annotation.OptIn
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.ExportException
+import app.fotobunker.optimise.FileByteSource
 import app.fotobunker.optimise.OptimisePreset
 import app.fotobunker.optimise.Optimiser
 import app.fotobunker.optimise.OptimiserInput
 import app.fotobunker.optimise.OptimiserOutput
-import app.fotobunker.optimise.photo.resultIsSmaller
-import app.fotobunker.upload.ByteSource
+import app.fotobunker.optimise.resultIsSmaller
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -19,15 +19,15 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.io.InputStream
 import java.util.UUID
 
 /**
  * Shrinks a video to the current preset with Media3 Transformer: HEVC (10-bit when the source is HDR), the preset's
  * size and bitrate, the frame rate and the audio unchanged. The source is copied into [workDirectory] (the cache
  * folder) because the Transformer reads files, and the result is written there too. The original is uploaded instead
- * when the phone cannot encode it (HEVC, or 10-bit HEVC for an HDR video), when the export fails, or when the result is
- * not smaller. Everything is streamed, so a long video never sits in memory.
+ * when the phone cannot encode it (HEVC, or 10-bit HEVC for an HDR video), when it is slow motion, when the export
+ * fails, or when the result is not smaller. HDR10+ dynamic metadata is not kept: an HDR10+ video comes out as plain
+ * 10-bit PQ. Everything is streamed, so a long video never sits in memory.
  */
 @OptIn(UnstableApi::class)
 class Media3VideoOptimiser(
@@ -52,6 +52,8 @@ class Media3VideoOptimiser(
                 onProgress(COPIED)
                 currentCoroutineContext().ensureActive()
                 val info = probeVideo(copy) ?: return@withContext original
+                // Slow motion carries data (the capture rate, the speed changes) that a re-encode would drop.
+                if (info.isSlowMotion) return@withContext original
                 val hdr = hdrColorInfo(info)
                 if (!canEncodeHevc(hdr)) return@withContext original
                 val target = videoTarget(info.width, info.height, info.frameRate, settings)
@@ -91,18 +93,4 @@ class Media3VideoOptimiser(
     private companion object {
         const val COPIED = 0.05f
     }
-}
-
-private class FileByteSource(
-    private val file: File,
-) : ByteSource {
-    override val length: Long = file.length()
-
-    override fun open(offset: Long): InputStream =
-        file.inputStream().also {
-            if (it.skip(offset) != offset) {
-                it.close()
-                throw IOException("The file is shorter than its length")
-            }
-        }
 }
