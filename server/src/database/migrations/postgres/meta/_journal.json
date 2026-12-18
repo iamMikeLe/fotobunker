@@ -8,6 +8,13 @@
       "when": 1797540967979,
       "tag": "0000_slim_the_leader",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797557890993,
+      "tag": "0001_curvy_lake",
+      "breakpoints": true
     }
   ]
 }

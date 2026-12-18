@@ -1,13 +1,14 @@
 # Backups
 
-Back up the `library/` and `cache/` folders and the database.
+Back up the `library/` folder and the database. The `cache/` folder holds thumbnails and previews the
+server can make again, so you can leave it out.
 
 | What | Where | Backup |
 | --- | --- | --- |
 | Media files | `<data folder>/library/` | rsync or restic (files do not change after upload) |
 | Database, SQLite | `<data folder>/fotobunker.db` | `fotobunker backup-db`, then copy the copy |
 | Database, PostgreSQL | the `postgres-data` volume | `pg_dump` |
-| Thumbnails and previews | `<data folder>/cache/` | rsync or restic, with `library/` |
+| Thumbnails and previews | `<data folder>/cache/` | Optional: the server makes them again |
 | Settings | your `.env` | Keep a copy somewhere safe, outside the repository |
 
 The database holds users, sessions, albums and the list of media. Without it the files in `library/` are
@@ -49,12 +50,12 @@ Copy the data folder and the database copies to another disk or machine. Files i
 after upload, so rsync only sends new ones:
 
 ```sh
-rsync -a --exclude 'fotobunker.db*' ./data/ backup-host:/backups/fotobunker/data/
+rsync -a --exclude 'fotobunker.db*' --exclude '/cache/' ./data/ backup-host:/backups/fotobunker/data/
 rsync -a ./backups/ backup-host:/backups/fotobunker/backups/   # PostgreSQL dumps; skip with SQLite
 ```
 
-`fotobunker.db*` is excluded because the live SQLite file is not safe to copy; the copy from
-`backup-db` sits in `data/backups/` and goes along with the first line. The PostgreSQL dumps are in
+`fotobunker.db*` is excluded because the live SQLite file is not safe to copy, and `cache/` because it can
+be rebuilt. The copy from `backup-db` sits in `data/backups/` and goes along with the first line. The PostgreSQL dumps are in
 `./backups`, which the second line copies. Without `--delete`, files you remove from the
 library stay in the backup.
 
@@ -64,7 +65,7 @@ library stay in the backup.
 export RESTIC_REPOSITORY=/mnt/backup/fotobunker-restic   # or sftp:backup-host:/restic, s3:..., and so on
 export RESTIC_PASSWORD_FILE=/root/restic-password
 restic init                                               # once
-restic backup ./data ./backups --exclude 'fotobunker.db' --exclude 'fotobunker.db-*'
+restic backup ./data ./backups --exclude 'fotobunker.db' --exclude 'fotobunker.db-*' --exclude 'data/cache'
 restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune
 ```
 
@@ -91,7 +92,8 @@ docker compose exec -T fotobunker find /data/backups -name '*.db' -mtime +14 -de
 1. Stop the server: `docker compose down` (with `-f docker-compose.postgres.yml` for PostgreSQL).
    The `-f docker-compose.postgres.yml` option goes on every `docker compose` command for a PostgreSQL
    install, here and in the steps below.
-2. Put the `library/` and `cache/` folders back into the data folder.
+2. Put the `library/` folder back into the data folder. Without `cache/` the server makes the thumbnails
+   and previews again the first time the app asks for them; the app shows them a few seconds later.
 3. Restore the database:
    - SQLite: copy the backup to `<data folder>/fotobunker.db` (remove any `fotobunker.db-wal` and
      `fotobunker.db-shm` next to it).

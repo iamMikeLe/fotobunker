@@ -1,21 +1,40 @@
-import { authenticatedErrors, ErrorResponse, notImplemented } from "../api/errors.js";
+import { authenticatedErrors, ErrorResponse, HttpError } from "../api/errors.js";
 import type { RoutePlugin } from "../api/plugin.js";
 import { signedInUser } from "../api/signed-in-user.js";
 import { NoContent } from "../api/shared-schemas.js";
+import type { Media } from "../database/types.js";
+import { decodeCursor, encodeCursor } from "./cursor.js";
+import { toMediaItem } from "./item.js";
+import { createLibraryStore } from "./library-store.js";
+import { retainedSince } from "./trash.js";
 import { createMediaStore } from "./store.js";
 import {
-  binaryResponse,
   CheckQuery,
   MediaCheck,
   MediaItem,
   MediaPage,
   MediaParameters,
   PageQuery,
-  RangeHeaders,
 } from "./schemas.js";
+
+const defaultPageSize = 50;
+
+/** `rows` holds one more than `limit` when there is a next page; the cursor points at the last item shown. */
+function toPage(rows: Media[], limit: number, timeOf: (row: Media) => Date) {
+  const items = rows.slice(0, limit);
+  const last = items.at(-1);
+  return {
+    items: items.map(toMediaItem),
+    nextCursor:
+      rows.length > limit && last !== undefined
+        ? encodeCursor({ time: timeOf(last), id: last.id })
+        : null,
+  };
+}
 
 export const mediaRoutes: RoutePlugin = (app, _options, done) => {
   const store = createMediaStore(app.database);
+  const library = createLibraryStore(app.database);
 
   app.get(
     "/media/check",
@@ -44,7 +63,14 @@ export const mediaRoutes: RoutePlugin = (app, _options, done) => {
         response: { 200: MediaPage, ...authenticatedErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request) => {
+      const { before, limit = defaultPageSize } = request.query;
+      const rows = await library.listTimeline(signedInUser(request).id, {
+        before: before === undefined ? undefined : decodeCursor(before),
+        limit: limit + 1,
+      });
+      return toPage(rows, limit, (row) => row.takenAt);
+    },
   );
 
   app.get(
@@ -58,39 +84,16 @@ export const mediaRoutes: RoutePlugin = (app, _options, done) => {
         response: { 200: MediaPage, ...authenticatedErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request) => {
+      const { before, limit = defaultPageSize } = request.query;
+      const rows = await library.listTrash(signedInUser(request).id, {
+        before: before === undefined ? undefined : decodeCursor(before),
+        limit: limit + 1,
+        retainedSince: retainedSince(new Date()),
+      });
+      return toPage(rows, limit, (row) => row.deletedAt ?? row.takenAt);
+    },
   );
-
-  for (const [name, operationId, summary, contentTypes] of [
-    ["thumb", "getMediaThumbnail", "Thumbnail", ["image/webp"]],
-    ["preview", "getMediaPreview", "Screen-size preview", ["image/webp"]],
-    [
-      "file",
-      "getMediaFile",
-      "The full file; videos support HTTP range requests",
-      ["image/*", "video/*"],
-    ],
-  ] as const) {
-    app.get(
-      `/media/:id/${name}`,
-      {
-        schema: {
-          tags: ["media"],
-          operationId,
-          summary,
-          params: MediaParameters,
-          headers: RangeHeaders,
-          response: {
-            200: binaryResponse(summary, ...contentTypes),
-            206: binaryResponse("Part of the file, for a range request", ...contentTypes),
-            404: ErrorResponse,
-            ...authenticatedErrors,
-          },
-        },
-      },
-      (_request, reply) => notImplemented(reply),
-    );
-  }
 
   app.delete(
     "/media/:id",
@@ -103,7 +106,15 @@ export const mediaRoutes: RoutePlugin = (app, _options, done) => {
         response: { 204: NoContent, 404: ErrorResponse, ...authenticatedErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request, reply) => {
+      const found = await library.moveToTrash(
+        signedInUser(request).id,
+        request.params.id,
+        new Date(),
+      );
+      if (!found) throw new HttpError(404, "No such item");
+      return reply.code(204).send(null);
+    },
   );
 
   app.post(
@@ -117,7 +128,15 @@ export const mediaRoutes: RoutePlugin = (app, _options, done) => {
         response: { 200: MediaItem, 404: ErrorResponse, ...authenticatedErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request) => {
+      const restored = await library.restore(
+        signedInUser(request).id,
+        request.params.id,
+        retainedSince(new Date()),
+      );
+      if (restored === undefined) throw new HttpError(404, "No such item");
+      return toMediaItem(restored);
+    },
   );
   done();
 };

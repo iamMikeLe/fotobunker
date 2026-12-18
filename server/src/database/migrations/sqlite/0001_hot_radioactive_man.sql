@@ -1,0 +1,1 @@
+CREATE INDEX `media_deleted_at_idx` ON `media` (`deleted_at`);

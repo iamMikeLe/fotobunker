@@ -36,6 +36,23 @@ function describeStore(
     const add = (id: string, runAfter = now) =>
       store.insert({ id, type: "test", payload: { id }, runAfter });
 
+    it("tells whether a media item has an active job, a failed latest job, or none", async () => {
+      const types = ["photo-derivatives"];
+      const addFor = (id: string, mediaId: string, runAfter: Date) =>
+        store.insert({ id, type: types[0] ?? "", payload: { mediaId }, runAfter });
+      expect(await store.mediaJobState("m1", types)).toBe("none");
+      await addFor("j1", "m1", now);
+      expect(await store.mediaJobState("m1", types)).toBe("active");
+      expect(await store.mediaJobState("m2", types)).toBe("none");
+      await store.fail("j1", "bad");
+      expect(await store.mediaJobState("m1", types)).toBe("failed");
+      await store.insert({ id: "j2", type: "other", payload: { mediaId: "m1" }, runAfter: later });
+      expect(await store.mediaJobState("m1", types)).toBe("failed");
+      await addFor("j3", "m1", later);
+      await store.complete("j3");
+      expect(await store.mediaJobState("m1", types)).toBe("none");
+    });
+
     it("hands each due job to one claimer when claims run in parallel", async () => {
       await add("a", new Date("2025-12-30T00:00:00Z"));
       await add("b", new Date("2025-12-31T00:00:00Z"));
