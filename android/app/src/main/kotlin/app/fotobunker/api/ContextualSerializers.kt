@@ -17,7 +17,7 @@ import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
 import java.util.UUID
 
-// The generated models mark UUID, OffsetDateTime and BigDecimal as @Contextual; these read and write them as strings.
+// The generated models mark UUID, OffsetDateTime and BigDecimal as @Contextual; UUID and OffsetDateTime are strings, BigDecimal a JSON number.
 private object UuidSerializer : KSerializer<UUID> {
     override val descriptor = PrimitiveSerialDescriptor("UUID", PrimitiveKind.STRING)
 
