@@ -136,6 +136,12 @@ async function fileUpload(dependencies: CompletionDependencies, upload: Upload):
         await storage.delete(key);
         return result.mediaId;
       }
+      if (result.status === "trash_expired") {
+        // A plain error, not a rejection: the bytes are kept and the phone tries again after the sweep.
+        throw new Error(
+          "The same file is in the trash past its retention time and is being removed",
+        );
+      }
       if (result.status === "quota_exceeded") {
         throw new UploadRejection(413, "payload_too_large", "The file does not fit in the quota");
       }

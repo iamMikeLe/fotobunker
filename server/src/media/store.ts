@@ -7,21 +7,36 @@ export type InsertResult =
   | { status: "created" }
   /** The user already has this file or its original (by either checksum), possibly one saved a moment ago by another request. */
   | { status: "duplicate"; mediaId: string }
+  /** The match is in the trash past its retention time and about to be purged; nothing was saved. */
+  | { status: "trash_expired" }
   | { status: "quota_exceeded" };
 
 /** The queries behind uploads and the duplicate check, the same on SQLite and Postgres. */
 export interface MediaStore {
-  /** The user's item whose file or original file has this checksum, trash included. */
+  /** The user's item whose file or original file has this checksum; the trash is not searched. */
   findIdByHash: (userId: string, hash: string) => Promise<string | undefined>;
   /** Bytes of all the user's media, trash included. */
   usedBytes: (userId: string) => Promise<number>;
   /**
    * Saves the row unless the user has the file or its original already or it would go over the user's quota.
+   * A match in the trash is brought back (a "duplicate" answer), unless it is past its retention time.
    * The quota is read from the user's row and the media row written in one transaction that holds
    * that row, so uploads finishing together cannot all pass the check.
    */
   insertWithinQuota: (media: NewMedia) => Promise<InsertResult>;
   remove: (id: string) => Promise<void>;
+}
+
+/** What a duplicate lookup finds: the item, and when it was trashed (null when it is in the library). */
+export interface Match {
+  id: string;
+  deletedAt: Date | null;
+}
+
+/** The match to answer with: an item in the library wins over one in the trash. */
+export function bestMatch(...candidates: (Match | undefined)[]): Match | undefined {
+  const found = candidates.filter((match) => match !== undefined);
+  return found.find((match) => match.deletedAt === null) ?? found[0];
 }
 
 /** Both checksums a new row answers to: its own file and the original it was made from. */

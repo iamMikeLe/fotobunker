@@ -771,8 +771,9 @@ paths:
             `width`, `height`, `original_bytes`. Optional: `timezone` (IANA
             name), `duration_ms`, `hdr` (true or false), `preset`,
             `original_sha256` (lowercase hex checksum of the original file, when
-            the upload is a smaller copy of it), `latitude` and `longitude`
-            (both or neither). Other keys are ignored."
+            the upload is a smaller copy of it; a hint from the phone that the
+            server cannot verify, used only to recognise duplicates), `latitude`
+            and `longitude` (both or neither). Other keys are ignored."
       responses:
         "201":
           description: Upload created; the Location header holds its URL
