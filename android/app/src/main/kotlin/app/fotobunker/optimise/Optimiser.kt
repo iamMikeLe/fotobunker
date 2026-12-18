@@ -12,11 +12,17 @@ data class OptimiserInput(
 /**
  * What an optimiser hands back. When [isOriginal] is true, [source] is the input and nothing needs
  * cleaning up; otherwise it is a file the optimiser made, and [cleanup] removes it after the upload.
+ * [width] and [height] are the new size in pixels, [hdr] whether the result is HDR and [preset] the name of the
+ * preset it used; each is null when the optimiser changed nothing about it.
  */
 data class OptimiserOutput(
     val source: ByteSource,
     val mime: String,
     val isOriginal: Boolean,
+    val width: Int? = null,
+    val height: Int? = null,
+    val hdr: Boolean? = null,
+    val preset: String? = null,
     val cleanup: () -> Unit = {},
 )
 

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { media } from "../database/schema.postgres.js";
 import type { LibraryStore } from "./library-store.js";
@@ -74,8 +74,8 @@ export function createPostgresLibraryStore(db: NodePgDatabase): LibraryStore {
         .orderBy(asc(media.deletedAt), asc(media.id))
         .limit(limit)
         .offset(offset),
-    purge: async (id) => {
-      await db.delete(media).where(and(eq(media.id, id), isNotNull(media.deletedAt)));
+    purge: async (id, retainedSince) => {
+      await db.delete(media).where(and(eq(media.id, id), lte(media.deletedAt, retainedSince)));
     },
     // sum() of a bigint comes back as text on Postgres, hence mapWith(Number).
     usageOf: async (userId) => {

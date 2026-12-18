@@ -1,18 +1,24 @@
 package app.fotobunker.optimise.photo
 
+import android.content.Context
+import app.fotobunker.optimise.CurrentPreset
 import app.fotobunker.optimise.Optimiser
-import app.fotobunker.optimise.PassThroughOptimiser
 import app.fotobunker.optimise.PhotoOptimiser
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.io.File
 
-/** Binds the photo optimiser. Pass-through until the photo optimiser replaces it; only this file changes then. */
+/** Binds the photo optimiser; its output lives in the cache folder until the upload is done. */
 @Module
 @InstallIn(SingletonComponent::class)
 object PhotoOptimiserModule {
     @Provides
     @PhotoOptimiser
-    fun providePhotoOptimiser(): Optimiser = PassThroughOptimiser()
+    fun providePhotoOptimiser(
+        @ApplicationContext context: Context,
+        currentPreset: CurrentPreset,
+    ): Optimiser = ImagePhotoOptimiser(File(context.cacheDir, "optimise")) { currentPreset.get() }
 }

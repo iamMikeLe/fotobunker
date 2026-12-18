@@ -111,6 +111,8 @@ android {
         getByName("androidTest").java.srcDir("src/androidTest/kotlin")
         // The exported schemas, so the migration test can open an old database.
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
+        // The shared sample set (Git LFS) is read by the on-device tests.
+        getByName("androidTest").assets.srcDir(rootDir.resolve("../samples"))
     }
 
     testOptions {
