@@ -1,7 +1,6 @@
 package app.fotobunker.optimise
 
 import app.fotobunker.optimise.photo.PixelSize
-import app.fotobunker.optimise.photo.resultIsSmaller
 import app.fotobunker.optimise.photo.targetSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
