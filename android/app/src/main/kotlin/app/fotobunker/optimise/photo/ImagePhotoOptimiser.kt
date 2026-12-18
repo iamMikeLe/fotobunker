@@ -4,11 +4,12 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.os.Build
 import androidx.exifinterface.media.ExifInterface
+import app.fotobunker.optimise.FileByteSource
 import app.fotobunker.optimise.OptimisePreset
 import app.fotobunker.optimise.Optimiser
 import app.fotobunker.optimise.OptimiserInput
 import app.fotobunker.optimise.OptimiserOutput
-import app.fotobunker.upload.ByteSource
+import app.fotobunker.optimise.resultIsSmaller
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -16,7 +17,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.io.InputStream
 import java.util.UUID
 
 /** A photo this optimiser wrote: [file] holds it, as WebP or, for an HDR photo, an Ultra HDR JPEG. */
@@ -131,18 +131,4 @@ class ImagePhotoOptimiser(
         const val DECODED = 0.5f
         const val ENCODED = 0.9f
     }
-}
-
-private class FileByteSource(
-    private val file: File,
-) : ByteSource {
-    override val length: Long = file.length()
-
-    override fun open(offset: Long): InputStream =
-        file.inputStream().also {
-            if (it.skip(offset) != offset) {
-                it.close()
-                throw IOException("The file is shorter than its length")
-            }
-        }
 }
