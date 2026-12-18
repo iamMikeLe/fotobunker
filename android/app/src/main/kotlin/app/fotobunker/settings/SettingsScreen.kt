@@ -118,9 +118,10 @@ private fun PresetSection(
 ) {
     SettingsSection(stringResource(R.string.settings_optimisation)) {
         val catalog = state.presets
-        // Without the server's list the three built-in presets still work: the phone keeps the choice.
-        ChoiceChips(presetOptions(), state.selectedPreset, onChoose)
-        val shown = (catalog?.presets ?: BuiltInPresets.all).firstOrNull { it.name == state.selectedPreset }
+        // Without an answer from the server, the list it sent last time stands in; without that, the built-in three.
+        val known = (catalog ?: state.rememberedPresets)?.presets ?: BuiltInPresets.all
+        ChoiceChips(presetOptions(known.map { it.name }), state.selectedPreset, onChoose)
+        val shown = known.firstOrNull { it.name == state.selectedPreset }
         shown?.let { PresetDetails(it) }
         val note =
             if (catalog == null) {

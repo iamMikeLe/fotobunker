@@ -1,13 +1,12 @@
 package app.fotobunker.library
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
-import androidx.paging.insertSeparators
-import androidx.paging.map
 import coil3.ImageLoader
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
@@ -18,7 +17,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
-import java.time.ZoneId
 import javax.inject.Inject
 
 data class LibraryUiState(
@@ -35,8 +33,13 @@ class LibraryViewModel
         private val repository: TimelineRepository,
         libraryRefresh: LibraryRefresh,
         @ThumbnailImages val imageLoader: ImageLoader,
+        savedStateHandle: SavedStateHandle,
     ) : ViewModel() {
         val refreshVersion: StateFlow<Int> = libraryRefresh.version
+
+        /** The photos picked for an album; kept across rotation, cleared once they are added. */
+        val selection = TimelineSelection(savedStateHandle)
+
         private val mutableState = MutableStateFlow(LibraryUiState())
         val state: StateFlow<LibraryUiState> = mutableState.asStateFlow()
 
@@ -51,16 +54,8 @@ class LibraryViewModel
             ) {
                 TimelinePagingSource(repository)
             }.flow
-                .map { data ->
-                    val phoneZone = ZoneId.systemDefault()
-                    data
-                        .map<TimelineItem, TimelineRow> { TimelineRow.Tile(it) }
-                        .insertSeparators { before, after ->
-                            val header =
-                                monthHeaderBetween((before as? TimelineRow.Tile)?.item, (after as? TimelineRow.Tile)?.item, phoneZone)
-                            header?.let { TimelineRow.Header(it) }
-                        }
-                }.cachedIn(viewModelScope)
+                .map { it.withMonthHeaders() }
+                .cachedIn(viewModelScope)
 
         init {
             viewModelScope.launch {

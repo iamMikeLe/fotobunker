@@ -40,6 +40,14 @@ class CurrentPresetTest {
         }
 
     @Test
+    fun `a server default the list does not have falls back to balanced`() =
+        runTest {
+            serverDefault = "gone"
+
+            assertEquals("balanced", currentPreset().get().name)
+        }
+
+    @Test
     fun `a chosen preset beats the server's default`() =
         runTest {
             serverDefault = "space_saver"

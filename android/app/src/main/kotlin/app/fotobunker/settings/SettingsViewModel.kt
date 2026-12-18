@@ -31,6 +31,8 @@ data class SettingsUiState(
     val presets: PresetCatalog? = null,
     /** The preset the phone optimises with: the person's choice, else the server's default, else Balanced. */
     val selectedPreset: String = BuiltInPresets.DEFAULT_NAME,
+    /** The list from the last time the server answered; shown when it cannot be reached now. */
+    val rememberedPresets: PresetCatalog? = null,
     val storage: StorageSummary? = null,
     val isAdmin: Boolean = false,
 )
@@ -40,8 +42,7 @@ private data class Loaded(
     val presets: PresetCatalog? = null,
     /** The person's own choice; null until they make one. */
     val chosenPreset: String? = null,
-    /** The server's default from the last time it answered, for when it cannot be reached now. */
-    val rememberedDefault: String? = null,
+    val remembered: PresetCatalog? = null,
     val storage: StorageSummary? = null,
 )
 
@@ -69,7 +70,8 @@ class SettingsViewModel
                     upload,
                     theme,
                     loaded.presets,
-                    loaded.chosenPreset ?: loaded.presets?.defaultName ?: loaded.rememberedDefault ?: BuiltInPresets.DEFAULT_NAME,
+                    loaded.chosenPreset ?: loaded.presets?.defaultName ?: loaded.remembered?.defaultName ?: BuiltInPresets.DEFAULT_NAME,
+                    loaded.remembered,
                     loaded.storage,
                     isAdmin,
                 )
@@ -82,8 +84,8 @@ class SettingsViewModel
         fun refresh() {
             viewModelScope.launch {
                 val chosen = presetStore.selectedName()
-                val remembered = presetStore.cachedCatalog()?.defaultName
-                loaded.update { it.copy(chosenPreset = chosen, rememberedDefault = remembered) }
+                val remembered = presetStore.cachedCatalog()
+                loaded.update { it.copy(chosenPreset = chosen, remembered = remembered) }
             }
             // A server that cannot be reached leaves the card and the list out; the saved choice still shows.
             viewModelScope.launch {

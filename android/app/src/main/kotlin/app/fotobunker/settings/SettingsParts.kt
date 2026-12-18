@@ -143,6 +143,7 @@ internal fun presetLabel(name: String): String =
         else -> name.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 
-/** The chips for choosing a preset, in the order of the quality table. */
+/** The chips for choosing a preset: [names] when the server's list is known, else the three built-in ones. */
 @Composable
-internal fun presetOptions(): List<Pair<String, String>> = BuiltInPresets.all.map { it.name to presetLabel(it.name) }
+internal fun presetOptions(names: List<String> = BuiltInPresets.all.map { it.name }): List<Pair<String, String>> =
+    names.map { it to presetLabel(it) }

@@ -22,9 +22,3 @@ fun targetSize(
         height = (height * scale).roundToInt().coerceAtLeast(1),
     )
 }
-
-/** Files are only ever made smaller: a result that is not smaller than the original is dropped. */
-fun resultIsSmaller(
-    resultBytes: Long,
-    originalBytes: Long,
-): Boolean = resultBytes < originalBytes
