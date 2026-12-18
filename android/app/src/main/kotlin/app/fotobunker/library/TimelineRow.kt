@@ -7,7 +7,7 @@ sealed interface TimelineRow {
     data class Header(
         val header: MonthHeader,
     ) : TimelineRow {
-        override val key = "month-${header.month}"
+        override val key = "month-${header.month}-${header.firstItemId}"
     }
 
     data class Tile(

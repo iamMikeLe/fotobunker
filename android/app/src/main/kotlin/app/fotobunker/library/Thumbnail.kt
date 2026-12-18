@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -36,7 +35,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.fotobunker.R
 import app.fotobunker.theme.FotobunkerTheme
 import coil3.ImageLoader
@@ -47,15 +45,14 @@ import kotlinx.coroutines.delay
 import java.time.ZoneId
 import kotlin.math.absoluteValue
 
-// The design's badge is black at 60% in every theme: it sits on a photo, not on a themed surface.
-private val BADGE_SCRIM = Color.Black.copy(alpha = 0.6f)
-
 /** One square tile: the thumbnail, a placeholder while the server builds it, or a static "no preview" tile. */
 @Composable
 fun Thumbnail(
     item: TimelineItem,
     serverAddress: String?,
     imageLoader: ImageLoader,
+    /** Goes up on every refresh; a thumbnail that failed on the network or the server then loads again. */
+    refreshGeneration: Int,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -77,6 +74,12 @@ fun Thumbnail(
         delay(retry.delayMillis)
         attempt += 1
         failure = null
+    }
+    LaunchedEffect(refreshGeneration) {
+        if (failure == ThumbnailFailure.Transient) {
+            failure = null
+            attempt += 1
+        }
     }
     Box(
         modifier
@@ -102,7 +105,13 @@ fun Thumbnail(
                     modifier = Modifier.matchParentSize(),
                     onError = { state ->
                         val error = state.result.throwable as? HttpException
-                        failure = thumbnailFailure(error?.response?.code, error?.response?.headers?.get("Retry-After"), attempt)
+                        failure =
+                            thumbnailFailure(
+                                error?.response?.code,
+                                error?.response?.headers?.get(ERROR_CODE_HEADER),
+                                error?.response?.headers?.get("Retry-After"),
+                                attempt,
+                            )
                     },
                 )
             }
@@ -120,7 +129,12 @@ private fun NoPreviewTile() {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(painterResource(R.drawable.ic_info), contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(20.dp))
-        Text(stringResource(R.string.library_no_preview), fontSize = 11.sp, color = colors.textMuted, textAlign = TextAlign.Center)
+        Text(
+            stringResource(R.string.library_no_preview),
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.textMuted,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -132,14 +146,14 @@ private fun VideoBadge(
     val colors = FotobunkerTheme.colors
     Row(
         modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(BADGE_SCRIM)
+            .clip(FotobunkerTheme.badgeShape)
+            .background(colors.scrim)
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .clearAndSetSemantics {},
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(painterResource(R.drawable.ic_play), contentDescription = null, tint = colors.onTile, modifier = Modifier.size(9.dp))
-        if (durationMillis != null) Text(formatDuration(durationMillis), fontSize = 11.sp, color = colors.onTile)
+        if (durationMillis != null) Text(formatDuration(durationMillis), style = MaterialTheme.typography.labelSmall, color = colors.onTile)
     }
 }

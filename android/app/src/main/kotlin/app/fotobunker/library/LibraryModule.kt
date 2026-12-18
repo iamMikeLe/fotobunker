@@ -37,7 +37,8 @@ object LibraryModule {
 
     /**
      * Thumbnails go through the authenticated client, so each request carries the token and a 401 refreshes it.
-     * The disk cache lives in the app's cache folder, which the system may empty, and is capped at 128 MB.
+     * Coil's default HTTP cache rules apply: it follows the server's Cache-Control and ETag, so a cached thumbnail is
+     * revalidated (304) instead of downloaded again. The disk cache lives in the app's cache folder, which the system may empty, and is capped at 128 MB.
      */
     @Provides
     @Singleton
@@ -48,8 +49,9 @@ object LibraryModule {
     ): ImageLoader =
         ImageLoader
             .Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = { client })) }
-            .diskCache {
+            .components {
+                add(OkHttpNetworkFetcherFactory(callFactory = { client.newBuilder().addInterceptor(ErrorCodeInterceptor()).build() }))
+            }.diskCache {
                 DiskCache
                     .Builder()
                     .directory(context.cacheDir.resolve("thumbnails").toOkioPath())

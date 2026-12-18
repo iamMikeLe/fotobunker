@@ -19,6 +19,8 @@ data class TimelineItem(
 /** A month label between groups of tiles. */
 data class MonthHeader(
     val month: YearMonth,
+    /** The photo right after the header. A month can come back later in the list, so the month alone is not a unique key. */
+    val firstItemId: String,
 )
 
 /** The zone the photo was taken in; the phone's own zone when none was recorded or the name is unknown. */
@@ -46,5 +48,5 @@ fun monthHeaderBetween(
 ): MonthHeader? {
     if (after == null) return null
     val month = monthOf(after, phoneZone)
-    return if (before == null || monthOf(before, phoneZone) != month) MonthHeader(month) else null
+    return if (before == null || monthOf(before, phoneZone) != month) MonthHeader(month, after.id) else null
 }

@@ -3,6 +3,7 @@ package app.fotobunker.library
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -43,6 +44,7 @@ fun LibraryScreen(
     rows: LazyPagingItems<TimelineRow>,
     state: LibraryUiState,
     imageLoader: ImageLoader,
+    refreshGeneration: Int,
     onRefresh: () -> Unit,
     onOpen: (mediaId: String) -> Unit,
 ) {
@@ -75,7 +77,11 @@ fun LibraryScreen(
                 refresh is LoadState.Error && rows.itemCount == 0 -> fullWidth { ErrorState(onRetry = rows::retry) }
                 refresh is LoadState.Loading && rows.itemCount == 0 -> fullWidth { Loading() }
                 refresh is LoadState.NotLoading && rows.itemCount == 0 -> fullWidth { EmptyState() }
-                else -> timeline(rows, state, imageLoader, locale, onOpen)
+                else -> {
+                    // The pages already loaded stay on screen when a refresh fails; say so and offer a retry.
+                    if (refresh is LoadState.Error) fullWidth { ErrorState(onRetry = rows::retry, compact = true) }
+                    timeline(rows, state, imageLoader, locale, refreshGeneration, onOpen)
+                }
             }
         }
     }
@@ -88,6 +94,7 @@ private fun LazyGridScope.timeline(
     state: LibraryUiState,
     imageLoader: ImageLoader,
     locale: Locale,
+    refreshGeneration: Int,
     onOpen: (String) -> Unit,
 ) {
     items(
@@ -103,7 +110,14 @@ private fun LazyGridScope.timeline(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
-            is TimelineRow.Tile -> Thumbnail(row.item, state.serverAddress, imageLoader, onOpen = { onOpen(row.item.id) })
+            is TimelineRow.Tile ->
+                Thumbnail(
+                    row.item,
+                    state.serverAddress,
+                    imageLoader,
+                    refreshGeneration,
+                    onOpen = { onOpen(row.item.id) },
+                )
             null -> Unit
         }
     }
