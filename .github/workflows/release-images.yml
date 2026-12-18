@@ -82,14 +82,19 @@ jobs:
           docker run --rm --entrypoint node fotobunker-server:scan \
             --input-type=module \
             -e "await Promise.all([import('sharp'), import('@node-rs/argon2'), import('better-sqlite3')])"
-          docker run --rm --entrypoint ffmpeg fotobunker-server:scan -hide_banner -filters | grep -q zscale
+          docker run --rm --entrypoint ffmpeg fotobunker-server:scan -hide_banner -filters | grep zscale
           size="$(docker image ls fotobunker-server:scan --format '{{.Size}}')"
           echo "image size (amd64, uncompressed): $size"
           echo "Image size (amd64, uncompressed): $size" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: TEMP size breakdown
+        run: |
+          docker history fotobunker-server:scan --format '{{.Size}} {{.CreatedBy}}' | cut -c1-150
+          docker run --rm --entrypoint sh fotobunker-server:scan -c 'du -sh /app/node_modules /usr/local/bin /usr/local/lib /usr/lib /app/node_modules/* 2>/dev/null | sort -h | tail -12'
+
       # Fails on a HIGH or CRITICAL vulnerability that has a fix available
       - name: scan for vulnerabilities
-        uses: aquasecurity/trivy-action@b6643a29fecd7f34b3597bc6acb0a98b03d33ff8 # v0.33.1
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: fotobunker-server:scan
           severity: HIGH,CRITICAL
