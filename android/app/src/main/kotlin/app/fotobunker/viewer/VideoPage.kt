@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -84,9 +85,10 @@ private fun VideoSurface(playback: VideoPlayback) {
                 player = playback.player
             }
         },
-        modifier = Modifier.fillMaxSize(),
+        // Invisible until the first frame, so the poster is not hidden by an empty black surface.
+        modifier = Modifier.fillMaxSize().alpha(if (playback.hasFrame) 1f else 0f),
     )
-    Box(Modifier.fillMaxSize().clickable(onClickLabel = label, role = Role.Button, onClick = playback::togglePlay))
+    Box(Modifier.fillMaxSize().focusRing().clickable(onClickLabel = label, role = Role.Button, onClick = playback::togglePlay))
 }
 
 @Composable

@@ -65,6 +65,7 @@ class ViewerInfoTest {
     fun `a region zone shows its name and offset at that moment`() {
         val summer = viewerInfo(item(takenAt = "2026-06-15T08:30:00Z", timezone = "Europe/Paris"), phone, Locale.UK)
         assertEquals("Europe/Paris (UTC+02:00)", summer.zone)
+        assertEquals("UTC+02:00", summer.offset)
         val winter = viewerInfo(item(takenAt = "2026-12-15T08:30:00Z", timezone = "Europe/Paris"), phone, Locale.UK)
         assertEquals("Europe/Paris (UTC+01:00)", winter.zone)
     }
@@ -73,6 +74,7 @@ class ViewerInfoTest {
     fun `a fixed offset is the time zone and shifts the clock`() {
         val info = viewerInfo(item(takenAt = "2026-06-15T08:30:00Z", timezone = "-05:30"), phone, Locale.UK)
         assertEquals("UTC-05:30", info.zone)
+        assertEquals("UTC-05:30", info.offset)
         assertEquals("03:00", info.time)
         assertEquals("UTC", viewerInfo(item(timezone = "Z"), phone, Locale.UK).zone)
     }

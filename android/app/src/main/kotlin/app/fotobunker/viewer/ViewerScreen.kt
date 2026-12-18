@@ -49,6 +49,8 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.media3.datasource.DataSource
@@ -244,7 +246,7 @@ private fun TopBar(
     val colors = FotobunkerTheme.colors
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(48.dp).clickable(onClickLabel = null, role = Role.Button, onClick = onClose),
+            Modifier.size(48.dp).focusRing().clickable(onClickLabel = null, role = Role.Button, onClick = onClose),
             contentAlignment = Alignment.Center,
         ) {
             Icon(painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.viewer_back), tint = colors.text)
@@ -255,9 +257,19 @@ private fun TopBar(
                     info.date,
                     style = MaterialTheme.typography.titleSmall,
                     color = colors.text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier.semantics { heading() },
                 )
-                Text("${info.time} · ${info.zone}", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
+                Text(
+                    "${info.time} · ${info.offset}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
         Box(Modifier.size(48.dp)) // keeps the title centred
@@ -272,9 +284,23 @@ private fun ActionBar(
     onDelete: () -> Unit,
 ) {
     val colors = FotobunkerTheme.colors
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-        ActionButton(R.drawable.ic_info, if (showInfo) R.string.viewer_info_hide else R.string.viewer_info, colors.text, true, onToggleInfo)
-        ActionButton(R.drawable.ic_delete, R.string.viewer_delete, MaterialTheme.colorScheme.error, canDelete, onDelete)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+        ActionButton(
+            R.drawable.ic_info,
+            if (showInfo) R.string.viewer_info_hide else R.string.viewer_info,
+            colors.text,
+            true,
+            onToggleInfo,
+            Modifier.weight(1f),
+        )
+        ActionButton(
+            R.drawable.ic_delete,
+            R.string.viewer_delete,
+            MaterialTheme.colorScheme.error,
+            canDelete,
+            onDelete,
+            Modifier.weight(1f),
+        )
     }
 }
 
@@ -285,11 +311,12 @@ private fun ActionButton(
     tint: Color,
     enabled: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        Modifier
+        modifier
             .heightIn(min = 64.dp)
-            .padding(horizontal = 24.dp)
+            .focusRing()
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
@@ -300,7 +327,12 @@ private fun ActionButton(
             tint = if (enabled) tint else tint.copy(alpha = 0.4f),
             modifier = Modifier.size(22.dp),
         )
-        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = if (enabled) tint else tint.copy(alpha = 0.4f))
+        Text(
+            stringResource(label),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (enabled) tint else tint.copy(alpha = 0.4f),
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

@@ -32,13 +32,17 @@ class VideoPlayback(
     var isPlaying by mutableStateOf(false)
     var positionMillis by mutableLongStateOf(0L)
     var durationMillis by mutableLongStateOf(0L)
+
+    /** True once playing has started and a frame is on screen; until then the poster stays, which looks the same and is never empty. */
     var hasFrame by mutableStateOf(false)
+    private var firstFrameRendered = false
     var failed by mutableStateOf(false)
 
     val listener =
         object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 this@VideoPlayback.isPlaying = isPlaying
+                if (isPlaying && firstFrameRendered) hasFrame = true
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -47,7 +51,8 @@ class VideoPlayback(
             }
 
             override fun onRenderedFirstFrame() {
-                hasFrame = true
+                firstFrameRendered = true
+                hasFrame = player.isPlaying
             }
 
             override fun onPlayerError(error: PlaybackException) {

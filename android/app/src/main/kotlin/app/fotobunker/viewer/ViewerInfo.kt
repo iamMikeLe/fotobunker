@@ -16,6 +16,8 @@ data class ViewerInfo(
     val time: String,
     /** `Europe/Paris (UTC+02:00)`, or `UTC+02:00` for a fixed offset. */
     val zone: String,
+    /** `UTC+02:00`, short enough for the title bar. */
+    val offset: String,
     /** False when the phone did not record a zone, so the clock shown is the phone's own. */
     val zoneRecorded: Boolean,
     val resolution: String,
@@ -41,6 +43,7 @@ fun viewerInfo(
         date = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale).format(local),
         time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(local),
         zone = zoneLabel(zone, item.takenAt),
+        offset = offsetLabel(zone, item.takenAt),
         zoneRecorded = recorded != null,
         resolution = "${item.width} × ${item.height}",
         size = formatByteSize(item.bytes, locale),
@@ -63,9 +66,16 @@ private fun zoneLabel(
     zone: ZoneId,
     at: Instant,
 ): String {
-    val offset = zone.rules.getOffset(at)
-    val offsetText = if (offset == ZoneOffset.UTC) "UTC" else "UTC$offset"
+    val offsetText = offsetLabel(zone, at)
     return if (zone is ZoneOffset) offsetText else "${zone.id} ($offsetText)"
+}
+
+private fun offsetLabel(
+    zone: ZoneId,
+    at: Instant,
+): String {
+    val offset = zone.rules.getOffset(at)
+    return if (offset == ZoneOffset.UTC) "UTC" else "UTC$offset"
 }
 
 private fun presetLabel(name: String): String = name.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }

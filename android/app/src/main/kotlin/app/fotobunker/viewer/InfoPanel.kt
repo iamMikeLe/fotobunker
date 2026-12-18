@@ -5,12 +5,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -23,10 +28,13 @@ fun InfoPanel(
     info: ViewerInfo,
     modifier: Modifier = Modifier,
 ) {
+    // Tall text can outgrow the screen, so the panel scrolls inside a share of its height.
     Column(
         modifier
             .fillMaxWidth()
+            .heightIn(max = (LocalConfiguration.current.screenHeightDp * MAX_HEIGHT_SHARE).dp)
             .background(FotobunkerTheme.colors.surface, FotobunkerTheme.cardShape)
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -54,14 +62,28 @@ private fun InfoRow(
     label: Int,
     value: String,
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+    val labelText: @Composable () -> Unit = {
         Text(stringResource(label), style = MaterialTheme.typography.bodyMedium, color = FotobunkerTheme.colors.textMuted)
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = FotobunkerTheme.colors.text,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f),
-        )
+    }
+    if (LocalDensity.current.fontScale > STACK_FROM_FONT_SCALE) {
+        // Large text: the label sits above its value, so long values get the full width and wrap at words.
+        Column(Modifier.fillMaxWidth()) {
+            labelText()
+            Text(value, style = MaterialTheme.typography.bodyMedium, color = FotobunkerTheme.colors.text)
+        }
+    } else {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+            labelText()
+            Text(
+                value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = FotobunkerTheme.colors.text,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
+
+private const val MAX_HEIGHT_SHARE = 0.45f
+private const val STACK_FROM_FONT_SCALE = 1.3f
