@@ -17,10 +17,12 @@ COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src
 RUN npm run build
 
+# A static ffmpeg and ffprobe (with zscale for HDR tone mapping) instead of Debian's ffmpeg package,
+# whose dependencies make the image far larger. Pinned by digest; bump it on purpose.
+FROM mwader/static-ffmpeg:8.0@sha256:415a41fa3167b890b9703d20bd0f00bf1e9dab8a4b6c27fef1445b2bf5f1ab4a AS ffmpeg
+
 FROM node:24-bookworm-slim AS runtime
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
-    && rm -rf /var/lib/apt/lists/*
+COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
 WORKDIR /app
 ENV NODE_ENV=production \
     DATA_DIR=/data \
