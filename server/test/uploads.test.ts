@@ -422,6 +422,39 @@ describe("tus uploads", { timeout: 60_000 }, () => {
       (await create(ana, 100, metadataFor(bytes, { sha256: "2".repeat(64) }))).statusCode,
     ).toBe(413);
   });
+
+  it.each([
+    ["a PATCH offset with a leading zero", "PATCH", { "upload-offset": "01" }],
+    ["a creation request that asks to concatenate", "POST", { "upload-concat": "partial" }],
+    ["a creation request with a deferred length", "POST", { "upload-defer-length": "1" }],
+    ["a PATCH with a malformed deferred length", "PATCH", { "upload-defer-length": "2" }],
+  ] as const)("answers %s with a 400 in the error shape as JSON", async (_name, method, extra) => {
+    const { app, createUser, create, metadataFor } = await start();
+    const bytes = Buffer.from("x".repeat(100));
+    const ana = await createUser("ana");
+    const created = await create(ana, bytes.length, metadataFor(bytes));
+    const location = new URL(String(created.headers["location"])).pathname;
+    const response = await app.inject({
+      method,
+      url: method === "POST" ? "/api/v1/uploads" : location,
+      headers: {
+        authorization: ana,
+        "tus-resumable": "1.0.0",
+        ...(method === "POST"
+          ? { "upload-length": "100", "upload-metadata": encodeMetadata(metadataFor(bytes)) }
+          : {}),
+        ...(method === "PATCH"
+          ? { "content-type": "application/offset+octet-stream", "upload-offset": "0" }
+          : {}),
+        ...extra,
+      },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.headers["content-type"]).toContain("application/json");
+    if (method !== "HEAD") {
+      expect(response.json()).toMatchObject({ code: expect.any(String) as unknown });
+    }
+  });
 });
 
 describe("start-up cleanup", () => {

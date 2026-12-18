@@ -1,5 +1,5 @@
-import type { ServerResponse } from "node:http";
 import { Metadata } from "@tus/utils";
+import { NodeRequest } from "srvx/node";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { HttpError, authenticatedErrors, ErrorResponse } from "../api/errors.js";
 import type { RoutePlugin } from "../api/plugin.js";
@@ -7,6 +7,7 @@ import { signedInUser } from "../api/signed-in-user.js";
 import { createMediaStore } from "../media/store.js";
 import { parseUploadMetadata } from "./metadata.js";
 import { fitsQuota } from "./quota.js";
+import { relayTusResponse } from "./relay.js";
 import {
   ChunkAccepted,
   ChunkBody,
@@ -22,30 +23,6 @@ import { checkedUploadIds, createTusServer, uploadOwners } from "./tus.js";
 const tusContentType = "application/offset+octet-stream";
 const tusIdPattern = /^[0-9a-f]{32}$/;
 const cleanupIntervalMs = 60 * 60 * 1000;
-
-/**
- * tus sends error bodies as text/plain; ours are JSON (see `onResponseError`), so the header is
- * corrected as the head is written. The head is a status, an optional message and a flat
- * `[name, value, ...]` list.
- */
-function markErrorsAsJson(response: ServerResponse): void {
-  const writeHead = response.writeHead.bind(response);
-  // Object.assign: writeHead has overloads, and the replacement forwards whichever one was used.
-  Object.assign(response, {
-    writeHead: (...args: Parameters<typeof writeHead>) => {
-      const [status] = args;
-      const headers = args.find((argument): argument is string[] => Array.isArray(argument));
-      if (status >= 400 && headers) {
-        for (let index = 0; index < headers.length; index += 2) {
-          if (headers[index]?.toLowerCase() === "content-type") {
-            headers[index + 1] = "application/json";
-          }
-        }
-      }
-      return writeHead(...args);
-    },
-  });
-}
 
 export const uploadRoutes: RoutePlugin = (app, _options, done) => {
   const { server: tus, unfinishedBytes } = createTusServer(app);
@@ -73,12 +50,12 @@ export const uploadRoutes: RoutePlugin = (app, _options, done) => {
     clearInterval(cleanupTimer);
   });
 
-  /** Lets tus answer on the raw response; its error answers carry the JSON error shape. */
+  /** Lets tus handle the request and sends its answer, errors in the error shape. */
   async function handOver(request: FastifyRequest, reply: FastifyReply) {
-    reply.hijack();
-    markErrorsAsJson(reply.raw);
-    await tus.handle(request.raw, reply.raw);
-    return reply;
+    const response = await tus.handleWeb(new NodeRequest({ req: request.raw, res: reply.raw }));
+    return relayTusResponse(reply, response, (details) => {
+      app.log.error({ details }, "upload request failed");
+    });
   }
 
   /** Throws a 404 unless the upload exists and the signed-in user started it. */
@@ -105,6 +82,13 @@ export const uploadRoutes: RoutePlugin = (app, _options, done) => {
     },
     async (request, reply) => {
       const user = signedInUser(request);
+      // Concatenation and deferred lengths are not part of the contract.
+      if (
+        request.headers["upload-concat"] !== undefined ||
+        request.headers["upload-defer-length"] !== undefined
+      ) {
+        throw new HttpError(400, "Upload-Concat and Upload-Defer-Length are not supported");
+      }
       const declaredBytes = Number(request.headers["upload-length"]);
       if (declaredBytes > app.config.uploadLimitBytes) {
         throw new HttpError(413, "The file is larger than the server accepts");

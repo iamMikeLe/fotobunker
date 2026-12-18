@@ -10,19 +10,7 @@ import type { Storage } from "../storage/storage.js";
 import type { UserStore } from "../users/store.js";
 import { detectFileType, fileTypeHeaderBytes } from "./file-type.js";
 import { parseUploadMetadata } from "./metadata.js";
-
-/** A refusal tus sends to the phone as it is: a status and a body. */
-export class UploadRejection extends Error {
-  readonly body: string;
-  constructor(
-    readonly status_code: number,
-    code: string,
-    message: string,
-  ) {
-    super(message);
-    this.body = `${JSON.stringify({ code, message })}\n`;
-  }
-}
+import { UploadRejection } from "./rejection.js";
 
 export interface CompletionDependencies {
   userStore: UserStore;

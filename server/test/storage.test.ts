@@ -1,3 +1,4 @@
+import { createReadStream } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -45,6 +46,21 @@ describe("local disk storage", () => {
     await expect(storage.write(key, failing)).rejects.toThrow("connection lost");
     expect(await storage.stat(key)).toBeUndefined();
     expect(await readdir(join(folder, "library", "alice", "2025", "06"))).toEqual([]);
+  });
+
+  it("rejects without crashing when the stream fails before the write starts", async () => {
+    const failing = new Readable({ read() {} });
+    failing.destroy(new Error("early failure"));
+    await expect(storage.write(key, failing)).rejects.toThrow("early failure");
+    await expect(storage.stat(key)).resolves.toBeUndefined();
+    const leftovers = await readdir(join(folder, "library"), { recursive: true });
+    expect(leftovers.filter((name) => name.endsWith(".tmp"))).toEqual([]);
+  });
+
+  it("rejects without crashing for a file stream that cannot be opened", async () => {
+    const missing = createReadStream(join(folder, "does-not-exist"));
+    await expect(storage.write(key, missing)).rejects.toThrow("ENOENT");
+    await expect(storage.stat(key)).resolves.toBeUndefined();
   });
 
   it("replaces an existing cache file", async () => {

@@ -7,8 +7,9 @@ import { codesByStatus } from "../api/errors.js";
 import { enqueueMediaJob } from "../processing/media-jobs.js";
 import { createMediaStore } from "../media/store.js";
 import { createUserStore } from "../users/store.js";
-import { completeUpload, UploadRejection } from "./complete.js";
+import { completeUpload } from "./complete.js";
 import { uploadMetadataKeys } from "./metadata.js";
+import { errorBody, UploadRejection } from "./rejection.js";
 
 /** Who is creating an upload, by request: set by the route, read when tus creates the upload. */
 export const uploadOwners = new WeakMap<object, string>();
@@ -111,5 +112,5 @@ export function createTusServer(app: FastifyInstance): TusUploads {
 }
 
 function jsonError(status_code: number, code: string, message: string) {
-  return { status_code, body: `${JSON.stringify({ code, message })}\n` };
+  return { status_code, body: errorBody(code, message) };
 }
