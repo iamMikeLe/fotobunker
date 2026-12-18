@@ -1,7 +1,6 @@
 package app.fotobunker.viewer
 
 import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,5 +16,6 @@ fun Modifier.focusRing(): Modifier =
     composed {
         var focused by remember { mutableStateOf(false) }
         val color = FotobunkerTheme.colors.accentOnDark
-        onFocusChanged { focused = it.hasFocus }.then(if (focused) Modifier.border(2.dp, color, RoundedCornerShape(12.dp)) else Modifier)
+        val shape = FotobunkerTheme.controlShape
+        onFocusChanged { focused = it.hasFocus }.then(if (focused) Modifier.border(2.dp, color, shape) else Modifier)
     }

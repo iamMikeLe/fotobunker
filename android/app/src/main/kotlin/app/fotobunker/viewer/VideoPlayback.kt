@@ -52,7 +52,7 @@ class VideoPlayback(
 
             override fun onRenderedFirstFrame() {
                 firstFrameRendered = true
-                hasFrame = player.isPlaying
+                if (player.isPlaying) hasFrame = true
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -93,7 +93,7 @@ private fun newPlayer(
 
 /**
  * A player for [url] that lives while this is composed: it is released when the page leaves the screen, and paused
- * whenever the app goes to the background. It starts paused, showing the first frame.
+ * whenever the app goes to the background. It starts paused, with the poster shown until playback starts.
  */
 @Composable
 fun rememberVideoPlayback(
