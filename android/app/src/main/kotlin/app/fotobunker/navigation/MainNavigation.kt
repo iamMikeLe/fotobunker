@@ -22,7 +22,7 @@ import androidx.navigation.toRoute
 import app.fotobunker.admin.AdminScreen
 import app.fotobunker.albums.AlbumDetailScreen
 import app.fotobunker.albums.AlbumsScreen
-import app.fotobunker.library.LibraryScreen
+import app.fotobunker.library.LibraryRoute
 import app.fotobunker.settings.SettingsScreen
 import app.fotobunker.theme.FotobunkerTheme
 import app.fotobunker.trash.TrashScreen
@@ -59,7 +59,7 @@ fun MainNavigation(onSignOut: () -> Unit) {
         },
     ) { padding ->
         NavHost(navController, startDestination = Library, modifier = Modifier.padding(padding)) {
-            composable<Library> { LibraryScreen() }
+            composable<Library> { LibraryRoute(onOpen = { navController.navigate(Viewer(it)) }) }
             composable<Upload> { UploadRoute() }
             composable<Albums> { AlbumsScreen() }
             composable<AlbumDetail> { AlbumDetailScreen(it.toRoute<AlbumDetail>().albumId) }
