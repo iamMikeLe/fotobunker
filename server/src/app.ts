@@ -17,13 +17,16 @@ import type { Config } from "./config/config.js";
 import { openDatabase, type Database } from "./database/connection.js";
 import { migrateDatabase } from "./database/migrate.js";
 import { healthRoutes } from "./health/routes.js";
+import { createLibraryStore } from "./media/library-store.js";
 import { mediaRoutes } from "./media/routes.js";
+import { startTrashSweep } from "./media/trash.js";
 import { presetRoutes } from "./presets/routes.js";
 import { createMediaHandlers } from "./processing/media-jobs.js";
 import { createJobQueue, type JobQueue } from "./processing/queue.js";
 import { createLocalDiskStorage } from "./storage/local-disk.js";
 import type { Storage } from "./storage/storage.js";
 import { removeStaleTemporaryFiles } from "./storage/stale-temporary-files.js";
+import { streamingRoutes } from "./streaming/routes.js";
 import { storageRoutes } from "./storage/routes.js";
 import { uploadRoutes } from "./uploads/routes.js";
 import { userRoutes } from "./users/routes.js";
@@ -82,8 +85,18 @@ export function buildApp(config: Config) {
     await removeStaleTemporaryFiles(config.dataDirectory);
     await jobQueue.start();
   });
+  let stopTrashSweep: (() => Promise<void>) | undefined;
+  app.addHook("onReady", () => {
+    stopTrashSweep = startTrashSweep(
+      { library: createLibraryStore(database), storage },
+      (error) => {
+        app.log.error({ err: error }, "removing expired trash failed");
+      },
+    );
+  });
   // Closing runs the hooks in reverse order: the queue stops before the database closes.
   app.addHook("onClose", () => database.close());
+  app.addHook("onClose", () => stopTrashSweep?.());
   app.addHook("onClose", () => jobQueue.stop());
   app.setValidatorCompiler(TypeBoxValidatorCompiler);
 
@@ -100,6 +113,7 @@ export function buildApp(config: Config) {
       api.register(userRoutes);
       api.register(uploadRoutes);
       api.register(mediaRoutes);
+      api.register(streamingRoutes);
       api.register(albumRoutes);
       api.register(presetRoutes);
       api.register(storageRoutes);

@@ -27,7 +27,11 @@ export async function addUser(app: FastifyInstance, username: string): Promise<T
     url: "/api/v1/auth/login",
     payload: { username, password: "test-password-1" },
   });
-  return { id, username, authorization: `Bearer ${login.json<{ accessToken: string }>().accessToken}` };
+  return {
+    id,
+    username,
+    authorization: `Bearer ${login.json<{ accessToken: string }>().accessToken}`,
+  };
 }
 
 export interface SeedOptions {

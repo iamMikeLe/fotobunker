@@ -22,10 +22,16 @@ describe("parseRange", () => {
     expect(parseRange("bytes=0-", 0)).toEqual({ status: "unsatisfiable" });
   });
 
-  it.each([undefined, "", "items=0-1", "bytes=abc", "bytes=5-2", "bytes=-", "bytes=1-2-3", "bytes=0-1,3-4"])(
-    "ignores %s and sends the whole file",
-    (header) => {
-      expect(parseRange(header, 10)).toEqual({ status: "full" });
-    },
-  );
+  it.each([
+    undefined,
+    "",
+    "items=0-1",
+    "bytes=abc",
+    "bytes=5-2",
+    "bytes=-",
+    "bytes=1-2-3",
+    "bytes=0-1,3-4",
+  ])("ignores %s and sends the whole file", (header) => {
+    expect(parseRange(header, 10)).toEqual({ status: "full" });
+  });
 });

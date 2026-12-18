@@ -1,0 +1,71 @@
+import { cacheKeys } from "../processing/media-jobs.js";
+import type { Storage } from "../storage/storage.js";
+import type { LibraryStore } from "./library-store.js";
+
+/** How long an item stays in the trash before its files are removed. */
+export const trashRetentionMs = 30 * 24 * 60 * 60 * 1000;
+
+/** Items deleted at or before this time are past the retention time. */
+export function retainedSince(now: Date): Date {
+  return new Date(now.getTime() - trashRetentionMs);
+}
+
+const batchSize = 100;
+
+export interface PurgeOptions {
+  library: LibraryStore;
+  storage: Storage;
+  now: Date;
+}
+
+/**
+ * Removes every item that has been in the trash for 30 days: the library file, the thumbnail and
+ * the preview, then the row, so storage and the quota stay in step. An item whose files cannot be
+ * deleted keeps its row, is skipped, and is tried again on the next run. Resolves to the number of
+ * items removed.
+ */
+export async function purgeExpiredMedia({ library, storage, now }: PurgeOptions): Promise<number> {
+  const cutoff = retainedSince(now);
+  let removed = 0;
+  for (;;) {
+    const batch = await library.listExpired(cutoff, batchSize);
+    let failed = 0;
+    for (const item of batch) {
+      try {
+        const keys = cacheKeys(item.id);
+        await storage.delete(item.path);
+        await storage.delete(keys.thumbnail);
+        await storage.delete(keys.preview);
+        await library.purge(item.id);
+        removed += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    if (batch.length === 0 || failed > 0) return removed;
+  }
+}
+
+const sweepIntervalMs = 60 * 60 * 1000;
+
+/**
+ * Runs `purgeExpiredMedia` now and then every hour. A periodic sweep rather than a queued job per
+ * deletion: a restore would have to cancel the job, and a sweep also catches up after downtime.
+ * Returns a function that stops it and waits for a run in progress.
+ */
+export function startTrashSweep(
+  options: Omit<PurgeOptions, "now">,
+  onError: (error: unknown) => void,
+): () => Promise<void> {
+  let running: Promise<unknown> = Promise.resolve();
+  const run = () => {
+    running = purgeExpiredMedia({ ...options, now: new Date() }).catch(onError);
+  };
+  run();
+  const timer = setInterval(run, sweepIntervalMs);
+  timer.unref();
+  return async () => {
+    clearInterval(timer);
+    await running;
+  };
+}

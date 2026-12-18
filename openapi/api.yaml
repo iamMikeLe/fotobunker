@@ -1142,191 +1142,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-  /api/v1/media/{id}/thumb:
-    get:
-      operationId: getMediaThumbnail
-      summary: Thumbnail
-      tags:
-        - media
-      parameters:
-        - schema:
-            type: string
-            format: uuid
-          in: path
-          name: id
-          required: true
-          description: Identifier
-        - schema:
-            type: string
-          in: header
-          name: range
-          required: false
-          description: HTTP byte range, for example `bytes=0-1023`
-      responses:
-        "200":
-          description: Thumbnail
-          content:
-            image/webp:
-              schema:
-                type: string
-                format: binary
-        "206":
-          description: Part of the file, for a range request
-          content:
-            image/webp:
-              schema:
-                type: string
-                format: binary
-        "400":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "404":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-  /api/v1/media/{id}/preview:
-    get:
-      operationId: getMediaPreview
-      summary: Screen-size preview
-      tags:
-        - media
-      parameters:
-        - schema:
-            type: string
-            format: uuid
-          in: path
-          name: id
-          required: true
-          description: Identifier
-        - schema:
-            type: string
-          in: header
-          name: range
-          required: false
-          description: HTTP byte range, for example `bytes=0-1023`
-      responses:
-        "200":
-          description: Screen-size preview
-          content:
-            image/webp:
-              schema:
-                type: string
-                format: binary
-        "206":
-          description: Part of the file, for a range request
-          content:
-            image/webp:
-              schema:
-                type: string
-                format: binary
-        "400":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "404":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-  /api/v1/media/{id}/file:
-    get:
-      operationId: getMediaFile
-      summary: The full file; videos support HTTP range requests
-      tags:
-        - media
-      parameters:
-        - schema:
-            type: string
-            format: uuid
-          in: path
-          name: id
-          required: true
-          description: Identifier
-        - schema:
-            type: string
-          in: header
-          name: range
-          required: false
-          description: HTTP byte range, for example `bytes=0-1023`
-      responses:
-        "200":
-          description: The full file; videos support HTTP range requests
-          content:
-            image/*:
-              schema:
-                type: string
-                format: binary
-            video/*:
-              schema:
-                type: string
-                format: binary
-        "206":
-          description: Part of the file, for a range request
-          content:
-            image/*:
-              schema:
-                type: string
-                format: binary
-            video/*:
-              schema:
-                type: string
-                format: binary
-        "400":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "404":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/media/{id}:
     delete:
       operationId: deleteMedia
@@ -1402,6 +1217,236 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/media/{id}/thumb:
+    get:
+      operationId: getMediaThumbnail
+      summary: Thumbnail
+      tags:
+        - media
+      description: "Thumbnail as WebP. Answers 404 with code `derivative_not_ready`
+        and `Retry-After` while it is being rebuilt: ask again after a few
+        seconds. Send the bearer token as a header. Answers `ETag` and
+        `Cache-Control: private`; `If-None-Match` gets 304. One byte range
+        (`bytes=0-99`, `bytes=100-`, `bytes=-100`) gets 206, an unsatisfiable
+        range 416 with `Content-Range: bytes */size`; several ranges are ignored
+        and the whole file is sent. `If-Range` takes the ETag."
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: id
+          required: true
+          description: Identifier
+        - schema:
+            type: string
+          in: header
+          name: range
+          required: false
+          description: HTTP byte range, for example `bytes=0-1023`
+      responses:
+        "200":
+          description: Thumbnail
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Part of the file, for a range request
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "304":
+          description: No content
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "416":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/media/{id}/preview:
+    get:
+      operationId: getMediaPreview
+      summary: Screen-size preview
+      tags:
+        - media
+      description: "Screen-size preview as WebP. Answers 404 with code
+        `derivative_not_ready` and `Retry-After` while it is being rebuilt: ask
+        again after a few seconds. Send the bearer token as a header. Answers
+        `ETag` and `Cache-Control: private`; `If-None-Match` gets 304. One byte
+        range (`bytes=0-99`, `bytes=100-`, `bytes=-100`) gets 206, an
+        unsatisfiable range 416 with `Content-Range: bytes */size`; several
+        ranges are ignored and the whole file is sent. `If-Range` takes the
+        ETag."
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: id
+          required: true
+          description: Identifier
+        - schema:
+            type: string
+          in: header
+          name: range
+          required: false
+          description: HTTP byte range, for example `bytes=0-1023`
+      responses:
+        "200":
+          description: Screen-size preview
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Part of the file, for a range request
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        "304":
+          description: No content
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "416":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "501":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/media/{id}/file:
+    get:
+      operationId: getMediaFile
+      summary: The full file; videos support HTTP range requests
+      tags:
+        - media
+      description: "The stored photo or video, with the type it was saved with. Send
+        the bearer token as a header. Answers `ETag` and `Cache-Control:
+        private`; `If-None-Match` gets 304. One byte range (`bytes=0-99`,
+        `bytes=100-`, `bytes=-100`) gets 206, an unsatisfiable range 416 with
+        `Content-Range: bytes */size`; several ranges are ignored and the whole
+        file is sent. `If-Range` takes the ETag."
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: id
+          required: true
+          description: Identifier
+        - schema:
+            type: string
+          in: header
+          name: range
+          required: false
+          description: HTTP byte range, for example `bytes=0-1023`
+      responses:
+        "200":
+          description: The full file
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+            video/*:
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: Part of the file, for a range request
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+            video/*:
+              schema:
+                type: string
+                format: binary
+        "304":
+          description: No content
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "416":
           description: The one error shape every route uses
           content:
             application/json:

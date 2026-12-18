@@ -104,7 +104,9 @@ describe("the whole file", () => {
     expect(same.body).toBe("");
     expect(same.headers["etag"]).toBe(etag);
     expect(same.headers["cache-control"]).toContain("private");
-    expect((await get(alice, `/media/${id}/file`, { "if-none-match": '"other"' })).statusCode).toBe(200);
+    expect((await get(alice, `/media/${id}/file`, { "if-none-match": '"other"' })).statusCode).toBe(
+      200,
+    );
   });
 
   it("does not answer 304 to somebody else's tag request", async () => {
@@ -169,7 +171,10 @@ describe("range requests", () => {
     const etag = String((await get(alice, `/media/${id}/file`)).headers["etag"]);
     const match = await get(alice, `/media/${id}/file`, { range: "bytes=0-1", "if-range": etag });
     expect([match.statusCode, match.body]).toEqual([206, "ab"]);
-    const stale = await get(alice, `/media/${id}/file`, { range: "bytes=0-1", "if-range": '"old"' });
+    const stale = await get(alice, `/media/${id}/file`, {
+      range: "bytes=0-1",
+      "if-range": '"old"',
+    });
     expect([stale.statusCode, stale.body]).toEqual([200, "abcdefghij"]);
   });
 
@@ -197,7 +202,9 @@ describe("thumbnails and previews", () => {
     ]);
     const preview = await get(alice, `/media/${id}/preview`, { range: "bytes=0-2" });
     expect([preview.statusCode, preview.body]).toEqual([206, "pre"]);
-    expect(thumb.headers["etag"]).not.toBe((await get(alice, `/media/${id}/preview`)).headers["etag"]);
+    expect(thumb.headers["etag"]).not.toBe(
+      (await get(alice, `/media/${id}/preview`)).headers["etag"],
+    );
   });
 
   it("queues a missing thumbnail, answers a retryable 404, and serves it once it exists", async () => {

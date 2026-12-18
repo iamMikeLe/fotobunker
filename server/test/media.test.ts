@@ -91,7 +91,9 @@ describe("the trash", () => {
     const restored = await request(alice, "POST", `/media/${id}/restore`);
     expect(restored.statusCode).toBe(200);
     expect(restored.json<MediaItem>().deletedAt).toBeNull();
-    expect((await request(alice, "GET", "/media")).json<Page>().items.map((i) => i.id)).toEqual([id]);
+    expect((await request(alice, "GET", "/media")).json<Page>().items.map((i) => i.id)).toEqual([
+      id,
+    ]);
     expect((await request(alice, "GET", "/media/trash")).json<Page>().items).toEqual([]);
   });
 
@@ -110,7 +112,10 @@ describe("the trash", () => {
   it("removes files, cache and row 30 days after deletion, and only then", async () => {
     const { app, alice, request } = await start();
     const kept = await seedMedia(app, alice, { withCache: true });
-    const gone = await seedMedia(app, alice, { withCache: true, content: Buffer.from("0123456789ab") });
+    const gone = await seedMedia(app, alice, {
+      withCache: true,
+      content: Buffer.from("0123456789ab"),
+    });
     const library = createLibraryStore(app.database);
     const deletedAt = new Date("2026-01-01T00:00:00Z");
     await library.moveToTrash(alice.id, gone.id, deletedAt);
@@ -130,7 +135,9 @@ describe("the trash", () => {
     expect(await library.find(alice.id, gone.id)).toBeUndefined();
     expect(await app.storage.stat(kept.path)).toBeDefined();
     expect(await app.storage.stat(`cache/${kept.id}/thumb.webp`)).toBeDefined();
-    expect((await request(alice, "GET", "/me/storage")).json<{ usedBytes: number }>().usedBytes).toBe(10);
+    expect(
+      (await request(alice, "GET", "/me/storage")).json<{ usedBytes: number }>().usedBytes,
+    ).toBe(10);
   });
 
   it("cannot restore an item past its 30 days, even before the job has run", async () => {
