@@ -77,8 +77,8 @@ class TrashViewModel
             viewModelScope.launch {
                 try {
                     repository.restore(id)
-                    mutableState.update { it.copy(restoreFailed = false, restoredIds = it.restoredIds + id) }
                     libraryRefresh.request()
+                    mutableState.update { it.copy(restoreFailed = false, restoredIds = it.restoredIds + id) }
                 } catch (error: LibraryRequestException) {
                     // 404: it was already restored or removed; either way it is not in the trash any more.
                     val gone = error.statusCode == NOT_FOUND
