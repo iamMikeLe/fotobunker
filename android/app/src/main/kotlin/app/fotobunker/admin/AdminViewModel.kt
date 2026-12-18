@@ -1,0 +1,148 @@
+package app.fotobunker.admin
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.fotobunker.api.ApiClientFactory
+import app.fotobunker.session.AuthenticatedApi
+import app.fotobunker.session.SessionStore
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.IOException
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class AdminUiState(
+    val isLoading: Boolean = true,
+    val users: List<AdminUser> = emptyList(),
+    val storage: ServerStorage? = null,
+    val defaultPreset: String? = null,
+    /** Why the last request failed; null when it worked. [AdminProblem.ADMINS_ONLY] hides everything else. */
+    val problem: AdminProblem? = null,
+    /** The request did not reach the server. */
+    val unreachable: Boolean = false,
+)
+
+@HiltViewModel
+class AdminViewModel
+    @Inject
+    constructor(
+        private val repository: AdminRepository,
+    ) : ViewModel() {
+        private val mutableState = MutableStateFlow(AdminUiState())
+        val state: StateFlow<AdminUiState> = mutableState.asStateFlow()
+
+        init {
+            refresh()
+        }
+
+        fun refresh() {
+            mutableState.update { it.copy(isLoading = true) }
+            viewModelScope.launch {
+                try {
+                    val users = repository.users()
+                    mutableState.update { it.copy(users = users, problem = null, unreachable = false) }
+                    // The storage and the default are extras: a failure there leaves the users on screen.
+                    val storage = runCatchingIo { repository.storage() }
+                    val preset = runCatchingIo { repository.defaultPreset() }
+                    mutableState.update { it.copy(storage = storage ?: it.storage, defaultPreset = preset ?: it.defaultPreset) }
+                } catch (error: IOException) {
+                    fail(error)
+                }
+                mutableState.update { it.copy(isLoading = false) }
+            }
+        }
+
+        /** Adds the user; [onDone] runs only when the server accepted it. */
+        fun createUser(
+            username: String,
+            password: String,
+            quotaBytes: Long?,
+            onDone: () -> Unit,
+        ) = change(onDone) { repository.createUser(username, password, quotaBytes) }
+
+        fun setDisabled(
+            id: UUID,
+            disabled: Boolean,
+        ) = change { repository.setDisabled(id, disabled) }
+
+        fun resetPassword(
+            id: UUID,
+            password: String,
+            onDone: () -> Unit,
+        ) = change(onDone) { repository.resetPassword(id, password) }
+
+        fun setQuota(
+            id: UUID,
+            quotaBytes: Long?,
+            onDone: () -> Unit,
+        ) = change(onDone) { repository.setQuota(id, quotaBytes) }
+
+        fun setDefaultPreset(name: String) {
+            viewModelScope.launch {
+                try {
+                    val preset = repository.setDefaultPreset(name)
+                    mutableState.update { it.copy(defaultPreset = preset, problem = null, unreachable = false) }
+                } catch (error: IOException) {
+                    fail(error)
+                }
+            }
+        }
+
+        fun dismissProblem() {
+            mutableState.update { it.copy(problem = null, unreachable = false) }
+        }
+
+        private fun change(
+            onDone: () -> Unit = {},
+            request: suspend () -> Unit,
+        ) {
+            viewModelScope.launch {
+                try {
+                    request()
+                    onDone()
+                    refresh()
+                } catch (error: IOException) {
+                    fail(error)
+                }
+            }
+        }
+
+        private fun fail(error: IOException) {
+            mutableState.update {
+                val request = error as? AdminRequestException
+                // A 403 means the person is no admin: the old lists are dropped so nothing of the admin screen is left.
+                if (request?.problem == AdminProblem.ADMINS_ONLY) {
+                    AdminUiState(isLoading = false, problem = AdminProblem.ADMINS_ONLY)
+                } else {
+                    it.copy(problem = request?.problem, unreachable = request == null)
+                }
+            }
+        }
+
+        private suspend fun <T> runCatchingIo(block: suspend () -> T): T? =
+            try {
+                block()
+            } catch (_: IOException) {
+                null
+            }
+    }
+
+@Module
+@InstallIn(SingletonComponent::class)
+object AdminModule {
+    @Provides
+    @Singleton
+    fun provideAdminRepository(
+        @AuthenticatedApi factory: ApiClientFactory,
+        store: SessionStore,
+    ): AdminRepository = AdminRepository(factory, store)
+}
