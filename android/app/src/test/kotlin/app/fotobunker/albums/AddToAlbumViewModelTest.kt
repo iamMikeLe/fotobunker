@@ -1,7 +1,10 @@
 package app.fotobunker.albums
 
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -10,16 +13,15 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AddToAlbumViewModelTest {
     private val server = MockWebServer()
     private lateinit var viewModel: AddToAlbumViewModel
-    private var added = false
-    private var created = false
 
     @Before
     fun start() {
@@ -35,24 +37,24 @@ class AddToAlbumViewModelTest {
     }
 
     @Test
-    fun `a successful add calls onAdded`() {
+    fun `a successful add is reported in the state`() {
         server.enqueue(MockResponse().setResponseCode(204))
 
-        viewModel.add(ALBUM_ID, listOf(MEDIA_A, MEDIA_B)) { added = true }
-        viewModel.state.await { !it.working }
+        viewModel.add(ALBUM_ID, listOf(MEDIA_A, MEDIA_B))
+        val state = viewModel.state.await { it.added }
 
-        assertTrue(added)
-        assertEquals(null, viewModel.state.value.addFailure)
+        assertFalse(state.working)
+        assertEquals(null, state.addFailure)
     }
 
     @Test
-    fun `a failed add keeps the failure and does not call onAdded`() {
+    fun `a failed add keeps the failure and is not reported as added`() {
         server.enqueue(errorResponse(404))
 
-        viewModel.add(ALBUM_ID, listOf(MEDIA_A)) { added = true }
+        viewModel.add(ALBUM_ID, listOf(MEDIA_A))
         val state = viewModel.state.await { !it.working }
 
-        assertFalse(added)
+        assertFalse(state.added)
         assertEquals(AlbumFailure.NotFound, state.addFailure)
     }
 
@@ -62,22 +64,57 @@ class AddToAlbumViewModelTest {
         server.enqueue(errorResponse(500))
         server.enqueue(MockResponse().setResponseCode(204))
 
-        viewModel.createAndAdd("Summer", listOf(MEDIA_A), onCreated = { created = true }, onAdded = { added = true })
+        viewModel.createAndAdd("Summer", listOf(MEDIA_A))
         val failed = viewModel.state.await { !it.working }
 
-        assertTrue(created)
-        assertFalse(added)
+        assertEquals(ALBUM_ID, failed.createdAlbumId)
+        assertFalse(failed.added)
         assertEquals(AlbumFailure.Server, failed.addFailure)
         assertEquals(listOf(ALBUM_ID), failed.albums?.map { it.id })
 
-        viewModel.add(ALBUM_ID, listOf(MEDIA_A)) { added = true }
-        viewModel.state.await { !it.working && it.addFailure == null }
+        // A screen recreated by a rotation can ask to create again; the state already knows the album.
+        viewModel.createAndAdd("Summer", listOf(MEDIA_A))
+        viewModel.state.await { it.added }
 
-        assertTrue(added)
         assertEquals(
             listOf("POST /api/v1/albums", "POST /api/v1/albums/$ALBUM_ID/media", "POST /api/v1/albums/$ALBUM_ID/media"),
             requests(),
         )
+    }
+
+    @Test
+    fun `the created and added outcomes stay in the state until the dialog is reset`() {
+        server.enqueue(albumResponse(code = 201))
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        viewModel.createAndAdd("Summer", listOf(MEDIA_A))
+        val done = viewModel.state.await { it.added }
+
+        assertEquals(ALBUM_ID, done.createdAlbumId)
+
+        viewModel.reset()
+
+        assertEquals(AddToAlbumUiState(), viewModel.state.value)
+    }
+
+    @Test
+    fun `resetting while the list loads drops the late answer`() {
+        server.enqueue(
+            MockResponse().setBody("""{"albums":[]}""").setBodyDelay(300, TimeUnit.MILLISECONDS),
+        )
+
+        viewModel.load()
+        server.takeRequest()
+        viewModel.reset()
+        // Waits for the cancelled load to finish; had it not been cancelled it would finish with the late answer.
+        runBlocking {
+            viewModel.viewModelScope.coroutineContext[Job]
+                ?.children
+                ?.toList()
+                ?.forEach { it.join() }
+        }
+
+        assertNull(viewModel.state.value.albums)
     }
 
     private fun requests() = (1..server.requestCount).map { server.takeRequest().let { "${it.method} ${it.path}" } }

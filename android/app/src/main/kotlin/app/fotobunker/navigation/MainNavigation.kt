@@ -10,6 +10,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import app.fotobunker.admin.AdminRoute
 import app.fotobunker.albums.AlbumDetailRoute
+import app.fotobunker.albums.AlbumDetailViewModel
 import app.fotobunker.albums.AlbumsRoute
 import app.fotobunker.library.LibraryRoute
 import app.fotobunker.library.LibraryViewModel
@@ -88,20 +90,38 @@ fun MainNavigation(onSignOut: () -> Unit) {
             composable<Library> { LibraryRoute(onOpen = { navController.navigate(Viewer(it)) }) }
             composable<Upload> { UploadRoute() }
             composable<Albums> { AlbumsRoute(onOpen = { navController.navigate(AlbumDetail(it)) }) }
-            composable<AlbumDetail> {
+            composable<AlbumDetail> { entry ->
                 AlbumDetailRoute(onBack = { navController.popBackStack() }, onOpenMedia = { mediaId ->
-                    navController.navigate(Viewer(mediaId))
+                    navController.navigate(Viewer(mediaId, albumId = entry.toRoute<AlbumDetail>().albumId))
                 })
             }
             composable<Viewer> { entry ->
-                // The viewer pages through the same timeline as the grid, so it shares the grid's view model.
-                val library: LibraryViewModel = hiltViewModel(remember(entry) { navController.getBackStackEntry<Library>() })
-                ViewerRoute(
-                    mediaId = entry.toRoute<Viewer>().mediaId,
-                    items = library.items,
-                    onDeleted = library::itemDeleted,
-                    onClose = { navController.popBackStack() },
-                )
+                // The viewer pages through the same list as the screen it was opened from, so it shares that screen's view model.
+                val route = entry.toRoute<Viewer>()
+                val albumId = route.albumId
+                if (albumId == null) {
+                    val library: LibraryViewModel = hiltViewModel(remember(entry) { navController.getBackStackEntry<Library>() })
+                    ViewerRoute(
+                        mediaId = route.mediaId,
+                        items = library.items,
+                        onDeleted = library::itemDeleted,
+                        onClose = { navController.popBackStack() },
+                    )
+                } else {
+                    // The album screen can be gone (for instance after the process was restored on the viewer).
+                    val albumEntry = remember(entry) { runCatching { navController.getBackStackEntry(AlbumDetail(albumId)) }.getOrNull() }
+                    if (albumEntry == null) {
+                        LaunchedEffect(Unit) { navController.popBackStack() }
+                    } else {
+                        val album: AlbumDetailViewModel = hiltViewModel(albumEntry)
+                        ViewerRoute(
+                            mediaId = route.mediaId,
+                            items = album.items,
+                            onDeleted = album::itemDeleted,
+                            onClose = { navController.popBackStack() },
+                        )
+                    }
+                }
             }
             composable<Settings> {
                 SettingsRoute(

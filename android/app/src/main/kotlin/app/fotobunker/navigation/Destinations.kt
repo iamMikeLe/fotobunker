@@ -13,8 +13,10 @@ import kotlinx.serialization.Serializable
     val albumId: String,
 )
 
+/** [albumId] is set when the viewer was opened from an album, so it pages through that album and not the library. */
 @Serializable data class Viewer(
     val mediaId: String,
+    val albumId: String? = null,
 )
 
 @Serializable data object Settings

@@ -74,7 +74,7 @@ fun AlbumDetailScreen(
                 SelectionAction(stringResource(R.string.album_remove_items), actions.onRemove, enabled = !state.working)
             }
         } else {
-            AlbumTopBar(state.album, actions)
+            AlbumTopBar(state.album, state.working, actions)
         }
         state.actionFailure?.let { FailureRow(it, actions.onDismissFailure) }
         if (state.loadFailure == AlbumFailure.NotFound) {
@@ -99,6 +99,7 @@ fun AlbumDetailScreen(
 @Composable
 private fun AlbumTopBar(
     album: AlbumSummary?,
+    working: Boolean,
     actions: AlbumDetailActions,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -133,6 +134,7 @@ private fun AlbumTopBar(
                 ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.album_rename_title)) },
+                        enabled = !working,
                         onClick = {
                             menuOpen = false
                             actions.onRename()
@@ -140,6 +142,7 @@ private fun AlbumTopBar(
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.album_delete)) },
+                        enabled = !working,
                         onClick = {
                             menuOpen = false
                             actions.onDelete()
