@@ -109,8 +109,10 @@ describe("routes that are not built yet", () => {
       message: expect.any(String) as unknown,
     });
   });
+});
 
-  it("answer 501 for a tus chunk upload", async () => {
+describe("tus chunk upload", () => {
+  it("accepts the chunk content type and answers 404 for an unknown upload", async () => {
     const { app, adminAuthorization } = await start();
     const authorization = await adminAuthorization();
     const response = await app.inject({
@@ -124,7 +126,7 @@ describe("routes that are not built yet", () => {
       },
       payload: "chunk",
     });
-    expect(response.statusCode).toBe(501);
+    expect(response.statusCode).toBe(404);
   });
 });
 
@@ -288,7 +290,7 @@ describe("byte counts", () => {
 describe("duplicate check", () => {
   const sha256 = "a".repeat(64);
 
-  it("reaches the 501 stub for a valid checksum", async () => {
+  it("answers a valid checksum with no media id when the file is unknown", async () => {
     const { app, adminAuthorization } = await start();
     const authorization = await adminAuthorization();
     const response = await app.inject({
@@ -296,7 +298,8 @@ describe("duplicate check", () => {
       url: `/api/v1/media/check?sha256=${sha256}`,
       headers: { authorization },
     });
-    expect(response.statusCode).toBe(501);
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ mediaId: null });
   });
 
   it("answers 400 for a checksum that is not 64 lowercase hex characters", async () => {

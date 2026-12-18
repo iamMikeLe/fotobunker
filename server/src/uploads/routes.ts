@@ -1,5 +1,13 @@
-import { authenticatedErrors, ErrorResponse, notImplemented } from "../api/errors.js";
+import { Metadata } from "@tus/utils";
+import { NodeRequest } from "srvx/node";
+import type { FastifyReply, FastifyRequest } from "fastify";
+import { HttpError, authenticatedErrors, ErrorResponse } from "../api/errors.js";
 import type { RoutePlugin } from "../api/plugin.js";
+import { signedInUser } from "../api/signed-in-user.js";
+import { createMediaStore } from "../media/store.js";
+import { parseUploadMetadata } from "./metadata.js";
+import { fitsQuota } from "./quota.js";
+import { relayTusResponse } from "./relay.js";
 import {
   ChunkAccepted,
   ChunkBody,
@@ -10,15 +18,56 @@ import {
   UploadOffset,
   UploadParameters,
 } from "./schemas.js";
+import { checkedUploadIds, createTusServer, uploadOwners } from "./tus.js";
 
 const tusContentType = "application/offset+octet-stream";
+const tusIdPattern = /^[0-9a-f]{32}$/;
+const cleanupIntervalMs = 60 * 60 * 1000;
 
 export const uploadRoutes: RoutePlugin = (app, _options, done) => {
-  // The tus server replaces these stubs; until then the chunk body is left unread and
-  // handed on as an empty string so the binary body schema still validates.
+  const { server: tus, unfinishedBytes } = createTusServer(app);
+  const mediaStore = createMediaStore(app.database);
+  let cleanupTimer: NodeJS.Timeout | undefined;
+
+  // tus reads the chunk itself. Every other body type is refused unread (415), so nothing is
+  // buffered before the owner is checked; a request without a body needs no parser.
+  app.removeAllContentTypeParsers();
+  // The body is left unread here and handed on as an empty string so the binary body schema still validates.
   app.addContentTypeParser(tusContentType, (_request, _payload, parsed) => {
     parsed(null, "");
   });
+
+  app.addHook("onReady", async () => {
+    await tus.cleanUpExpiredUploads();
+    cleanupTimer = setInterval(() => {
+      tus.cleanUpExpiredUploads().catch((error: unknown) => {
+        app.log.error({ err: error }, "removing expired uploads failed");
+      });
+    }, cleanupIntervalMs);
+    cleanupTimer.unref();
+  });
+  app.addHook("onClose", () => {
+    clearInterval(cleanupTimer);
+  });
+
+  /** Lets tus handle the request and sends its answer, errors in the error shape. */
+  async function handOver(request: FastifyRequest, reply: FastifyReply) {
+    const response = await tus.handleWeb(new NodeRequest({ req: request.raw, res: reply.raw }));
+    return relayTusResponse(reply, response, (details) => {
+      app.log.error({ details }, "upload request failed");
+    });
+  }
+
+  /** Throws a 404 unless the upload exists and the signed-in user started it. */
+  async function requireOwnUpload(request: FastifyRequest, id: string): Promise<void> {
+    const upload = tusIdPattern.test(id)
+      ? await tus.datastore.getUpload(id).catch(() => undefined)
+      : undefined;
+    if (upload?.metadata?.["user_id"] !== signedInUser(request).id) {
+      throw new HttpError(404, "No such upload");
+    }
+    checkedUploadIds.set(request.raw, id);
+  }
 
   app.post(
     "/uploads",
@@ -31,7 +80,33 @@ export const uploadRoutes: RoutePlugin = (app, _options, done) => {
         response: { 201: UploadCreated, 413: ErrorResponse, ...authenticatedErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request, reply) => {
+      const user = signedInUser(request);
+      // Concatenation and deferred lengths are not part of the contract.
+      if (
+        request.headers["upload-concat"] !== undefined ||
+        request.headers["upload-defer-length"] !== undefined
+      ) {
+        throw new HttpError(400, "Upload-Concat and Upload-Defer-Length are not supported");
+      }
+      const declaredBytes = Number(request.headers["upload-length"]);
+      if (declaredBytes > app.config.uploadLimitBytes) {
+        throw new HttpError(413, "The file is larger than the server accepts");
+      }
+      let raw: Record<string, string | null>;
+      try {
+        raw = Metadata.parse(request.headers["upload-metadata"]);
+      } catch {
+        throw new HttpError(400, "Upload-Metadata is not valid tus metadata");
+      }
+      parseUploadMetadata(raw);
+      const usedBytes = (await mediaStore.usedBytes(user.id)) + (await unfinishedBytes(user.id));
+      if (!fitsQuota({ quotaBytes: user.quotaBytes, usedBytes, incomingBytes: declaredBytes })) {
+        throw new HttpError(413, "The file does not fit in your quota");
+      }
+      uploadOwners.set(request.raw, user.id);
+      return handOver(request, reply);
+    },
   );
 
   app.head(
@@ -43,12 +118,17 @@ export const uploadRoutes: RoutePlugin = (app, _options, done) => {
         tags: ["uploads"],
         operationId: "getUploadOffset",
         summary: "How many bytes of the upload the server has (tus offset)",
+        description:
+          "Unfinished uploads are removed 24 hours after they were created. A 404 or 410 answer after the whole file was sent means the upload is gone: call `GET /media/check?sha256=`; when it returns a `mediaId` the file is done, otherwise start the upload again.",
         params: UploadParameters,
         headers: OffsetHeaders,
         response: { 200: UploadOffset, 404: ErrorResponse, ...authenticatedErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request, reply) => {
+      await requireOwnUpload(request, request.params.id);
+      return handOver(request, reply);
+    },
   );
 
   app.patch(
@@ -58,6 +138,8 @@ export const uploadRoutes: RoutePlugin = (app, _options, done) => {
         tags: ["uploads"],
         operationId: "uploadChunk",
         summary: "Send the next chunk (tus patch)",
+        description:
+          "The last chunk is answered only after the server has checked the whole file (size, type and SHA-256) and filed it, which takes longer for large files. A failed check removes the upload (413, 415 or 422); an unexpected server error (500) keeps it, and sending the final offset again with an empty chunk retries the completion.",
         params: UploadParameters,
         headers: ChunkHeaders,
         consumes: [tusContentType],
@@ -66,11 +148,17 @@ export const uploadRoutes: RoutePlugin = (app, _options, done) => {
           204: ChunkAccepted,
           404: ErrorResponse,
           409: ErrorResponse,
+          413: ErrorResponse,
+          415: ErrorResponse,
+          422: ErrorResponse,
           ...authenticatedErrors,
         },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request, reply) => {
+      await requireOwnUpload(request, request.params.id);
+      return handOver(request, reply);
+    },
   );
   done();
 };

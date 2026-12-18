@@ -791,7 +791,7 @@ paths:
           description: tus protocol version
         - schema:
             type: string
-            pattern: ^[0-9]+$
+            pattern: ^(0|[1-9][0-9]*)$
           in: header
           name: upload-length
           required: true
@@ -801,8 +801,12 @@ paths:
           in: header
           name: upload-metadata
           required: true
-          description: "tus metadata: comma-separated `key base64value` pairs. Keys:
-            sha256, mime, takenAt, preset, originalBytes."
+          description: "tus metadata: comma-separated `key base64value` pairs. Required:
+            `sha256` (lowercase hex), `taken_at` (ISO 8601 with an offset or Z,
+            never local time without one), `kind` (photo or video), `mime`,
+            `width`, `height`, `original_bytes`. Optional: `timezone` (IANA
+            name), `duration_ms`, `hdr` (true or false), `preset`, `latitude`
+            and `longitude` (both or neither). Other keys are ignored."
       responses:
         "201":
           description: Upload created; the Location header holds its URL
@@ -844,6 +848,10 @@ paths:
       summary: How many bytes of the upload the server has (tus offset)
       tags:
         - uploads
+      description: "Unfinished uploads are removed 24 hours after they were created. A
+        404 or 410 answer after the whole file was sent means the upload is
+        gone: call `GET /media/check?sha256=`; when it returns a `mediaId` the
+        file is done, otherwise start the upload again."
       parameters:
         - schema:
             type: string
@@ -903,6 +911,11 @@ paths:
       summary: Send the next chunk (tus patch)
       tags:
         - uploads
+      description: The last chunk is answered only after the server has checked the
+        whole file (size, type and SHA-256) and filed it, which takes longer for
+        large files. A failed check removes the upload (413, 415 or 422); an
+        unexpected server error (500) keeps it, and sending the final offset
+        again with an empty chunk retries the completion.
       requestBody:
         required: true
         content:
@@ -929,19 +942,24 @@ paths:
           description: tus protocol version
         - schema:
             type: string
-            pattern: ^[0-9]+$
+            pattern: ^(0|[1-9][0-9]*)$
           in: header
           name: upload-offset
           required: true
           description: Bytes already stored
       responses:
         "204":
-          description: Chunk stored
+          description: Chunk stored. After the last chunk the file is checked and filed.
           headers:
             Upload-Offset:
               schema:
                 type: string
               description: Bytes stored after this chunk
+            Media-Id:
+              schema:
+                type: string
+              description: "After the last chunk: the id of the new media, or of the existing
+                one when the user already had the file"
             Tus-Resumable:
               schema:
                 type: string
@@ -964,6 +982,24 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "415":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
           description: The one error shape every route uses
           content:
             application/json:

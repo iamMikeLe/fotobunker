@@ -22,6 +22,8 @@ import { presetRoutes } from "./presets/routes.js";
 import { createMediaHandlers } from "./processing/media-jobs.js";
 import { createJobQueue, type JobQueue } from "./processing/queue.js";
 import { createLocalDiskStorage } from "./storage/local-disk.js";
+import type { Storage } from "./storage/storage.js";
+import { removeStaleTemporaryFiles } from "./storage/stale-temporary-files.js";
 import { storageRoutes } from "./storage/routes.js";
 import { uploadRoutes } from "./uploads/routes.js";
 import { userRoutes } from "./users/routes.js";
@@ -33,6 +35,8 @@ declare module "fastify" {
     auth: AuthService;
     /** Background work: thumbnails and video posters. */
     jobQueue: JobQueue;
+    /** Where the library files and thumbnails are kept. */
+    storage: Storage;
   }
 }
 
@@ -60,9 +64,11 @@ export function buildApp(config: Config) {
   app.decorate("auth", authService);
   app.decorateRequest("auth", undefined);
   const temporaryDirectory = join(config.dataDirectory, "cache", ".tmp");
+  const storage = createLocalDiskStorage(config.dataDirectory);
+  app.decorate("storage", storage);
   const jobQueue = createJobQueue({
     database,
-    handlers: createMediaHandlers(createLocalDiskStorage(config.dataDirectory), temporaryDirectory),
+    handlers: createMediaHandlers(storage, temporaryDirectory),
   });
   app.decorate("jobQueue", jobQueue);
   app.addHook("onReady", () => migrateDatabase(database));
@@ -73,6 +79,7 @@ export function buildApp(config: Config) {
   app.addHook("onReady", async () => {
     // Leftovers of a job that was killed mid-way
     await rm(temporaryDirectory, { recursive: true, force: true });
+    await removeStaleTemporaryFiles(config.dataDirectory);
     await jobQueue.start();
   });
   // Closing runs the hooks in reverse order: the queue stops before the database closes.

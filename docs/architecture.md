@@ -49,8 +49,10 @@ phone: timeline and viewer <- authenticated routes serve thumbnails and files
 5. The app lists the media in a timeline, newest first, and fetches thumbnails, previews and files from
    the server. Deleted items go to a trash and stay there for 30 days.
 
-The upload path is not live yet: `POST`, `HEAD` and `PATCH` on `/api/v1/uploads` answer "not
-implemented", so steps 2 to 4 describe how it will work.
+When the last chunk arrives, the server checks the size, the type (read from the file's bytes) and the
+SHA-256 before it files the file, so that answer can take a while for a large file. A file the user
+already has is not stored twice; the existing media is returned. Unfinished uploads are removed 24
+hours after they were created.
 
 ## Who can do what
 

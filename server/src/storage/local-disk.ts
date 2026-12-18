@@ -29,9 +29,18 @@ export function createLocalDiskStorage(dataDirectory: string): Storage {
 
   return {
     async write(key, content) {
-      const path = await locate(key);
-      await mkdir(dirname(path), { recursive: true });
-      await assertNoSymlinkEscape(dataDirectory, path);
+      // The stream can fail while the folders are checked, before pipeline listens; an error with
+      // no listener would crash the process. pipeline still sees the failure on the stream.
+      content.on("error", () => undefined);
+      let path: string;
+      try {
+        path = await locate(key);
+        await mkdir(dirname(path), { recursive: true });
+        await assertNoSymlinkEscape(dataDirectory, path);
+      } catch (error) {
+        content.destroy();
+        throw error;
+      }
       const temporaryPath = `${path}.${randomUUID()}.tmp`;
       try {
         await pipeline(
