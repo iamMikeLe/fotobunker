@@ -13,6 +13,21 @@
     <string name="placeholder_coming_soon">Coming soon</string>
     <string name="settings_sign_out">Sign out</string>
 
+    <string name="library_storage_saved">%1$s saved by optimising</string>
+    <string name="library_storage_used">%1$s used</string>
+    <string name="library_storage_used_of_quota">%1$s of %2$s</string>
+    <string name="library_storage_before_after">%1$s on the server · was %2$s</string>
+    <string name="library_empty_title">No photos yet</string>
+    <string name="library_empty_body">Photos and videos you upload show up here.</string>
+    <string name="library_error_title">Can\'t load your library</string>
+    <string name="library_error_body">Check your connection and try again.</string>
+    <string name="library_retry">Try again</string>
+    <string name="library_loading_more">Loading more</string>
+    <string name="library_no_preview">No preview</string>
+    <string name="library_item_photo">Photo, %1$s</string>
+    <string name="library_item_video">Video, %1$s long, %2$s</string>
+    <string name="library_open_item">Open</string>
+
     <string name="sign_in_tagline">Your photos and videos, on your own server.</string>
     <string name="sign_in_server">Server</string>
     <string name="sign_in_username">Username</string>

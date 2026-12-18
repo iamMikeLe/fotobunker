@@ -1,0 +1,145 @@
+package app.fotobunker.library
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.fotobunker.R
+import app.fotobunker.theme.FotobunkerTheme
+import coil3.ImageLoader
+import coil3.compose.AsyncImage
+import coil3.network.HttpException
+import coil3.request.ImageRequest
+import kotlinx.coroutines.delay
+import java.time.ZoneId
+import kotlin.math.absoluteValue
+
+// The design's badge is black at 60% in every theme: it sits on a photo, not on a themed surface.
+private val BADGE_SCRIM = Color.Black.copy(alpha = 0.6f)
+
+/** One square tile: the thumbnail, a placeholder while the server builds it, or a static "no preview" tile. */
+@Composable
+fun Thumbnail(
+    item: TimelineItem,
+    serverAddress: String?,
+    imageLoader: ImageLoader,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FotobunkerTheme.colors
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val date = formatTakenDate(item, ZoneId.systemDefault(), locale)
+    val description =
+        if (item.isVideo) {
+            stringResource(R.string.library_item_video, formatDuration(item.durationMillis ?: 0), date)
+        } else {
+            stringResource(R.string.library_item_photo, date)
+        }
+    var attempt by remember(item.id) { mutableIntStateOf(0) }
+    var failure by remember(item.id) { mutableStateOf<ThumbnailFailure?>(null) }
+    // Waits as the server asked, then loads again; the key below rebuilds the image request.
+    LaunchedEffect(failure) {
+        val retry = failure as? ThumbnailFailure.RetryLater ?: return@LaunchedEffect
+        delay(retry.delayMillis)
+        attempt += 1
+        failure = null
+    }
+    Box(
+        modifier
+            .aspectRatio(1f)
+            .clip(FotobunkerTheme.thumbShape)
+            .background(colors.tiles[item.id.hashCode().absoluteValue % colors.tiles.size])
+            .clickable(onClickLabel = stringResource(R.string.library_open_item), role = Role.Button, onClick = onOpen)
+            .semantics { contentDescription = description },
+    ) {
+        if (failure == ThumbnailFailure.NoPreview) {
+            NoPreviewTile()
+        } else if (serverAddress != null) {
+            key(attempt) {
+                AsyncImage(
+                    model =
+                        ImageRequest
+                            .Builder(context)
+                            .data("$serverAddress/api/v1/media/${item.id}/thumb")
+                            .build(),
+                    contentDescription = null,
+                    imageLoader = imageLoader,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize(),
+                    onError = { state ->
+                        val error = state.result.throwable as? HttpException
+                        failure = thumbnailFailure(error?.response?.code, error?.response?.headers?.get("Retry-After"), attempt)
+                    },
+                )
+            }
+        }
+        if (item.isVideo) VideoBadge(item.durationMillis, Modifier.align(Alignment.BottomEnd).padding(6.dp))
+    }
+}
+
+@Composable
+private fun NoPreviewTile() {
+    val colors = FotobunkerTheme.colors
+    Column(
+        Modifier.fillMaxSize().background(colors.surfaceMuted).padding(4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(painterResource(R.drawable.ic_info), contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(20.dp))
+        Text(stringResource(R.string.library_no_preview), fontSize = 11.sp, color = colors.textMuted, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun VideoBadge(
+    durationMillis: Long?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FotobunkerTheme.colors
+    Row(
+        modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(BADGE_SCRIM)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .clearAndSetSemantics {},
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_play), contentDescription = null, tint = colors.onTile, modifier = Modifier.size(9.dp))
+        if (durationMillis != null) Text(formatDuration(durationMillis), fontSize = 11.sp, color = colors.onTile)
+    }
+}
