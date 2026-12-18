@@ -67,11 +67,16 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     sourceSets {
         getByName("main").java.srcDir("src/main/kotlin")
         getByName("test").java.srcDir("src/test/kotlin")
+    }
+
+    testOptions {
+        unitTests.all { it.systemProperty("themeCss", rootDir.resolve("../docs/design/theme.css").canonicalPath) }
     }
 
     lint {
@@ -108,6 +113,9 @@ dependencies {
     implementation(libs.androidx.hilt.navigation.compose)
     implementation(libs.androidx.hilt.work)
     ksp(libs.hilt.compiler)
+    // Hilt 2.61 reads Kotlin metadata up to 2.4; Kotlin is 2.5, so the processors need the newer reader.
+    ksp(libs.kotlin.metadata.jvm)
+    annotationProcessor(libs.kotlin.metadata.jvm)
     ksp(libs.androidx.hilt.compiler)
 
     implementation(libs.androidx.room.runtime)
