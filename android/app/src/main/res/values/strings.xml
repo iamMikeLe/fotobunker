@@ -12,6 +12,69 @@
     <string name="title_admin">Admin</string>
     <string name="placeholder_coming_soon">Coming soon</string>
     <string name="settings_sign_out">Sign out</string>
+    <string name="back">Back</string>
+    <string name="settings_optimisation">Optimisation</string>
+    <string name="settings_server_default">Server default: %1$s</string>
+    <string name="settings_presets_offline">Can\'t reach the server for the preset list. Your choice is still saved.</string>
+    <string name="settings_backup">Backup</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_sand">Sand</string>
+    <string name="settings_storage">Storage</string>
+    <string name="settings_storage_unavailable">Storage figures need a connection to the server.</string>
+    <string name="settings_trash_detail">Deleted photos and videos stay for 30 days</string>
+    <string name="settings_admin">Admin</string>
+    <string name="settings_admin_users">Users and server</string>
+    <string name="settings_admin_detail">Accounts, quotas, default preset and server storage</string>
+
+    <string name="trash_explanation">Deleted photos and videos stay here for 30 days, then the server removes them for good.</string>
+    <string name="trash_empty">The trash is empty.</string>
+    <string name="trash_error">Can\'t load the trash. Check your connection and try again.</string>
+    <string name="trash_restore">Restore</string>
+    <string name="trash_restore_failed">Couldn\'t restore that item. Try again.</string>
+    <plurals name="trash_days_left">
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
+    </plurals>
+
+    <string name="admin_error_admins_only">Admins only. Your account can\'t manage users or the server.</string>
+    <string name="admin_error_conflict">That can\'t be done: the username is taken, or it would leave the server without an active admin.</string>
+    <string name="admin_error_invalid">The server didn\'t accept those values. Check the username, password and quota.</string>
+    <string name="admin_error_server">The server couldn\'t do that. Try again in a moment.</string>
+    <string name="admin_error_unreachable">Can\'t reach the server. Check your connection and try again.</string>
+    <string name="admin_server_storage">Server storage</string>
+    <string name="preset_photos">Photos %1$s</string>
+    <string name="preset_photos_size">%1$d px · WebP %2$d</string>
+    <string name="preset_photos_full">Full size · WebP %1$d</string>
+    <string name="preset_hdr">HDR photos Ultra HDR JPEG %1$d</string>
+    <string name="preset_videos">Videos %1$dp · HEVC · %2$s Mbps</string>
+    <string name="admin_default_preset">Default preset</string>
+    <string name="preset_space_saver">Space saver</string>
+    <string name="preset_balanced">Balanced</string>
+    <string name="preset_high_quality">High quality</string>
+    <string name="admin_users">Users</string>
+    <string name="admin_add_user">Add user</string>
+    <string name="admin_add">Add</string>
+    <string name="admin_save">Save</string>
+    <string name="admin_reset">Reset</string>
+    <string name="admin_username">Username</string>
+    <string name="admin_username_rules">Lowercase letters, digits, dots, dashes and underscores</string>
+    <string name="admin_password">Password</string>
+    <string name="admin_password_rules">At least %1$d characters</string>
+    <string name="admin_quota_gigabytes">Quota in GB</string>
+    <string name="admin_quota_empty_means_no_limit">Leave empty for no limit</string>
+    <string name="admin_quota_for">Quota for %1$s</string>
+    <string name="admin_reset_password_for">New password for %1$s</string>
+    <string name="admin_reset_password_note">The user is signed out everywhere.</string>
+    <string name="admin_role_admin">Admin</string>
+    <string name="admin_disabled">Disabled</string>
+    <string name="admin_used_no_limit">%1$s used, no limit</string>
+    <string name="admin_enable">Enable</string>
+    <string name="admin_disable">Disable</string>
+    <string name="admin_reset_password">Reset password</string>
+    <string name="admin_change_quota">Quota</string>
 
     <string name="library_storage_saved">%1$s saved by optimising</string>
     <string name="library_storage_used">%1$s used</string>
@@ -72,6 +135,48 @@
     <string name="upload_backup_denied">Auto-backup needs access to your photos and videos.</string>
     <string name="upload_backup_partial">Only the photos you shared with Fotobunker are backed up. Allow all photos in the app settings to back up everything.</string>
     <string name="upload_backup_open_settings">Open app settings</string>
+    <string name="free_space_title">Free up space on this phone</string>
+    <plurals name="free_space_summary">
+        <item quantity="one">%1$d photo or video (%2$s) is on your server. You can remove it from this phone.</item>
+        <item quantity="other">%1$d photos and videos (%2$s) are on your server. You can remove them from this phone.</item>
+    </plurals>
+    <string name="free_space_smaller_note">Photos and videos that were made smaller before upload stay on your server in the smaller version. What is removed here is the full-size original on this phone.</string>
+    <string name="free_space_action">Free up space</string>
+    <string name="free_space_checking">Checking with your server: %1$d%%</string>
+    <string name="free_space_confirm_title">Remove from this phone?</string>
+    <plurals name="free_space_confirm_body">
+        <item quantity="one">%1$d item (%2$s) is on your server and unchanged on this phone. Your phone will ask you to confirm.</item>
+        <item quantity="other">%1$d items (%2$s) are on your server and unchanged on this phone. Your phone will ask you to confirm.</item>
+    </plurals>
+    <plurals name="free_space_skipped">
+        <item quantity="one">%1$d item stays on the phone: the server could not confirm it, or it changed after the upload.</item>
+        <item quantity="other">%1$d items stay on the phone: the server could not confirm them, or they changed after the upload.</item>
+    </plurals>
+    <string name="free_space_needs_location">Allow location access so Fotobunker can check the full original. Without it, some files are left on the phone.</string>
+    <string name="free_space_trash_note">Moving to the trash keeps them for about 30 days, but the space only comes back once the trash is emptied.</string>
+    <string name="free_space_delete">Delete from phone</string>
+    <string name="free_space_trash">Move to trash</string>
+    <string name="free_space_cancel">Cancel</string>
+    <string name="free_space_ok">OK</string>
+    <string name="free_space_none">Nothing to remove. Everything on this phone is either not uploaded yet or already removed.</string>
+    <plurals name="free_space_none_skipped">
+        <item quantity="one">Nothing was removed. %1$d item stays on the phone because the server could not confirm it or it changed after the upload.</item>
+        <item quantity="other">Nothing was removed. %1$d items stay on the phone because the server could not confirm them or they changed after the upload.</item>
+    </plurals>
+    <string name="free_space_unavailable">Couldn\'t reach your server, so nothing was removed. Check your connection and try again.</string>
+    <string name="free_space_nothing_removed">Nothing was removed.</string>
+    <plurals name="free_space_freed">
+        <item quantity="one">Freed %1$s by removing %2$d item from this phone.</item>
+        <item quantity="other">Freed %1$s by removing %2$d items from this phone.</item>
+    </plurals>
+    <plurals name="free_space_trashed">
+        <item quantity="one">Moved %1$d item (%2$s) to the trash. The space comes back once the trash is emptied.</item>
+        <item quantity="other">Moved %1$d items (%2$s) to the trash. The space comes back once the trash is emptied.</item>
+    </plurals>
+    <plurals name="free_space_kept">
+        <item quantity="one">%1$d item is still on the phone.</item>
+        <item quantity="other">%1$d items are still on the phone.</item>
+    </plurals>
     <string name="upload_video_preview">Video</string>
     <string name="upload_notification_channel">Uploads</string>
     <string name="upload_notification_title">Uploading photos and videos</string>

@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import app.fotobunker.upload.freespace.FreeableTotals
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -67,4 +68,24 @@ interface UploadDao {
 
     @Query("DELETE FROM upload_item WHERE status IN ('DONE', 'DUPLICATE')")
     suspend fun clearFinished()
+
+    /** How much the "Free up space" card can talk about, before the files are checked. */
+    @Query(
+        "SELECT COUNT(*) AS count, COALESCE(SUM(originalBytes), 0) AS bytes FROM upload_item WHERE $FREEABLE_WHERE",
+    )
+    fun observeFreeable(): Flow<FreeableTotals>
+
+    /** Finished items whose phone copy could be removed; each is checked again before it is offered. */
+    @Query("SELECT * FROM upload_item WHERE $FREEABLE_WHERE ORDER BY id")
+    suspend fun freeable(): List<UploadItem>
+
+    @Query("UPDATE upload_item SET phoneCopyRemoved = 1 WHERE id = :id")
+    suspend fun markPhoneCopyRemoved(id: Long)
+
+    @Query("UPDATE upload_item SET phoneCopyTrashed = 1 WHERE id = :id")
+    suspend fun markPhoneCopyTrashed(id: Long)
 }
+
+/** The query side of `UploadItem.isFreeable`; keep the two in step. */
+private const val FREEABLE_WHERE =
+    "status IN ('DONE', 'DUPLICATE') AND phoneCopyRemoved = 0 AND phoneCopyTrashed = 0 AND sha256 IS NOT NULL AND sourceUri LIKE 'content://media/external%'"

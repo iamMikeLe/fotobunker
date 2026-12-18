@@ -54,7 +54,8 @@ fun Thumbnail(
     imageLoader: ImageLoader,
     /** Goes up on every refresh; a thumbnail that failed on the network or the server then loads again. */
     refreshGeneration: Int,
-    onOpen: () -> Unit,
+    /** Null for a tile that only shows the picture, such as one in the trash. */
+    onOpen: (() -> Unit)?,
     modifier: Modifier = Modifier,
     /** True while any tile in the grid is selected: a tap then toggles instead of opening. */
     selecting: Boolean = false,
@@ -94,19 +95,26 @@ fun Thumbnail(
             .aspectRatio(1f)
             .clip(FotobunkerTheme.thumbShape)
             .background(colors.tiles[item.id.hashCode().absoluteValue % colors.tiles.size])
-            .combinedClickable(
-                onClickLabel =
-                    stringResource(
-                        when {
-                            !selecting -> R.string.library_open_item
-                            selected -> R.string.selection_deselect
-                            else -> R.string.selection_select
-                        },
-                    ),
-                role = Role.Button,
-                onLongClickLabel = onToggleSelect?.let { stringResource(R.string.selection_select) },
-                onLongClick = onToggleSelect,
-                onClick = if (selecting && onToggleSelect != null) onToggleSelect else onOpen,
+            // A tile with no way to open or select it, such as one in the trash, is only a picture.
+            .then(
+                if (onOpen == null && onToggleSelect == null) {
+                    Modifier
+                } else {
+                    Modifier.combinedClickable(
+                        onClickLabel =
+                            stringResource(
+                                when {
+                                    !selecting -> R.string.library_open_item
+                                    selected -> R.string.selection_deselect
+                                    else -> R.string.selection_select
+                                },
+                            ),
+                        role = Role.Button,
+                        onLongClickLabel = onToggleSelect?.let { stringResource(R.string.selection_select) },
+                        onLongClick = onToggleSelect,
+                        onClick = if (selecting && onToggleSelect != null) onToggleSelect else onOpen ?: {},
+                    )
+                },
             ).semantics {
                 contentDescription = description
                 if (selecting) stateDescription = selectionState

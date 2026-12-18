@@ -69,7 +69,12 @@ class LibraryItemsTest {
             val session = Session(server.url("/").toString(), "access", "refresh", UUID.randomUUID(), Role.USER)
             val repository = TimelineRepository(ApiClientFactory(OkHttpClient(), ApiModule.provideJson()), InMemorySessionStore(session))
             val viewModel =
-                LibraryViewModel(repository, ImageLoader.Builder(RuntimeEnvironment.getApplication()).build(), SavedStateHandle())
+                LibraryViewModel(
+                    repository,
+                    LibraryRefresh(),
+                    ImageLoader.Builder(RuntimeEnvironment.getApplication()).build(),
+                    SavedStateHandle(),
+                )
             assertEquals(listOf(first, second), viewModel.items.asSnapshot().map { it.id })
             viewModel.itemDeleted(first)
             assertEquals(listOf(second), viewModel.items.asSnapshot().map { it.id })

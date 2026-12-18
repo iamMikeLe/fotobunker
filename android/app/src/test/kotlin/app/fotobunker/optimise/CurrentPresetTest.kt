@@ -13,7 +13,9 @@ class CurrentPresetTest {
 
     private var clock = 0L
 
-    private fun currentPreset() = CurrentPreset(store, { remote() }, { clock })
+    private var serverDefault = "balanced"
+
+    private fun currentPreset() = CurrentPreset(store, { PresetCatalog(remote(), serverDefault) }, { clock })
 
     @Test
     fun `uses the server's values for the selected preset and keeps the list for later`() =
@@ -24,7 +26,34 @@ class CurrentPresetTest {
 
             assertEquals("space_saver", preset.name)
             assertEquals(84, preset.photoWebpQuality)
-            assertEquals(fetched, store.cachedList)
+            assertEquals(PresetCatalog(fetched, "balanced"), store.cachedList)
+        }
+
+    @Test
+    fun `the server's default is used when nothing was selected, and remembered offline`() =
+        runTest {
+            serverDefault = "space_saver"
+            assertEquals("space_saver", currentPreset().get().name)
+
+            remote = { throw IOException("offline") }
+            assertEquals("space_saver", currentPreset().get().name)
+        }
+
+    @Test
+    fun `a server default the list does not have falls back to balanced`() =
+        runTest {
+            serverDefault = "gone"
+
+            assertEquals("balanced", currentPreset().get().name)
+        }
+
+    @Test
+    fun `a chosen preset beats the server's default`() =
+        runTest {
+            serverDefault = "space_saver"
+            store.selected = "high_quality"
+
+            assertEquals("high_quality", currentPreset().get().name)
         }
 
     @Test
@@ -109,13 +138,17 @@ class CurrentPresetTest {
 
 private class FakePresetStore : PresetStore {
     var selected: String? = null
-    var cachedList: List<OptimisePreset>? = null
+    var cachedList: PresetCatalog? = null
 
     override suspend fun selectedName() = selected
 
-    override suspend fun cachedPresets() = cachedList
+    override suspend fun setSelectedName(name: String) {
+        selected = name
+    }
 
-    override suspend fun cachePresets(presets: List<OptimisePreset>) {
-        cachedList = presets
+    override suspend fun cachedCatalog() = cachedList
+
+    override suspend fun cacheCatalog(catalog: PresetCatalog) {
+        cachedList = catalog
     }
 }

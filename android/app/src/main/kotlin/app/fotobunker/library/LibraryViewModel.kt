@@ -35,9 +35,12 @@ class LibraryViewModel
     @Inject
     constructor(
         private val repository: TimelineRepository,
+        libraryRefresh: LibraryRefresh,
         @ThumbnailImages val imageLoader: ImageLoader,
         savedStateHandle: SavedStateHandle,
     ) : ViewModel() {
+        val refreshVersion: StateFlow<Int> = libraryRefresh.version
+
         /** The photos picked for an album; kept across rotation, cleared once they are added. */
         val selection = TimelineSelection(savedStateHandle)
 

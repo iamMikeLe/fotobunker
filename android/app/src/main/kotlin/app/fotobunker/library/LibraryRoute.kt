@@ -2,6 +2,7 @@ package app.fotobunker.library
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +24,17 @@ fun LibraryRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val selected by viewModel.selection.ids.collectAsStateWithLifecycle()
     var refreshGeneration by remember { mutableIntStateOf(0) }
+    // Another screen (the trash) can ask for a refresh while this one is away; the number seen survives that.
+    val requested by viewModel.refreshVersion.collectAsStateWithLifecycle()
+    var seen by rememberSaveable { mutableIntStateOf(requested) }
+    LaunchedEffect(requested) {
+        if (requested != seen) {
+            seen = requested
+            refreshGeneration += 1
+            rows.refresh()
+            viewModel.refreshStorage()
+        }
+    }
     var choosingAlbum by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = selected.isNotEmpty()) { viewModel.selection.clear() }
     LibraryScreen(

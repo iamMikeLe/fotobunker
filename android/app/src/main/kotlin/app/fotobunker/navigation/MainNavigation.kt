@@ -13,8 +13,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -23,16 +25,19 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import app.fotobunker.admin.AdminScreen
+import app.fotobunker.admin.AdminRoute
 import app.fotobunker.albums.AlbumDetailRoute
 import app.fotobunker.albums.AlbumsRoute
 import app.fotobunker.library.LibraryRoute
 import app.fotobunker.library.LibraryViewModel
-import app.fotobunker.settings.SettingsScreen
+import app.fotobunker.settings.SettingsRoute
 import app.fotobunker.theme.FotobunkerTheme
-import app.fotobunker.trash.TrashScreen
+import app.fotobunker.trash.TrashRoute
 import app.fotobunker.upload.UploadRoute
 import app.fotobunker.viewer.ViewerRoute
+
+// Past this font scale the four labels no longer fit the bar, so it shows icons only.
+private const val ICONS_ONLY_FONT_SCALE = 1.3f
 
 /** The signed-in app: every route, and the bottom bar on the four top-level ones. */
 @Composable
@@ -41,6 +46,7 @@ fun MainNavigation(onSignOut: () -> Unit) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
     val onViewer = destination?.hasRoute(Viewer::class) == true
+    val iconsOnly = LocalConfiguration.current.fontScale > ICONS_ONLY_FONT_SCALE
     Scaffold(
         // The viewer draws under the system bars itself.
         contentWindowInsets = if (onViewer) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
@@ -57,8 +63,20 @@ fun MainNavigation(onSignOut: () -> Unit) {
                                     restoreState = true
                                 }
                             },
-                            icon = { Icon(painterResource(item.icon), contentDescription = null) },
-                            label = { Text(stringResource(item.label)) },
+                            // At large font sizes the labels would not fit the fixed-height bar, so it shows icons only; the
+                            // icon then carries the name for screen readers.
+                            icon = {
+                                Icon(
+                                    painterResource(item.icon),
+                                    contentDescription = if (iconsOnly) stringResource(item.label) else null,
+                                )
+                            },
+                            label =
+                                if (iconsOnly) {
+                                    null
+                                } else {
+                                    { Text(stringResource(item.label), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                },
                             colors = NavigationBarItemDefaults.colors(indicatorColor = FotobunkerTheme.colors.chip),
                         )
                     }
@@ -85,9 +103,15 @@ fun MainNavigation(onSignOut: () -> Unit) {
                     onClose = { navController.popBackStack() },
                 )
             }
-            composable<Settings> { SettingsScreen(onSignOut) }
-            composable<Trash> { TrashScreen() }
-            composable<Admin> { AdminScreen() }
+            composable<Settings> {
+                SettingsRoute(
+                    onOpenTrash = { navController.navigate(Trash) },
+                    onOpenAdmin = { navController.navigate(Admin) },
+                    onSignOut = onSignOut,
+                )
+            }
+            composable<Trash> { TrashRoute(onBack = { navController.popBackStack() }) }
+            composable<Admin> { AdminRoute(onBack = { navController.popBackStack() }) }
         }
     }
 }

@@ -33,26 +33,29 @@ object PresetModule {
         session: SessionStore,
     ): CurrentPreset = CurrentPreset(store, fetch = { fetchPresets(factory, session) })
 
-    private suspend fun fetchPresets(
+    /** Asks the server for its presets and default; throws [IOException] when it cannot be reached or answers badly. */
+    internal suspend fun fetchPresets(
         factory: ApiClientFactory,
         session: SessionStore,
-    ): List<OptimisePreset> {
+    ): PresetCatalog {
         val serverUrl = session.current()?.serverUrl ?: throw IOException("Signed out")
         try {
             val reply = factory.create(serverUrl, PresetsApi::class.java).listPresets()
             val body = reply.body()
             if (!reply.isSuccessful || body == null) throw IOException("The server answered ${reply.code()}")
-            return body.presets.map {
-                OptimisePreset(
-                    name = it.name.value,
-                    photoLongSidePixels = it.photoLongSidePixels,
-                    photoWebpQuality = it.photoWebpQuality,
-                    hdrPhotoJpegQuality = it.hdrPhotoJpegQuality,
-                    videoHeightPixels = it.videoHeightPixels,
-                    videoBitrate30fps = it.videoBitrate30fps.toRange(),
-                    videoBitrate60fps = it.videoBitrate60fps.toRange(),
-                )
-            }
+            val presets =
+                body.presets.map {
+                    OptimisePreset(
+                        name = it.name.value,
+                        photoLongSidePixels = it.photoLongSidePixels,
+                        photoWebpQuality = it.photoWebpQuality,
+                        hdrPhotoJpegQuality = it.hdrPhotoJpegQuality,
+                        videoHeightPixels = it.videoHeightPixels,
+                        videoBitrate30fps = it.videoBitrate30fps.toRange(),
+                        videoBitrate60fps = it.videoBitrate60fps.toRange(),
+                    )
+                }
+            return PresetCatalog(presets, body.defaultPreset.value)
         } catch (error: SerializationException) {
             throw IOException("The server answered with something unexpected", error)
         }

@@ -1,6 +1,5 @@
 package app.fotobunker.upload
 
-import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -20,6 +19,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fotobunker.upload.freespace.FreeSpaceSection
 
 /** Connects the Upload screen to the photo picker, the permission prompts and the view model. */
 @Composable
@@ -30,16 +30,7 @@ fun UploadRoute(viewModel: UploadViewModel = hiltViewModel()) {
     var backupDenied by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = currentAccess(context) }
 
-    // Asked once, when the first upload starts. Saying no is fine: the upload still runs, with no notification.
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-
-    fun askForNotifications() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
+    val askForNotifications = rememberNotificationPermissionRequest()
 
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
@@ -77,13 +68,14 @@ fun UploadRoute(viewModel: UploadViewModel = hiltViewModel()) {
                 else -> viewModel.setAutoBackup(true)
             }
         },
+        freeSpace = { FreeSpaceSection() },
         onOpenAppSettings = {
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         },
     )
 }
 
-private fun currentAccess(context: android.content.Context): MediaAccessLevel {
+internal fun currentAccess(context: android.content.Context): MediaAccessLevel {
     val granted =
         MediaPermissions
             .required(Build.VERSION.SDK_INT)
