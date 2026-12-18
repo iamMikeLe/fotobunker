@@ -1,6 +1,6 @@
 import { and, count, eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { sessions, settings, users } from "../database/schema.postgres.js";
+import { sessions, users } from "../database/schema.postgres.js";
 import type { AuthStore } from "./store.js";
 
 // Keep in step with store.sqlite.ts.
@@ -44,11 +44,6 @@ export function createPostgresStore(db: NodePgDatabase): AuthStore {
             ? eq(sessions.id, id)
             : and(eq(sessions.id, id), eq(sessions.userId, userId)),
         );
-    },
-    ensureSetting: async (key, value, now) => {
-      await db.insert(settings).values({ key, value, updatedAt: now }).onConflictDoNothing();
-      const [stored] = await db.select().from(settings).where(eq(settings.key, key));
-      return stored?.value ?? value;
     },
   };
 }

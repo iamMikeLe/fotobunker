@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 import type { NewSession, NewUser, Session, User } from "../database/types.js";
 import { hashPassword } from "./passwords.js";
 import { createAuthService } from "./service.js";
+import type { SettingsStore } from "../settings/store.js";
 import type { AuthStore } from "./store.js";
 
 /** A store in memory, so the service's rules are tested without a database. */
 function createMemoryStore(): AuthStore & { users: User[]; sessions: Session[] } {
   const users: User[] = [];
   const sessions: Session[] = [];
-  const settings = new Map<string, string>();
   return {
     users,
     sessions,
@@ -36,9 +36,21 @@ function createMemoryStore(): AuthStore & { users: User[]; sessions: Session[] }
       if (index >= 0) sessions.splice(index, 1);
       return Promise.resolve();
     },
-    ensureSetting: (key, value) => {
-      if (!settings.has(key)) settings.set(key, value);
-      return Promise.resolve(settings.get(key) ?? value);
+  };
+}
+
+/** A settings store in memory; only what the auth service uses is real. */
+function createMemorySettings(): SettingsStore {
+  const values = new Map<string, string>();
+  return {
+    get: (key) => Promise.resolve(values.get(key)),
+    set: (key, value) => {
+      values.set(key, value);
+      return Promise.resolve();
+    },
+    setIfMissing: (key, value) => {
+      if (!values.has(key)) values.set(key, value);
+      return Promise.resolve(values.get(key) ?? value);
     },
   };
 }
@@ -52,7 +64,7 @@ async function setup(now = () => new Date("2026-01-01T00:00:00Z")) {
     role: "user",
     createdAt: now(),
   });
-  const service = createAuthService({ store, now });
+  const service = createAuthService({ store, settings: createMemorySettings(), now });
   await service.start();
   return { store, service };
 }
@@ -155,19 +167,23 @@ describe("access tokens", () => {
 describe("startup", () => {
   it("fails, and can be retried, when the signing key cannot be stored", async () => {
     const store = createMemoryStore();
-    const ensureSetting = store.ensureSetting;
-    store.ensureSetting = () => Promise.reject(new Error("database is down"));
-    const service = createAuthService({ store });
+    const settings = createMemorySettings();
+    const setIfMissing = settings.setIfMissing;
+    settings.setIfMissing = () => Promise.reject(new Error("database is down"));
+    const service = createAuthService({ store, settings });
 
     await expect(service.start()).rejects.toThrow("database is down");
 
-    store.ensureSetting = ensureSetting;
+    settings.setIfMissing = setIfMissing;
     await service.start();
     expect(await service.authenticate("v1.x.y")).toBeUndefined();
   });
 
   it("refuses to authenticate before it was started", async () => {
-    const service = createAuthService({ store: createMemoryStore() });
+    const service = createAuthService({
+      store: createMemoryStore(),
+      settings: createMemorySettings(),
+    });
     await expect(service.authenticate("v1.x.y")).rejects.toThrow("not started");
   });
 });
