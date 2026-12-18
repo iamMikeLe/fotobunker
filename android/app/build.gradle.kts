@@ -1,3 +1,6 @@
+import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -37,6 +40,19 @@ openApiGenerate {
     globalProperties.set(mapOf("apis" to "", "models" to "", "supportingFiles" to "CollectionFormats.kt"))
 }
 
+// The version comes from the git tag: `-PappVersion=v1.2.3` (what the release workflow passes) or else
+// `git describe`. Without a tag the build is 0.0.0-dev, code 1.
+val appVersion: AppVersion =
+    (
+        providers.gradleProperty("appVersion").orNull
+            ?: providers
+                .exec {
+                    commandLine("git", "describe", "--tags", "--match", "v[0-9]*")
+                    isIgnoreExitValue = true
+                }.standardOutput.asText
+                .get()
+    ).let { AppVersion.fromTag(it) } ?: AppVersion("0.0.0-dev", 1)
+
 android {
     namespace = "app.fotobunker"
     compileSdk {
@@ -49,14 +65,16 @@ android {
     defaultConfig {
         applicationId = "app.fotobunker"
         minSdk = 29
-        targetSdk = 35
-        versionCode = 1
-        versionName = "0.0.0"
+        targetSdk = 37
+        versionCode = appVersion.code
+        versionName = appVersion.name
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
 
@@ -155,3 +173,29 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
+
+// The app must not depend on Google Play Services or Firebase (docs/decisions.md). Checks the resolved
+// release runtime classpath, so a transitive dependency is caught too.
+val checkNoPlayServices by tasks.registering {
+    group = "verification"
+    description = "Fails when the release runtime classpath contains Google Play Services or Firebase."
+    val root =
+        configurations
+            .named("releaseRuntimeClasspath")
+            .flatMap { it.incoming.resolutionResult.rootComponent }
+    doLast {
+        val forbidden = listOf("com.google.android.gms", "com.google.firebase")
+        val modules = mutableSetOf<String>()
+
+        fun visit(component: ResolvedComponentResult) {
+            val module = component.moduleVersion ?: return
+            if (!modules.add("${module.group}:${module.name}:${module.version}")) return
+            component.dependencies.filterIsInstance<ResolvedDependencyResult>().forEach { visit(it.selected) }
+        }
+        visit(root.get())
+        val offending = modules.filter { module -> forbidden.any { module.startsWith(it) } }
+        check(offending.isEmpty()) { "Google Play Services or Firebase on the release classpath: $offending" }
+    }
+}
+
+tasks.named("check") { dependsOn(checkNoPlayServices) }

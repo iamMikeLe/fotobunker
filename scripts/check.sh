@@ -18,4 +18,8 @@ done
 step "android: ktlintCheck lintDebug testDebugUnitTest assembleDebug"
 ./gradlew -p android ktlintCheck lintDebug testDebugUnitTest assembleDebug
 
+# The minified release build, and no Google Play Services or Firebase in it
+step "android: assembleRelease checkNoPlayServices"
+./gradlew -p android assembleRelease checkNoPlayServices
+
 printf '\nAll checks passed.\n'
