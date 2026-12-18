@@ -49,8 +49,8 @@ phone: timeline and viewer <- authenticated routes serve thumbnails and files
 5. The app lists the media in a timeline, newest first, and fetches thumbnails, previews and files from
    the server. Deleted items go to a trash and stay there for 30 days.
 
-The tus endpoint is being built (FB-10). Until it is merged, `POST`, `HEAD` and `PATCH` on
-`/api/v1/uploads` answer "not implemented".
+The upload path is not live yet: `POST`, `HEAD` and `PATCH` on `/api/v1/uploads` answer "not
+implemented", so steps 2 to 4 describe how it will work.
 
 ## Who can do what
 

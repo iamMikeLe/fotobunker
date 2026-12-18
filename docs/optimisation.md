@@ -38,7 +38,7 @@ The admin chooses which preset is the default the app offers; the server returns
 
 Transcoding runs on the phone, with its hardware HEVC encoder. The server needs no GPU and a Raspberry Pi
 or a small VPS is enough. The server's job worker makes small WebP thumbnails and previews with `sharp`,
-and a poster frame for each video with `ffmpeg`; these sit in `cache/` and can be deleted and made again.
+and a poster frame for each video with `ffmpeg`; these sit in `cache/`, which belongs in your backups.
 
 ## What this means for you
 

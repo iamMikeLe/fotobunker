@@ -4,25 +4,36 @@ The server reads its settings from environment variables. With the compose files
 (start from `.env.example`). A wrong or missing value stops the server at start with a message that names
 the variable.
 
+The compose files pass only some variables to the container: `PUBLIC_URL`, `ADMIN_USERNAME`,
+`ADMIN_PASSWORD` and `TRUST_PROXY`, plus `DATABASE_URL` in the PostgreSQL file. Any other variable in
+the table (`UPLOAD_LIMIT_BYTES`, `HOST`, `PORT`, `DATA_DIR`, and so on) is not read from `.env`: add it
+under `environment:` of the `fotobunker` service in the compose file. Changing `PORT` also means changing
+the port mapping and the proxy.
+
 | Variable | Required | Default | What it does |
 | --- | --- | --- | --- |
 | `PUBLIC_URL` | Yes | none | The address people and the app use to reach the server, for example `https://photos.example.com`. Must start with `http://` or `https://` and has no username, password, query or fragment. A trailing slash is removed. |
-| `ADMIN_USERNAME` | First start only | `admin` in the compose files | Name of the first admin. Lowercase letters, digits, dots, underscores and hyphens, starting with a letter or digit. |
-| `ADMIN_PASSWORD` | First start only | none | Password of the first admin: at least 12 characters, and not the example value `change-me`. Kept exactly as written, spaces included. |
+| `ADMIN_USERNAME` | With `ADMIN_PASSWORD`, on every start | `admin` in the compose files | Name of the first admin. Lowercase letters, digits, dots, underscores and hyphens, starting with a letter or digit. |
+| `ADMIN_PASSWORD` | With `ADMIN_USERNAME`, on every start | none | Password of the first admin. Kept exactly as written, spaces included. The 12-character minimum and the refusal of `change-me` are checked on the first start only. |
 | `TRUST_PROXY` | No | not set (nobody is trusted) | Which proxies' `X-Forwarded-For` header to believe. See below. |
 | `DATA_DIR` | No | `/data` | Folder for the library, the cache and the SQLite file. The Docker image sets `/data`. |
 | `DATABASE_URL` | No | `<DATA_DIR>/fotobunker.db` | A `postgres://` URL for PostgreSQL, or the path of the SQLite file. |
 | `HOST` | No | `0.0.0.0` | Address the server listens on inside the container. |
 | `PORT` | No | `3000` | Port the server listens on, 1 to 65535. |
-| `UPLOAD_LIMIT_BYTES` | No | `4294967296` (4 GiB) | The largest file one upload may have, in bytes. The server reads and checks it today; the upload route (FB-10) applies it. |
+| `UPLOAD_LIMIT_BYTES` | No | `4294967296` (4 GiB) | The largest file one upload may have, in bytes. The server checks the value at start, but uploads are not available yet, so it is not applied to anything. |
 | `DATA_PATH` | No | `./data` | Compose only, not read by the server: the host folder mounted at `/data`. |
 | `POSTGRES_PASSWORD` | Postgres compose only | none | Compose only, not read by the server: the password of the `postgres` container, used in `DATABASE_URL`. |
 
 ## First admin
 
-When the database has no users, the server creates the admin from `ADMIN_USERNAME` and `ADMIN_PASSWORD`.
-Both must be set, or the server refuses to start. After the first user exists, both are ignored: change
-passwords and add users through the API (the admin creates every account; there is no sign-up).
+When the database has no users, the server creates the admin from `ADMIN_USERNAME` and
+`ADMIN_PASSWORD`. Both must be set, or the server refuses to start. On that first start it also checks
+that the password has at least 12 characters and is not `change-me`.
+
+On every later start the account is not touched, but the server still checks that the two variables are
+set together and that the username is valid, and the compose files require `ADMIN_PASSWORD`. So keep both
+in `.env`. Changing them later does not change the account: add users and reset passwords through the
+API. The admin creates every account; there is no sign-up.
 
 ## `TRUST_PROXY`
 
@@ -39,6 +50,9 @@ server reads the visitor's address from `X-Forwarded-For`.
 - Only set it when the server's port is reachable through the proxy alone. The compose files bind the port
   to `127.0.0.1` for that reason.
 - With no proxy in front, leave it unset.
+- To find the proxy's address, look at the Docker network it shares with the server:
+  `docker network inspect <network name>` shows the `Subnet` (for example `172.18.0.0/16`) and the
+  containers' addresses. Use the subnet, or the proxy container's own address.
 
 ## Choosing the database
 

@@ -26,29 +26,28 @@ Every variable is in [configuration.md](configuration.md). Never commit `.env`.
 
 ## 2. Start the server
 
-The image is not published yet. Until it is, build it from this checkout under the name the compose files
-use, then start as below:
+The server runs as user 1000, so give it the data folder first:
+
+```sh
+mkdir -p data && sudo chown 1000:1000 data
+```
+
+Until the image is published, build it from this checkout under the name the compose files use. Skip this
+step once the image is published:
 
 ```sh
 docker build -t ghcr.io/iammikele/fotobunker-server:latest server
-docker compose up -d --pull never
 ```
 
-Once it is published, `docker compose up -d` downloads it.
-
-The server runs as user 1000, so give it the data folder first.
-
-**SQLite** (the default, one file, nothing else to run):
+Then start, with **SQLite** (the default, one file, nothing else to run):
 
 ```sh
-mkdir -p data && sudo chown 1000:1000 data
 docker compose up -d
 ```
 
-**PostgreSQL** (a second container; add `POSTGRES_PASSWORD` to `.env`):
+or **PostgreSQL** (a second container; set `POSTGRES_PASSWORD` in `.env`):
 
 ```sh
-mkdir -p data && sudo chown 1000:1000 data
 docker compose -f docker-compose.postgres.yml up -d
 ```
 
@@ -65,7 +64,9 @@ docker compose logs fotobunker
 The port is published on `127.0.0.1` only, so the proxy on the same machine can reach it and nothing
 else can. To reach it from another machine, put the proxy there and change the port binding on purpose.
 
-To update, pull the new image and restart; migrations run on start:
+To update, get the new version and restart; migrations run on start. Until the image is published, that
+means `git pull`, the `docker build` command above, then `docker compose up -d` (add
+`-f docker-compose.postgres.yml` for PostgreSQL). Once it is published:
 
 ```sh
 docker compose pull && docker compose up -d
@@ -86,27 +87,23 @@ Your proxy must:
   arrives;
 - allow long reads and writes: on mobile data a chunk can take minutes.
 
-Upload handling is built in a separate task (FB-10). The settings below do not depend on its details:
-they remove limits and do not set values the server must match.
+Uploads are not available yet: the upload endpoints answer "not implemented". The settings below remove
+limits and do not set values the server must match, so they stay right when uploads arrive.
 
 Each example gets a certificate for you (Caddy and Traefik) or leaves it to certbot (nginx). Set
-`TRUST_PROXY` to the proxy's address as seen by the container, see
-[configuration.md](configuration.md#trust_proxy).
+`TRUST_PROXY` to the proxy's address as the container sees it, see
+[configuration.md](configuration.md#trust_proxy) for how to find it.
 
 ### Caddy
 
-Caddy gets and renews the certificate on its own. Caddy has no request body limit and passes all
-methods and headers by default. A `Caddyfile`:
+Caddy gets and renews the certificate on its own. Caddy has no request body limit, no
+read or write timeout, and passes all methods and headers by default. A `Caddyfile`:
 
 ```caddyfile
 photos.example.com {
 	reverse_proxy 127.0.0.1:3000 {
 		# Pass bytes on as they arrive, without waiting for a full response
 		flush_interval -1
-		transport http {
-			read_timeout 30m
-			write_timeout 30m
-		}
 	}
 }
 ```
@@ -121,7 +118,7 @@ The `http` block's defaults would limit uploads to 1 MB and buffer them to disk.
 ```nginx
 server {
     listen 443 ssl;
-    http2 on;
+    http2 on;   # needs nginx 1.25.1 or newer; on older versions use "listen 443 ssl http2;" instead
     server_name photos.example.com;
 
     ssl_certificate     /etc/letsencrypt/live/photos.example.com/fullchain.pem;
@@ -191,9 +188,27 @@ providers:
     filename: /etc/traefik/dynamic.yml
 ```
 
-Dynamic configuration, `dynamic.yml`. The address is the server's published port, reached from the
-Traefik container with `host.docker.internal` (add `extra_hosts: ["host.docker.internal:host-gateway"]`
-to the Traefik service), or the server's container name if both share a Docker network:
+Dynamic configuration, `dynamic.yml`. Traefik reaches the server over a Docker network that both share, so
+the server needs no published port. Create the network once:
+
+```sh
+docker network create proxy
+```
+
+Add it to the Fotobunker compose file (remove the `ports:` entry of the `fotobunker` service):
+
+```yaml
+services:
+  fotobunker:
+    networks:
+      - default
+      - proxy
+networks:
+  proxy:
+    external: true
+```
+
+In the Traefik compose file, put the `traefik` service on the same `proxy` network the same way. Then:
 
 ```yaml
 http:
@@ -209,12 +224,12 @@ http:
     fotobunker:
       loadBalancer:
         servers:
-          - url: http://host.docker.internal:3000
+          - url: http://fotobunker:3000
 ```
 
-With Traefik in a container, the published port must be reachable from that container. If you bind it
-to `127.0.0.1` it is not; put both services on one Docker network and use
-`http://fotobunker:3000`, then remove the `ports:` entry.
+With no published port, the `127.0.0.1` health check in step 2 no longer works: use
+`docker compose exec fotobunker node -e "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>console.log(r.status))"`.
+Set `TRUST_PROXY` to the `proxy` network's range (see below).
 
 ## 4. Sign in
 
