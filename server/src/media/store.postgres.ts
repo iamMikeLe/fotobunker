@@ -1,8 +1,8 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { media, users } from "../database/schema.postgres.js";
 import { fitsQuota } from "../uploads/quota.js";
-import type { InsertResult, MediaStore } from "./store.js";
+import { hashesOf, type InsertResult, type MediaStore } from "./store.js";
 
 // Keep in step with store.sqlite.ts.
 export function createPostgresMediaStore(db: NodePgDatabase): MediaStore {
@@ -15,14 +15,21 @@ export function createPostgresMediaStore(db: NodePgDatabase): MediaStore {
     return row?.total ?? 0;
   };
 
+  const findByHash = async (tx: Pick<typeof db, "select">, userId: string, hashes: string[]) => {
+    const [row] = await tx
+      .select({ id: media.id })
+      .from(media)
+      .where(
+        and(
+          eq(media.userId, userId),
+          or(inArray(media.sha256, hashes), inArray(media.originalSha256, hashes)),
+        ),
+      );
+    return row?.id;
+  };
+
   return {
-    findIdBySha256: async (userId, sha256) => {
-      const [row] = await db
-        .select({ id: media.id })
-        .from(media)
-        .where(and(eq(media.userId, userId), eq(media.sha256, sha256)));
-      return row?.id;
-    },
+    findIdByHash: (userId, hash) => findByHash(db, userId, [hash]),
     usedBytes: (userId) => usedBytes(db, userId),
     insertWithinQuota: (row) =>
       db.transaction(async (tx): Promise<InsertResult> => {
@@ -33,11 +40,8 @@ export function createPostgresMediaStore(db: NodePgDatabase): MediaStore {
           .where(eq(users.id, row.userId))
           .for("update");
         const quotaBytes = owner?.quota ?? null;
-        const [existing] = await tx
-          .select({ id: media.id })
-          .from(media)
-          .where(and(eq(media.userId, row.userId), eq(media.sha256, row.sha256)));
-        if (existing) return { status: "duplicate", mediaId: existing.id };
+        const existing = await findByHash(tx, row.userId, hashesOf(row));
+        if (existing !== undefined) return { status: "duplicate", mediaId: existing };
         const incomingBytes = row.bytes;
         if (!fitsQuota({ quotaBytes, usedBytes: await usedBytes(tx, row.userId), incomingBytes })) {
           return { status: "quota_exceeded" };

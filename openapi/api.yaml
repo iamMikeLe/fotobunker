@@ -960,7 +960,8 @@ paths:
   /api/v1/media/check:
     get:
       operationId: checkMedia
-      summary: Skip the upload when this user already has a file with this checksum
+      summary: Skip the upload when this user already has this file, or a smaller copy
+        of it
       tags:
         - media
       parameters:

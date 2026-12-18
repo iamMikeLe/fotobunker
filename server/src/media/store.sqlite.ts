@@ -1,8 +1,8 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { media, users } from "../database/schema.sqlite.js";
 import { fitsQuota } from "../uploads/quota.js";
-import type { InsertResult, MediaStore } from "./store.js";
+import { hashesOf, type InsertResult, type MediaStore } from "./store.js";
 
 // Keep in step with store.postgres.ts.
 export function createSqliteMediaStore(db: BetterSQLite3Database): MediaStore {
@@ -13,26 +13,27 @@ export function createSqliteMediaStore(db: BetterSQLite3Database): MediaStore {
       .where(eq(media.userId, userId))
       .get()?.total ?? 0;
 
+  const findByHash = (tx: Pick<typeof db, "select">, userId: string, hashes: string[]) =>
+    tx
+      .select({ id: media.id })
+      .from(media)
+      .where(
+        and(
+          eq(media.userId, userId),
+          or(inArray(media.sha256, hashes), inArray(media.originalSha256, hashes)),
+        ),
+      )
+      .get()?.id;
+
   return {
-    findIdBySha256: (userId, sha256) =>
-      Promise.resolve(
-        db
-          .select({ id: media.id })
-          .from(media)
-          .where(and(eq(media.userId, userId), eq(media.sha256, sha256)))
-          .get()?.id,
-      ),
+    findIdByHash: (userId, hash) => Promise.resolve(findByHash(db, userId, [hash])),
     usedBytes: (userId) => Promise.resolve(usedBytes(db, userId)),
     // better-sqlite3 is synchronous, so nothing else runs between the checks and the insert.
     insertWithinQuota: (row) =>
       Promise.resolve(
         db.transaction((tx): InsertResult => {
-          const existing = tx
-            .select({ id: media.id })
-            .from(media)
-            .where(and(eq(media.userId, row.userId), eq(media.sha256, row.sha256)))
-            .get();
-          if (existing) return { status: "duplicate", mediaId: existing.id };
+          const existing = findByHash(tx, row.userId, hashesOf(row));
+          if (existing) return { status: "duplicate", mediaId: existing };
           const quotaBytes =
             tx.select({ quota: users.quotaBytes }).from(users).where(eq(users.id, row.userId)).get()
               ?.quota ?? null;

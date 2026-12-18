@@ -118,6 +118,7 @@ async function fileUpload(dependencies: CompletionDependencies, upload: Upload):
         kind: detected.kind,
         path: key,
         sha256: metadata.sha256,
+        originalSha256: metadata.originalSha256,
         bytes: size,
         width: metadata.width,
         height: metadata.height,
