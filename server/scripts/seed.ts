@@ -35,6 +35,15 @@ function fail(message: string): never {
   process.exit(1);
 }
 
+/** fetch that turns a network failure into a clear message. */
+async function send(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    return fail(`cannot reach ${serverUrl} - is the server running?`);
+  }
+}
+
 function pictureSvg(index: number, width: number, height: number): string {
   const scene = scenes[index % scenes.length] ?? fail("no scene");
   const sunX = Math.round(width * (0.2 + (((index * 37) % 100) / 100) * 0.6));
@@ -72,7 +81,7 @@ async function api(
   path: string,
   options: { method?: string; token?: string; body?: unknown; allow?: number[] } = {},
 ): Promise<{ status: number; data: unknown }> {
-  const response = await fetch(`${serverUrl}/api/v1${path}`, {
+  const response = await send(`${serverUrl}/api/v1${path}`, {
     method: options.method ?? "GET",
     headers: {
       ...(options.token === undefined ? {} : { authorization: `Bearer ${options.token}` }),
@@ -109,7 +118,7 @@ async function upload(token: string, index: number, owner: number): Promise<stri
     mime: "image/jpeg",
     width: String(width),
     height: String(height),
-    // as if the phone had shrunk a larger original, so the library shows savings
+    // Invented: originals are reported as 3 times the upload, so the library shows savings
     original_bytes: String(bytes.length * 3),
     preset: "balanced",
   };
@@ -117,7 +126,7 @@ async function upload(token: string, index: number, owner: number): Promise<stri
     .map(([key, value]) => `${key} ${Buffer.from(value).toString("base64")}`)
     .join(",");
   const tus = { "tus-resumable": "1.0.0", authorization: `Bearer ${token}` };
-  const created = await fetch(`${serverUrl}/api/v1/uploads`, {
+  const created = await send(`${serverUrl}/api/v1/uploads`, {
     method: "POST",
     headers: { ...tus, "upload-length": String(bytes.length), "upload-metadata": metadata },
   });
@@ -125,7 +134,9 @@ async function upload(token: string, index: number, owner: number): Promise<stri
   if (created.status !== 201 || location === null) {
     fail(`creating an upload answered ${String(created.status)}: ${await created.text()}`);
   }
-  const sent = await fetch(new URL(location, serverUrl), {
+  // Only the path of the Location header is used, so the upload (and the token) never goes to
+  // another origin, such as the server's configured public address.
+  const sent = await send(`${serverUrl}${new URL(location, serverUrl).pathname}`, {
     method: "PATCH",
     headers: { ...tus, "upload-offset": "0", "content-type": "application/offset+octet-stream" },
     body: bytes,

@@ -26,6 +26,9 @@ duplicated: existing users are kept, the server recognises pictures it already h
 | `SEED_DEMO_PASSWORD` | `demo-password-1234` | Password of the demo users, at least 12 characters |
 | `--allow-remote` | off | Needed when `SEED_SERVER_URL` is not `localhost`, `127.0.0.1` or `::1` |
 
+The "saved by optimising" figures in the app are invented: the script reports every original as three
+times the size of the picture it uploads.
+
 The script refuses to run against any other address unless you pass `--allow-remote`. Never use it on a
 server that holds your real library.
 
