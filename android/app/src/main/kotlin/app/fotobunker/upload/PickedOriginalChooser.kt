@@ -25,24 +25,20 @@ data class MediaStoreFile(
 )
 
 /**
- * Decides which media library file, if any, is the original of a picked one. From Android 13 the photo picker
+ * Narrows the media library to the files that might be the original of a picked one. From Android 13 the photo picker
  * serves a copy with the location removed and no documented call maps it back, so the original is found by what
- * both sides report: the same size (the copy is as long as the original), type and pixel size. When several files
- * still fit, the real file name and then the time taken pick one if they can. Only exactly one match is trusted;
- * none or several keep the picked copy, which is never the wrong file.
+ * both sides report: the same size (the copy is as long as the original), type, pixel size and, when both give
+ * one, time taken. When several files still fit, the real file name narrows them if it can. The caller then
+ * compares the bytes ([SampledBlocks]) and trusts a file only when exactly one is the same; otherwise the picked
+ * copy is kept, which is never the wrong file.
  */
 object PickedOriginalChooser {
-    /** [candidates] is asked only when the app may read originals at all, so no query runs without permission. */
-    fun choose(
+    fun fitting(
         picked: PickedFile,
-        canReadOriginals: Boolean,
-        candidates: () -> List<MediaStoreFile>,
-    ): MediaStoreFile? {
-        if (!canReadOriginals) return null
-        val fitting = candidates().filter { fits(picked, it) }
-        val byName = fitting.filter { it.displayName == picked.displayName }.ifEmpty { fitting }
-        val byTime = byName.filter { picked.takenAtMillis != null && it.takenAtMillis == picked.takenAtMillis }.ifEmpty { byName }
-        return byTime.singleOrNull()
+        candidates: List<MediaStoreFile>,
+    ): List<MediaStoreFile> {
+        val fitting = candidates.filter { fits(picked, it) }
+        return fitting.filter { it.displayName == picked.displayName }.ifEmpty { fitting }
     }
 
     private fun fits(
@@ -52,7 +48,8 @@ object PickedOriginalChooser {
         row.bytes == picked.bytes &&
             agree(picked.mime, row.mime) &&
             agree(picked.width, row.width) &&
-            agree(picked.height, row.height)
+            agree(picked.height, row.height) &&
+            agree(picked.takenAtMillis, row.takenAtMillis)
 
     // An unknown value does not rule a file out; two known values must be equal.
     private fun <T> agree(

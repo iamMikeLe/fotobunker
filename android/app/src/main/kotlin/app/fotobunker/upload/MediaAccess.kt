@@ -32,7 +32,7 @@ class SourceUnavailableException(
 interface MediaAccess {
     /**
      * The media library original of a file the person picked, or [uri] itself when it cannot be found for sure. The
-     * photo picker hands out a copy without location, so the original is looked up by name and size; see
+     * photo picker hands out a copy without location, so the original is looked up by size, type and pixel size, and the bytes are compared; see
      * [PickedOriginalChooser].
      */
     fun resolvePicked(uri: String): String = uri

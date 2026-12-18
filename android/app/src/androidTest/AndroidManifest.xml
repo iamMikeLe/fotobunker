@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Stands in for the photo picker: serves one file and reports its size and type, with an id for a name. -->
+        <provider
+            android:name="app.fotobunker.upload.FakePickerProvider"
+            android:authorities="app.fotobunker.test.picker"
+            android:exported="true" />
+    </application>
+</manifest>

@@ -14,6 +14,8 @@ import android.provider.OpenableColumns
  */
 class PickedOriginalLookup(
     private val context: Context,
+    /** Opens a file for reading, to compare the bytes of the picked copy and the found original. */
+    private val open: (String) -> ByteSource,
 ) {
     private val resolver: ContentResolver = context.contentResolver
 
@@ -24,8 +26,21 @@ class PickedOriginalLookup(
     fun find(uri: String): String {
         if (isMediaLibraryUri(uri) || !canReadOriginals()) return uri
         val picked = describePicked(Uri.parse(uri)) ?: return uri
-        return PickedOriginalChooser.choose(picked, canReadOriginals = true) { query(picked) }?.uri ?: uri
+        // The size, type and pixels can fit an unrelated file when the true original is out of reach (a cloud item,
+        // a trashed or half-written file); the bytes decide, and only exactly one file may be the same.
+        val same = PickedOriginalChooser.fitting(picked, query(picked)).filter { sameBytes(uri, it.uri) }
+        return same.singleOrNull()?.uri ?: uri
     }
+
+    private fun sameBytes(
+        picked: String,
+        original: String,
+    ): Boolean =
+        try {
+            SampledBlocks.match(open(picked), open(original))
+        } catch (error: SourceUnavailableException) {
+            false
+        }
 
     private fun describePicked(uri: Uri): PickedFile? =
         try {
@@ -92,7 +107,9 @@ class PickedOriginalLookup(
                                         width = cursor.getInt(4).takeIf { it > 0 },
                                         height = cursor.getInt(5).takeIf { it > 0 },
                                         // The picker reports the modified time when no time taken is stored.
-                                        takenAtMillis = cursor.getLong(6).takeIf { it > 0 } ?: (cursor.getLong(7) * MILLIS_PER_SECOND),
+                                        takenAtMillis =
+                                            cursor.getLong(6).takeIf { it > 0 }
+                                                ?: cursor.getLong(7).takeIf { it > 0 }?.let { it * MILLIS_PER_SECOND },
                                     ),
                                 )
                             }

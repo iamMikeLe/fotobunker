@@ -20,7 +20,7 @@ class AndroidMediaAccess(
 ) : MediaAccess {
     private val resolver: ContentResolver = context.contentResolver
     private val metadataReader = MediaMetadataReader(context)
-    private val pickedOriginals = PickedOriginalLookup(context)
+    private val pickedOriginals = PickedOriginalLookup(context, ::open)
     private val originals =
         OriginalUriResolver(
             holdsMediaLocation = {

@@ -58,12 +58,12 @@ private class UriPhoto(
  * Shrinks a still photo to the current preset: decoded with [ImageDecoder] (which turns the pixels upright), scaled
  * down to the preset's long side, saved as lossy WebP, or as an Ultra HDR JPEG when the photo has a gain map (Android
  * 14 and later). EXIF is copied across. The photo is decoded straight from the source's content URI through
- * [contentResolver]; only when there is none (or it cannot be opened) is it copied into [workDirectory] (the cache
+ * [contentResolver] (null: never); only when there is none (or it cannot be opened) is it copied into [workDirectory] (the cache
  * folder) first. A photo that cannot be made smaller, or that cannot be decoded, is uploaded as it is.
  */
 class ImagePhotoOptimiser(
     private val workDirectory: File,
-    private val contentResolver: ContentResolver? = null,
+    private val contentResolver: ContentResolver?,
     private val preset: suspend () -> OptimisePreset,
 ) : Optimiser {
     override suspend fun optimise(
@@ -140,6 +140,8 @@ class ImagePhotoOptimiser(
             return EncodedPhoto(output, if (ultraHdr) "image/jpeg" else "image/webp", size, ultraHdr).also { output = null }
         } catch (error: IOException) {
             return null // includes ImageDecoder.DecodeException
+        } catch (error: SecurityException) {
+            return null // access to the URI ended: the copy is tried, which fails cleanly if the file is out of reach too
         } catch (error: OutOfMemoryError) {
             return null
         } finally {

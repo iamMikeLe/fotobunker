@@ -20,26 +20,12 @@ class PickedOriginalChooserTest {
 
     private fun choose(
         from: PickedFile = picked,
-        canReadOriginals: Boolean = true,
         vararg rows: MediaStoreFile,
-    ) = PickedOriginalChooser.choose(from, canReadOriginals) { rows.toList() }?.uri
+    ) = PickedOriginalChooser.fitting(from, rows.toList()).singleOrNull()?.uri
 
     @Test
     fun `exactly one row with the same size, type and pixels is the original`() {
         assertEquals("content://media/external/images/media/7", choose(rows = arrayOf(row(7), row(8, bytes = 999))))
-    }
-
-    @Test
-    fun `without full access and location access nothing is looked up`() {
-        var asked = false
-        val chosen =
-            PickedOriginalChooser.choose(picked, canReadOriginals = false) {
-                asked = true
-                listOf(row(7))
-            }
-
-        assertNull(chosen)
-        assertEquals(false, asked)
     }
 
     @Test
@@ -51,16 +37,22 @@ class PickedOriginalChooserTest {
     }
 
     @Test
-    fun `two matching rows are ambiguous so the picked copy is kept`() {
+    fun `two matching rows are two candidates`() {
         assertNull(choose(rows = arrayOf(row(7), row(8))))
     }
 
     @Test
-    fun `the real name then the time taken tell matching files apart`() {
+    fun `the real name tells matching files apart`() {
         val named = picked.copy(displayName = "IMG_1.jpg")
-        assertEquals("content://media/external/images/media/8", choose(named, rows = arrayOf(row(7, name = "IMG_2.jpg"), row(8))))
 
+        assertEquals("content://media/external/images/media/8", choose(named, rows = arrayOf(row(7, name = "IMG_2.jpg"), row(8))))
+    }
+
+    @Test
+    fun `a time taken that contradicts the picked one rules the file out`() {
         val timed = picked.copy(takenAtMillis = 5_000)
+
+        assertNull(choose(timed, rows = arrayOf(row(7, takenAtMillis = 1_000))))
         assertEquals(
             "content://media/external/images/media/8",
             choose(timed, rows = arrayOf(row(7, takenAtMillis = 1_000), row(8, takenAtMillis = 5_000))),
@@ -68,10 +60,9 @@ class PickedOriginalChooserTest {
     }
 
     @Test
-    fun `a name or time that fits no row does not rule the file out`() {
-        val timed = picked.copy(takenAtMillis = 5_000)
-
-        assertEquals("content://media/external/images/media/7", choose(timed, rows = arrayOf(row(7, takenAtMillis = 1_000))))
+    fun `a time taken known on one side only does not rule a file out`() {
+        assertEquals("content://media/external/images/media/7", choose(picked.copy(takenAtMillis = 5_000), rows = arrayOf(row(7))))
+        assertEquals("content://media/external/images/media/7", choose(picked, rows = arrayOf(row(7, takenAtMillis = 1_000))))
     }
 
     @Test

@@ -1,6 +1,7 @@
 package app.fotobunker.upload
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -13,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.ActivityCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -58,7 +60,8 @@ fun UploadRoute(viewModel: UploadViewModel = hiltViewModel()) {
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             access = currentAccess(context)
             originalsReadable = canReadOriginals(context)
-            if (!originalsReadable) context.startActivity(appSettingsIntent(context))
+            // Another tap asks again; only a refusal for good (the system will not show the prompt) goes to settings.
+            if (!originalsReadable && refusedForGood(context)) context.startActivity(appSettingsIntent(context))
         }
 
     UploadScreen(
@@ -94,3 +97,19 @@ private fun canReadOriginals(context: android.content.Context): Boolean =
 
 private fun appSettingsIntent(context: android.content.Context) =
     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+
+// After a denial the system still offers the prompt while it says a rationale should be shown; once it does not, the
+// prompt is never shown again.
+private fun refusedForGood(context: android.content.Context): Boolean {
+    var current = context
+    while (current is android.content.ContextWrapper) {
+        if (current is android.app.Activity) {
+            return MediaPermissions
+                .required(Build.VERSION.SDK_INT)
+                .filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+                .none { ActivityCompat.shouldShowRequestPermissionRationale(current, it) }
+        }
+        current = current.baseContext
+    }
+    return true
+}
