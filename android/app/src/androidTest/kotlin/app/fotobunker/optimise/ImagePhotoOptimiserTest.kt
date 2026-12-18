@@ -1,0 +1,168 @@
+package app.fotobunker.optimise
+
+import android.graphics.Bitmap
+import android.graphics.Gainmap
+import android.graphics.ImageDecoder
+import android.os.Build
+import androidx.exifinterface.media.ExifInterface
+import androidx.test.platform.app.InstrumentationRegistry
+import app.fotobunker.optimise.photo.ImagePhotoOptimiser
+import app.fotobunker.upload.ByteSource
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.util.Random
+
+// Instrumented tests run on dex, which does not allow spaces in names, so these are camelCase.
+class ImagePhotoOptimiserTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private lateinit var work: File
+    private val balanced = BuiltInPresets.balanced
+
+    @Before
+    fun makeFolder() {
+        work = File(instrumentation.targetContext.cacheDir, "optimiser-test-${System.nanoTime()}").apply { mkdirs() }
+    }
+
+    @After
+    fun removeFolder() {
+        work.deleteRecursively()
+    }
+
+    private fun optimiser(preset: OptimisePreset = balanced) = ImagePhotoOptimiser(File(work, "out").apply { mkdirs() }) { preset }
+
+    private fun sampleCopy(name: String = "photo-sdr.jpg"): File =
+        File(work, name).also { target ->
+            instrumentation.context.assets
+                .open("photo-sdr.jpg")
+                .use { input -> target.outputStream().use { input.copyTo(it) } }
+        }
+
+    private fun sourceOf(file: File) =
+        object : ByteSource {
+            override val length = file.length()
+
+            override fun open(offset: Long): InputStream = file.inputStream().also { it.skip(offset) }
+        }
+
+    private fun optimise(
+        file: File,
+        mime: String = "image/jpeg",
+        preset: OptimisePreset = balanced,
+    ): OptimiserOutput = runBlocking { optimiser(preset).optimise(OptimiserInput(sourceOf(file), mime)) {} }
+
+    private fun dimensions(file: File): Pair<Int, Int> {
+        val size = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)).let { it.width to it.height }
+        return size
+    }
+
+    private fun outputFile(output: OptimiserOutput): File {
+        val file = File(work, "result")
+        output.source.open(0).use { input -> FileOutputStream(file).use { input.copyTo(it) } }
+        return file
+    }
+
+    @Test
+    fun sampleBecomesSmallerWebpAtThePresetSizeWithItsExif() {
+        val original = sampleCopy()
+
+        val output = optimise(original)
+
+        assertFalse(output.isOriginal)
+        assertEquals("image/webp", output.mime)
+        assertTrue(output.source.length < original.length())
+        val result = outputFile(output)
+        assertEquals(4000 to 3000, dimensions(result))
+        assertEquals(4000, output.width)
+        assertEquals(3000, output.height)
+        val exif = ExifInterface(result)
+        assertEquals("2024:06:15 10:30:00", exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
+        assertEquals("Fotobunker Sample", exif.getAttribute(ExifInterface.TAG_MAKE))
+        assertEquals("Sample Camera 1", exif.getAttribute(ExifInterface.TAG_MODEL))
+        assertNotNull(exif.latLong)
+        assertEquals(ExifInterface.ORIENTATION_NORMAL, exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, -1))
+        output.cleanup()
+    }
+
+    @Test
+    fun aRotatedPhotoIsRotatedInThePixelsAndMarkedUpright() {
+        val original = sampleCopy()
+        ExifInterface(original).apply {
+            setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_ROTATE_90.toString())
+            saveAttributes()
+        }
+
+        val output = optimise(original)
+
+        val result = outputFile(output)
+        assertEquals(3000 to 4000, dimensions(result))
+        assertEquals(ExifInterface.ORIENTATION_NORMAL, ExifInterface(result).getAttributeInt(ExifInterface.TAG_ORIENTATION, -1))
+        output.cleanup()
+    }
+
+    @Test
+    fun cleanupDeletesTheFileTheOptimiserMade() {
+        val output = optimise(sampleCopy())
+        val made = File(work, "out").listFiles().orEmpty()
+        assertTrue(made.isNotEmpty())
+
+        output.cleanup()
+
+        assertTrue(File(work, "out").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun anUltraHdrPhotoStaysUltraHdrAndKeepsItsExif() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+        val original = ultraHdrPhoto()
+        ExifInterface(original).apply {
+            setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2024:06:15 10:30:00")
+            saveAttributes()
+        }
+        assertTrue("the test photo must have its gain map", hasGainmap(original))
+
+        // The photo is 1600 x 1200: a preset of 800 px scales it down, and the gain map has to survive that.
+        val output = optimise(original, preset = balanced.copy(photoLongSidePixels = 800))
+
+        assertFalse(output.isOriginal)
+        assertEquals("image/jpeg", output.mime)
+        assertTrue(output.hdr == true)
+        assertEquals(800 to 600, output.width to output.height)
+        assertTrue(output.source.length < original.length())
+        val result = outputFile(output)
+        assertEquals(800 to 600, dimensions(result))
+        assertTrue("the gain map is kept", hasGainmap(result))
+        assertEquals("2024:06:15 10:30:00", ExifInterface(result).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
+        output.cleanup()
+    }
+
+    private fun hasGainmap(file: File): Boolean = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)).hasGainmap()
+
+    // A noisy photo with a gain map, saved as an Ultra HDR JPEG at full quality so re-encoding makes it smaller.
+    private fun ultraHdrPhoto(): File {
+        val random = Random(1)
+        val width = 1600
+        val height = 1200
+        val pixels = IntArray(width * height) { 0xFF000000.toInt() or random.nextInt(0x1000000) }
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+        val map = Bitmap.createBitmap(width / 4, height / 4, Bitmap.Config.ALPHA_8)
+        map.eraseColor(0x80000000.toInt())
+        bitmap.gainmap =
+            Gainmap(map).apply {
+                setRatioMax(4f, 4f, 4f)
+            }
+        return File(work, "ultra-hdr.jpg").also { file ->
+            FileOutputStream(file).use { assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 100, it)) }
+        }
+    }
+}

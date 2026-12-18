@@ -22,6 +22,13 @@
       "when": 1797559828059,
       "tag": "0002_woozy_wolfpack",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797561242773,
+      "tag": "0003_lumpy_liz_osborn",
+      "breakpoints": true
     }
   ]
 }

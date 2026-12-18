@@ -12,6 +12,22 @@ export function retainedSince(now: Date): Date {
 
 const batchSize = 100;
 
+/**
+ * Removes one item that was trashed at or before `cutoff`: the library file, the thumbnail and the
+ * preview, then the row. Throws when a file cannot be deleted, and then the row stays.
+ */
+export async function purgeItem(
+  { library, storage }: Pick<PurgeOptions, "library" | "storage">,
+  item: { id: string; path: string },
+  cutoff: Date,
+): Promise<void> {
+  const keys = cacheKeys(item.id);
+  await storage.delete(item.path);
+  await storage.delete(keys.thumbnail);
+  await storage.delete(keys.preview);
+  await library.purge(item.id, cutoff);
+}
+
 export interface PurgeOptions {
   library: LibraryStore;
   storage: Storage;
@@ -33,11 +49,7 @@ export async function purgeExpiredMedia({ library, storage, now }: PurgeOptions)
     const batch = await library.listExpired(cutoff, batchSize, failed);
     for (const item of batch) {
       try {
-        const keys = cacheKeys(item.id);
-        await storage.delete(item.path);
-        await storage.delete(keys.thumbnail);
-        await storage.delete(keys.preview);
-        await library.purge(item.id);
+        await purgeItem({ library, storage }, item, cutoff);
         removed += 1;
       } catch {
         failed += 1;

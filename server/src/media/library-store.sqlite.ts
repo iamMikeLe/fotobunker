@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { media } from "../database/schema.sqlite.js";
 import type { LibraryStore } from "./library-store.js";
@@ -89,9 +89,9 @@ export function createSqliteLibraryStore(db: BetterSQLite3Database): LibraryStor
           .offset(offset)
           .all(),
       ),
-    purge: (id) => {
+    purge: (id, retainedSince) => {
       db.delete(media)
-        .where(and(eq(media.id, id), isNotNull(media.deletedAt)))
+        .where(and(eq(media.id, id), lte(media.deletedAt, retainedSince)))
         .run();
       return Promise.resolve();
     },

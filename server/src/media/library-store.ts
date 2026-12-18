@@ -38,8 +38,8 @@ export interface LibraryStore {
   listExpired: (retainedSince: Date, limit: number, offset?: number) => Promise<ExpiredMedia[]>;
   /** Whether a row with this id exists, whoever owns it. */
   exists: (id: string) => Promise<boolean>;
-  /** Deletes the row of an item that is in the trash; one that is not is left alone. */
-  purge: (id: string) => Promise<void>;
+  /** Deletes the row of an item that was trashed at or before `retainedSince`; any other item is left alone. */
+  purge: (id: string, retainedSince: Date) => Promise<void>;
   /** Bytes stored (trash included) and bytes saved by optimising; undefined when the user has no media. */
   usageOf: (userId: string) => Promise<{ usedBytes: number; savedBytes: number } | undefined>;
 }

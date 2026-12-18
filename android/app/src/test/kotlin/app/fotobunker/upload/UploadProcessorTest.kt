@@ -1,5 +1,8 @@
 package app.fotobunker.upload
 
+import app.fotobunker.optimise.Optimiser
+import app.fotobunker.optimise.OptimiserInput
+import app.fotobunker.optimise.OptimiserOutput
 import app.fotobunker.optimise.PassThroughOptimiser
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -16,6 +19,8 @@ class UploadProcessorTest {
     private var uploadOutcome: () -> UploadResult = { UploadResult.Stored("new-id") }
     private var lookupFailure: UploadUnavailable? = null
     private var brokenUri: String? = null
+    private var sentPreset: String? = null
+    private var photoOptimiser: Optimiser = PassThroughOptimiser()
     private var inspections = 0
     private val bytes = "abc".toByteArray()
 
@@ -50,9 +55,12 @@ class UploadProcessorTest {
             queue = dao,
             media = media,
             lookup = { lookupFailure?.let { throw it } ?: existing },
-            photoOptimiser = PassThroughOptimiser(),
+            photoOptimiser = photoOptimiser,
             videoOptimiser = PassThroughOptimiser(),
-            send = { _, _, _ -> uploadOutcome() },
+            send = { _, _, _, preset ->
+                sentPreset = preset
+                uploadOutcome()
+            },
         )
 
     private suspend fun queued(uri: String = "content://a"): UploadItem {
@@ -212,5 +220,41 @@ class UploadProcessorTest {
             assertNull(retried.uploadUrl)
             assertEquals(false, retried.rehashed)
             assertEquals(UploadStatus.QUEUED, retried.status)
+        }
+
+    @Test
+    fun `an optimised photo records its new size and HDR state and tells the server the preset`() =
+        runTest {
+            photoOptimiser =
+                object : Optimiser {
+                    override suspend fun optimise(
+                        input: OptimiserInput,
+                        onProgress: (Float) -> Unit,
+                    ) = OptimiserOutput(
+                        input.source,
+                        "image/jpeg",
+                        isOriginal = false,
+                        width = 2000,
+                        height = 1500,
+                        hdr = true,
+                        preset = "balanced",
+                    )
+                }
+
+            processor().process(queued())
+
+            val item = dao.items.single()
+            assertEquals(2000, item.width)
+            assertEquals(1500, item.height)
+            assertTrue(item.hdr)
+            assertEquals("balanced", sentPreset)
+        }
+
+    @Test
+    fun `a file uploaded unchanged names no preset`() =
+        runTest {
+            processor().process(queued())
+
+            assertNull(sentPreset)
         }
 }
