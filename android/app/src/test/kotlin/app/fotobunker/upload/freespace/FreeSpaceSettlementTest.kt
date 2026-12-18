@@ -14,9 +14,11 @@ class FreeSpaceSettlementTest {
     private val dao = FakeUploadDao()
     private val onPhone = mutableSetOf<String>()
     private val trashed = mutableSetOf<String>()
+    private val invisible = mutableSetOf<String>()
     private val settlement =
         FreeSpaceSettlement(dao) {
             when (it) {
+                in invisible -> PhoneFileState.UNKNOWN
                 in onPhone -> PhoneFileState.PRESENT
                 in trashed -> PhoneFileState.TRASHED
                 else -> PhoneFileState.GONE
@@ -93,5 +95,18 @@ class FreeSpaceSettlementTest {
             val stored = checkNotNull(dao.get(item.id))
             assertTrue(stored.phoneCopyTrashed)
             assertFalse(stored.phoneCopyRemoved)
+        }
+
+    @Test
+    fun aFileTheAppCannotSeeAfterThePromptIsNotCountedOrMarked() =
+        runTest {
+            val item = offered("1", 1_000)
+            onPhone -= item.sourceUri
+            invisible += item.sourceUri
+
+            assertEquals(FreedSpace(removed = 0, bytes = 0, kept = 1), settlement.settle(listOf(item)))
+            val stored = checkNotNull(dao.get(item.id))
+            assertFalse(stored.phoneCopyRemoved)
+            assertFalse(stored.phoneCopyTrashed)
         }
 }

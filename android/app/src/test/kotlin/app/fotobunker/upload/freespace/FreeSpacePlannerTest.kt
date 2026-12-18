@@ -50,6 +50,7 @@ class FreeSpacePlannerTest {
 
     private val redacted = mutableSetOf<String>()
     private val trashed = mutableSetOf<String>()
+    private val invisible = mutableSetOf<String>()
     private val stamps = mutableMapOf<String, FileStamp>()
     private val stampsAfterHash = mutableMapOf<String, FileStamp>()
     private var stampReads = 0
@@ -60,16 +61,21 @@ class FreeSpacePlannerTest {
             media,
             presence = { uri ->
                 when {
+                    uri in invisible -> PhoneFileState.UNKNOWN
                     uri in trashed -> PhoneFileState.TRASHED
                     uri in phone -> PhoneFileState.PRESENT
                     else -> PhoneFileState.GONE
                 }
             },
-            stamper = { uri -> if (stampReads++ % 2 == 0) stamps[uri] else stampsAfterHash[uri] ?: stamps[uri] },
+            stamper = { uri -> if (stampReads++ % 2 == 0) stamps[uri] ?: STAMP else stampsAfterHash[uri] ?: stamps[uri] ?: STAMP },
         ) { sha256 ->
             if (serverDown) throw UploadUnavailable("down", null)
             sha256.takeIf { it in server }?.let { "media-$it" }
         }
+
+    private companion object {
+        val STAMP = FileStamp(size = 1, dateModified = 1, generation = 1)
+    }
 
     private fun hashOf(bytes: ByteArray) = Sha256Hasher.hex(ByteArrayInputStream(bytes))
 
@@ -264,5 +270,26 @@ class FreeSpacePlannerTest {
             dao.update(item.copy(sha256 = null))
 
             assertEquals(FreeSpaceCheck.NothingToFree(0), check())
+        }
+
+    @Test
+    fun aFileTheAppCannotSeeIsNeitherOfferedNorMarked() =
+        runTest {
+            val item = uploaded("1")
+            invisible += item.sourceUri
+
+            assertEquals(FreeSpaceCheck.NothingToFree(1), check())
+            val stored = checkNotNull(dao.get(item.id))
+            assertFalse(stored.phoneCopyRemoved)
+            assertFalse(stored.phoneCopyTrashed)
+        }
+
+    @Test
+    fun aFileWhoseStampCannotBeReadIsLeftAlone() =
+        runTest {
+            uploaded("1")
+            val planner = FreeSpacePlanner(dao, media, { PhoneFileState.PRESENT }, { null }) { sha256 -> "media-$sha256".takeIf { sha256 in server } }
+
+            assertEquals(FreeSpaceCheck.NothingToFree(1), planner.check())
         }
 }
