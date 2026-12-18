@@ -56,4 +56,36 @@ class AlbumDetailViewModelTest {
             paths,
         )
     }
+
+    @Test
+    fun `a rename is reported in the state until the screen has handled it`() {
+        server.enqueue(albumResponse(count = 1))
+        server.enqueue(albumResponse(name = "Autumn", count = 1))
+        val viewModel =
+            AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server)) { error("no images in this test") }
+        viewModel.state.await { it.album != null }
+
+        viewModel.rename("Autumn")
+        val renamed = viewModel.state.await { it.renamed }
+
+        assertEquals("Autumn", renamed.album?.name)
+
+        viewModel.renameHandled()
+
+        assertEquals(false, viewModel.state.value.renamed)
+    }
+
+    @Test
+    fun `a failed rename is not reported as renamed`() {
+        server.enqueue(albumResponse(count = 1))
+        server.enqueue(errorResponse(500))
+        val viewModel =
+            AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server)) { error("no images in this test") }
+        viewModel.state.await { it.album != null }
+
+        viewModel.rename("Autumn")
+        val state = viewModel.state.await { !it.working && it.actionFailure != null }
+
+        assertEquals(false, state.renamed)
+    }
 }
