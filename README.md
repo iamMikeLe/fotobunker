@@ -4,7 +4,7 @@ Self-hosted photo and video storage for Android. The app shrinks photos and vide
 quality before uploading, so they take less space on your phone and on your server. There is no
 sign-up: the admin creates every account.
 
-Status: planning. Nothing to install yet.
+Status: in development. The Docker image is not published yet.
 
 ## How it works
 
@@ -14,6 +14,14 @@ Status: planning. Nothing to install yet.
   default, PostgreSQL optional. Runs as one Docker container with one data folder.
 
 Each install is your own: you run the server on your machine, and your media never leaves it.
+
+## Documentation
+
+- [Install](docs/install.md): Docker compose, HTTPS proxy examples
+- [Configuration](docs/configuration.md): every environment variable
+- [Backups](docs/backups.md): what to copy, and how to restore
+- [Optimisation](docs/optimisation.md): the quality presets
+- [Architecture](docs/architecture.md): components, data flow, sign-in
 
 ## Planned layout
 

@@ -1,0 +1,100 @@
+# Backups
+
+Back up two things: the `library/` folder and the database. Everything else can be rebuilt.
+
+| What | Where | Backup |
+| --- | --- | --- |
+| Media files | `<data folder>/library/` | rsync or restic (files do not change after upload) |
+| Database, SQLite | `<data folder>/fotobunker.db` | `fotobunker backup-db`, then copy the copy |
+| Database, PostgreSQL | the `postgres-data` volume | `pg_dump` |
+| Thumbnails and previews | `<data folder>/cache/` | Not needed: they are made again from `library/` |
+| Settings | your `.env` | Keep a copy somewhere safe, outside the repository |
+
+The database holds users, sessions, albums and the list of media. Without it the files in `library/` are
+still there but the library is empty, so keep both from the same time.
+
+Fotobunker stores the phone-sized copies only, not your originals. Keep the originals somewhere else
+too.
+
+## SQLite
+
+Do not copy `fotobunker.db` while the server runs: SQLite may be in the middle of a write. Make a
+consistent copy with the built-in command, which works while the server is running:
+
+```sh
+docker compose exec fotobunker fotobunker backup-db /data/backups/2026-01-15.db
+```
+
+- The file name is yours. It must be a new file: the command refuses to overwrite one.
+- Write it inside the data volume (the container cannot see other folders). The folder must exist and
+  the filesystem must support hard links; local disks do.
+- On the host the copy is at `./data/backups/2026-01-15.db` (or under `DATA_PATH`). Back up that folder
+  together with `library/`.
+- A failed backup leaves no partial file behind.
+
+## PostgreSQL
+
+```sh
+docker compose -f docker-compose.postgres.yml exec -T postgres \
+  pg_dump -U fotobunker fotobunker > backups/fotobunker-2026-01-15.sql
+```
+
+`fotobunker backup-db` refuses to run against PostgreSQL and tells you to use `pg_dump`. The
+`backups/` folder here is on the host; create it first.
+
+## rsync
+
+Copy the library and the database copies to another disk or machine. Files in `library/` never change
+after upload, so rsync only sends new ones:
+
+```sh
+rsync -a --exclude cache/ --exclude 'fotobunker.db*' ./data/ backup-host:/backups/fotobunker/
+```
+
+`fotobunker.db*` is excluded because the live SQLite file is not safe to copy; the copy from
+`backup-db` sits in `data/backups/` and goes along. Without `--delete`, files you remove from the
+library stay in the backup.
+
+## restic
+
+```sh
+export RESTIC_REPOSITORY=/mnt/backup/fotobunker-restic   # or sftp:backup-host:/restic, s3:..., and so on
+export RESTIC_PASSWORD_FILE=/root/restic-password
+restic init                                               # once
+restic backup ./data --exclude ./data/cache --exclude ./data/fotobunker.db --exclude './data/fotobunker.db-*'
+restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune
+```
+
+Run `backup-db` (or `pg_dump`) first in the same script, so the backup holds a database copy from the
+same time as the files.
+
+## A schedule
+
+A nightly script, run by cron or a systemd timer, keeps this simple:
+
+```sh
+#!/bin/sh
+set -eu
+cd /srv/fotobunker
+docker compose exec -T fotobunker fotobunker backup-db "/data/backups/$(date +%F).db"
+find data/backups -name '*.db' -mtime +14 -delete
+# then rsync or restic as above
+```
+
+## Restore
+
+1. Stop the server: `docker compose down`.
+2. Put the `library/` folder back into the data folder.
+3. Restore the database:
+   - SQLite: copy the backup to `<data folder>/fotobunker.db` (remove any `fotobunker.db-wal` and
+     `fotobunker.db-shm` next to it).
+   - PostgreSQL: start only the database (`docker compose -f docker-compose.postgres.yml up -d postgres`),
+     create it empty if needed, then load the dump:
+     `docker compose -f docker-compose.postgres.yml exec -T postgres psql -U fotobunker fotobunker < backups/fotobunker-2026-01-15.sql`.
+     On a fresh `postgres-data` volume the `fotobunker` database already exists and is empty.
+4. Check that the data folder is owned by user 1000: `sudo chown -R 1000:1000 data`.
+5. Start the server: `docker compose up -d`. Migrations run on start. `cache/` can start empty: thumbnails and
+   previews are made from the files in `library/`.
+6. Sign in from the app and open the library.
+
+Try a restore on a spare machine before you need it.
