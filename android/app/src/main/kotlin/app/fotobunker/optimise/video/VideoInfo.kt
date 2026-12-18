@@ -12,11 +12,15 @@ data class VideoInfo(
     val height: Int,
     val frameRate: Float,
     val colorTransfer: Int?,
-    /** The `com.android.capture.fps` the camera wrote, set for slow motion and time lapse; null when absent. */
+    /** The `com.android.capture.fps` the camera wrote; null when absent. Many normal videos carry it at the playback rate. */
     val captureFrameRate: Float? = null,
 ) {
-    /** Slow motion is above 65 fps or records a capture rate; it is left alone because a re-encode drops its speed data. */
-    val isSlowMotion: Boolean get() = frameRate > SLOW_MOTION_FRAME_RATE || captureFrameRate != null
+    /**
+     * Slow motion is above 65 fps, or captured faster than it plays (more than 10% above [frameRate]); it is left
+     * alone because a re-encode drops its speed data. A capture rate equal to the playback rate is a normal video.
+     */
+    val isSlowMotion: Boolean
+        get() = frameRate > SLOW_MOTION_FRAME_RATE || (captureFrameRate != null && captureFrameRate > frameRate * CAPTURE_MARGIN)
 
     /** HDR is PQ (HDR10) or HLG. */
     val isHdr: Boolean get() = colorTransfer == MediaFormat.COLOR_TRANSFER_ST2084 || colorTransfer == MediaFormat.COLOR_TRANSFER_HLG
@@ -93,3 +97,4 @@ private fun captureFrameRate(file: File): Float? {
 
 private const val DEFAULT_FRAME_RATE = 30f
 private const val SLOW_MOTION_FRAME_RATE = 65f
+private const val CAPTURE_MARGIN = 1.1f

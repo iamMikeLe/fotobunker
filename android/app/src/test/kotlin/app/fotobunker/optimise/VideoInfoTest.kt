@@ -24,7 +24,13 @@ class VideoInfoTest {
     }
 
     @Test
-    fun `a video that records its capture frame rate is slow motion`() {
+    fun `a capture frame rate equal to the playback rate is a normal video`() {
+        assertFalse(info(30f, captureFrameRate = 30f).isSlowMotion)
+        assertFalse(info(60f, captureFrameRate = 60f).isSlowMotion)
+    }
+
+    @Test
+    fun `a capture frame rate far above the playback rate is slow motion`() {
         assertTrue(info(30f, captureFrameRate = 240f).isSlowMotion)
     }
 }
