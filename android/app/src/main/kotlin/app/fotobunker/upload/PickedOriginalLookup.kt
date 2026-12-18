@@ -7,11 +7,10 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
-import java.io.IOException
 
 /**
  * Finds the media library original of a picked file, when the app may read originals; see [PickedOriginalChooser]
- * for the rules. Uses only public calls: the picked file's own name and size, and a `MediaStore` query.
+ * for the rules. Uses only public calls: the columns the picked file reports about itself, and a `MediaStore` query.
  */
 class PickedOriginalLookup(
     private val context: Context,
@@ -30,9 +29,28 @@ class PickedOriginalLookup(
 
     private fun describePicked(uri: Uri): PickedFile? =
         try {
-            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-                if (!cursor.moveToFirst() || cursor.isNull(0) || cursor.isNull(1)) return null
-                PickedFile(cursor.getString(0), cursor.getLong(1), resolver.getType(uri), takenAt(uri))
+            val columns =
+                arrayOf(
+                    OpenableColumns.DISPLAY_NAME,
+                    OpenableColumns.SIZE,
+                    MediaStore.MediaColumns.WIDTH,
+                    MediaStore.MediaColumns.HEIGHT,
+                    MediaStore.MediaColumns.DATE_TAKEN,
+                )
+            // A provider that lacks a column (a document provider has no pixel size) answers without it.
+            resolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (!cursor.moveToFirst()) return null
+                val values = columns.associateWith { cursor.getColumnIndex(it) }
+
+                fun long(column: String) = values.getValue(column).takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getLong)
+                PickedFile(
+                    displayName = values.getValue(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let(cursor::getString) ?: return null,
+                    bytes = long(OpenableColumns.SIZE) ?: return null,
+                    mime = resolver.getType(uri),
+                    width = long(MediaStore.MediaColumns.WIDTH)?.toInt()?.takeIf { it > 0 },
+                    height = long(MediaStore.MediaColumns.HEIGHT)?.toInt()?.takeIf { it > 0 },
+                    takenAtMillis = long(MediaStore.MediaColumns.DATE_TAKEN)?.takeIf { it > 0 },
+                )
             }
         } catch (error: SecurityException) {
             null
@@ -42,19 +60,7 @@ class PickedOriginalLookup(
             null
         }
 
-    // Only a provider that has the column tells; the picker usually does not.
-    private fun takenAt(uri: Uri): Long? =
-        try {
-            resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATE_TAKEN), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).takeIf { it > 0 } else null
-            }
-        } catch (error: IllegalArgumentException) {
-            null
-        } catch (error: SecurityException) {
-            null
-        }
-
-    // A cheap first filter on name and size; the chooser then decides from everything known.
+    // A first filter on size, which is the same for the copy and the original; the chooser decides from the rest.
     private fun query(picked: PickedFile): List<MediaStoreFile> =
         COLLECTIONS.flatMap { collection ->
             try {
@@ -66,10 +72,13 @@ class PickedOriginalLookup(
                             MediaStore.MediaColumns.DISPLAY_NAME,
                             MediaStore.MediaColumns.SIZE,
                             MediaStore.MediaColumns.MIME_TYPE,
+                            MediaStore.MediaColumns.WIDTH,
+                            MediaStore.MediaColumns.HEIGHT,
                             MediaStore.MediaColumns.DATE_TAKEN,
+                            MediaStore.MediaColumns.DATE_MODIFIED,
                         ),
-                        "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.SIZE} = ?",
-                        arrayOf(picked.displayName, picked.bytes.toString()),
+                        "${MediaStore.MediaColumns.SIZE} = ?",
+                        arrayOf(picked.bytes.toString()),
                         null,
                     )?.use { cursor ->
                         buildList {
@@ -80,7 +89,10 @@ class PickedOriginalLookup(
                                         displayName = cursor.getString(1) ?: continue,
                                         bytes = cursor.getLong(2),
                                         mime = cursor.getString(3),
-                                        takenAtMillis = if (cursor.isNull(4)) null else cursor.getLong(4).takeIf { it > 0 },
+                                        width = cursor.getInt(4).takeIf { it > 0 },
+                                        height = cursor.getInt(5).takeIf { it > 0 },
+                                        // The picker reports the modified time when no time taken is stored.
+                                        takenAtMillis = cursor.getLong(6).takeIf { it > 0 } ?: (cursor.getLong(7) * MILLIS_PER_SECOND),
                                     ),
                                 )
                             }
@@ -88,12 +100,11 @@ class PickedOriginalLookup(
                     }.orEmpty()
             } catch (error: SecurityException) {
                 emptyList() // Access ended between the permission check and the query.
-            } catch (error: IOException) {
-                emptyList()
             }
         }
 
     private companion object {
+        const val MILLIS_PER_SECOND = 1000L
         val COLLECTIONS = listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
     }
 }
