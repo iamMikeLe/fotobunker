@@ -24,7 +24,7 @@ export function createPostgresMediaStore(db: NodePgDatabase): MediaStore {
     hashes: string[],
   ): Promise<Match | undefined> => {
     const [row] = await tx
-      .select({ id: media.id, deletedAt: media.deletedAt })
+      .select({ id: media.id, path: media.path, deletedAt: media.deletedAt })
       .from(media)
       .where(and(eq(media.userId, userId), inArray(column, hashes)))
       .orderBy(sql`${media.deletedAt} is not null`);
@@ -63,7 +63,7 @@ export function createPostgresMediaStore(db: NodePgDatabase): MediaStore {
             .returning({ id: media.id });
           return restored.length > 0
             ? { status: "duplicate", mediaId: existing.id }
-            : { status: "trash_expired" };
+            : { status: "trash_expired", item: { id: existing.id, path: existing.path } };
         }
         const incomingBytes = row.bytes;
         if (!fitsQuota({ quotaBytes, usedBytes: await usedBytes(tx, row.userId), incomingBytes })) {

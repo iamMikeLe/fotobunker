@@ -7,8 +7,12 @@ export type InsertResult =
   | { status: "created" }
   /** The user already has this file or its original (by either checksum), possibly one saved a moment ago by another request. */
   | { status: "duplicate"; mediaId: string }
-  /** The match is in the trash past its retention time and about to be purged; nothing was saved. */
-  | { status: "trash_expired" }
+  /**
+   * Internal: the only match is in the trash past its retention time, so it cannot be restored and
+   * still blocks the unique checksum. Nothing was saved; the caller purges `item` (see `purgeItem`) and
+   * inserts again.
+   */
+  | { status: "trash_expired"; item: { id: string; path: string } }
   | { status: "quota_exceeded" };
 
 /** The queries behind uploads and the duplicate check, the same on SQLite and Postgres. */
@@ -30,6 +34,7 @@ export interface MediaStore {
 /** What a duplicate lookup finds: the item, and when it was trashed (null when it is in the library). */
 export interface Match {
   id: string;
+  path: string;
   deletedAt: Date | null;
 }
 

@@ -22,7 +22,7 @@ export function createSqliteMediaStore(db: BetterSQLite3Database): MediaStore {
     hashes: string[],
   ): Match | undefined =>
     tx
-      .select({ id: media.id, deletedAt: media.deletedAt })
+      .select({ id: media.id, path: media.path, deletedAt: media.deletedAt })
       .from(media)
       .where(and(eq(media.userId, userId), inArray(column, hashes)))
       .orderBy(sql`${media.deletedAt} is not null`)
@@ -56,7 +56,7 @@ export function createSqliteMediaStore(db: BetterSQLite3Database): MediaStore {
               .all();
             return restored.length > 0
               ? { status: "duplicate", mediaId: existing.id }
-              : { status: "trash_expired" };
+              : { status: "trash_expired", item: { id: existing.id, path: existing.path } };
           }
           const quotaBytes =
             tx.select({ quota: users.quotaBytes }).from(users).where(eq(users.id, row.userId)).get()
