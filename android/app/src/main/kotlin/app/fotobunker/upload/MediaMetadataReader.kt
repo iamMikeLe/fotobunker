@@ -18,8 +18,9 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 
 /**
- * Reads when, where and how big a file is. The time is a real instant: the media database's `DATE_TAKEN`
- * first, then EXIF with its offset, then EXIF local time in this phone's zone, then the file's own time.
+ * Reads when, where and how big a file is. The time is a real instant: EXIF with its offset, EXIF local time in this
+ * phone's zone, a video's own creation time, the media database's `DATE_TAKEN` (the photo picker's is unreliable, so it
+ * comes after the file's own metadata), then the file's modified time.
  */
 class MediaMetadataReader(
     private val context: Context,
@@ -51,7 +52,7 @@ class MediaMetadataReader(
         if (exif.rotationDegrees % HALF_TURN != 0) width = height.also { height = width }
         val local = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
         val offset = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
-        val taken = takenAtOf(mediaStoreDateTaken(uri), local, offset, fallbackMillis(uri), deviceZone())
+        val taken = takenAtOf(local, offset, mediaStoreDateTaken(uri), fallbackMillis(uri), deviceZone())
         val position = exif.latLong
         return MediaDetails(
             takenAt = taken.instant,
@@ -73,7 +74,7 @@ class MediaMetadataReader(
             var height = number(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toInt() ?: 0
             if ((number(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) ?: 0L) % HALF_TURN != 0L) width = height.also { height = width }
             val created = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)?.let(::parseRetrieverDate)
-            val taken = takenAtOf(mediaStoreDateTaken(uri) ?: created?.toEpochMilli(), null, null, fallbackMillis(uri), deviceZone())
+            val taken = takenAtOf(null, null, created?.toEpochMilli() ?: mediaStoreDateTaken(uri), fallbackMillis(uri), deviceZone())
             val position = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)?.let(::parseIso6709)
             return MediaDetails(
                 takenAt = taken.instant,
@@ -137,21 +138,16 @@ private val EXIF_TIME = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
 private val RETRIEVER_TIME = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss[.SSS]'Z'")
 
 /**
- * Picks the best real instant. The zone name is only given when it is this phone's zone, which is
- * the case unless the EXIF offset says the photo was taken somewhere else.
+ * Picks the best real instant, in the order the reader's comment gives. The zone name is only given when it is
+ * this phone's zone, which is the case unless the EXIF offset says the photo was taken somewhere else.
  */
 fun takenAtOf(
-    dateTakenMillis: Long?,
     exifLocal: String?,
     exifOffset: String?,
+    knownInstantMillis: Long?,
     fallbackMillis: Long,
     deviceZone: ZoneId,
 ): TakenAt {
-    val offset = exifOffset?.let { parseOffset(it) }
-    if (dateTakenMillis != null) {
-        val instant = Instant.ofEpochMilli(dateTakenMillis)
-        return TakenAt(instant, deviceZone.id.takeIf { offset == null || deviceZone.rules.getOffset(instant) == offset })
-    }
     val local =
         exifLocal?.let {
             try {
@@ -160,11 +156,13 @@ fun takenAtOf(
                 null
             }
         }
+    val offset = exifOffset?.let { parseOffset(it) }
     if (local != null && offset != null) {
         val instant = local.toInstant(offset)
         return TakenAt(instant, deviceZone.id.takeIf { deviceZone.rules.getOffset(instant) == offset })
     }
     if (local != null) return TakenAt(local.atZone(deviceZone).toInstant(), deviceZone.id)
+    if (knownInstantMillis != null) return TakenAt(Instant.ofEpochMilli(knownInstantMillis), deviceZone.id)
     return TakenAt(Instant.ofEpochMilli(fallbackMillis), null)
 }
 

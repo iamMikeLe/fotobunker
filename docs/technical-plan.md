@@ -55,7 +55,7 @@ to run.
 | Minimum Android | Android 10 (API 29); Ultra HDR saved on Android 14+ | Covers most phones in use; HDR photos need API 34 |
 | Video optimisation | Media3 Transformer | Hardware HEVC encoding, HDR kept, no ffmpeg on the phone |
 | Photo optimisation | Android `Bitmap` / `ImageDecoder`, WebP encode, Jetpack `Gainmap` for Ultra HDR, `ExifInterface` | Built into the platform, no native libraries |
-| Background upload | WorkManager plus a tus client (`tus-android-client`) | Survives restarts and resumes after network drops |
+| Background upload | WorkManager plus a small tus client on OkHttp (the Android tus library is not needed for create, offset and chunk, and this one sends the app's sign-in token and refreshes it) | Survives restarts and resumes after network drops |
 | Network | OkHttp, Retrofit, kotlinx.serialization | Common, well tested, matches the OpenAPI contract |
 | Local data | Room (SQLite) | Upload queue, media cache, sync state |
 | Images in the UI | Coil 3 | Thumbnail grid with memory and disk cache |

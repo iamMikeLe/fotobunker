@@ -38,8 +38,11 @@ class UploadViewModel
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UploadUiState())
 
         init {
-            // Anything still waiting from an earlier run gets a worker again.
-            viewModelScope.launch { scheduler.schedule() }
+            // Anything still waiting from an earlier run gets a worker again, and the camera folder is looked at.
+            viewModelScope.launch {
+                if (settingsStore.current().autoBackup) scheduler.setBackupScan(true)
+                scheduler.schedule()
+            }
         }
 
         fun onPicked(uris: List<String>) {

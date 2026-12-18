@@ -29,10 +29,13 @@ interface UploadSettingsStore {
 
     suspend fun setAutoBackup(enabled: Boolean)
 
-    /** `DATE_ADDED` (seconds) of the newest camera file the backup scan has queued. */
-    suspend fun backupWatermark(): Long
+    /** The highest `MediaStore` id of the [collection] ("images" or "video") the backup scan has seen. */
+    suspend fun backupWatermark(collection: String): Long
 
-    suspend fun setBackupWatermark(seconds: Long)
+    suspend fun setBackupWatermark(
+        collection: String,
+        id: Long,
+    )
 }
 
 private val Context.uploadSettingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "upload_settings")
@@ -63,16 +66,19 @@ class DataStoreUploadSettings(
         dataStore.edit { it[AUTO_BACKUP] = enabled }
     }
 
-    override suspend fun backupWatermark(): Long = dataStore.data.first()[BACKUP_WATERMARK] ?: 0L
+    override suspend fun backupWatermark(collection: String): Long =
+        dataStore.data.first()[longPreferencesKey("backup_watermark_$collection")] ?: 0L
 
-    override suspend fun setBackupWatermark(seconds: Long) {
-        dataStore.edit { it[BACKUP_WATERMARK] = seconds }
+    override suspend fun setBackupWatermark(
+        collection: String,
+        id: Long,
+    ) {
+        dataStore.edit { it[longPreferencesKey("backup_watermark_$collection")] = id }
     }
 
     private companion object {
         val WIFI_ONLY = booleanPreferencesKey("wifi_only")
         val CHARGING_ONLY_VIDEOS = booleanPreferencesKey("charging_only_videos")
         val AUTO_BACKUP = booleanPreferencesKey("auto_backup")
-        val BACKUP_WATERMARK = longPreferencesKey("backup_watermark")
     }
 }

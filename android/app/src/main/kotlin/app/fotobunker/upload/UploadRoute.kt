@@ -27,6 +27,7 @@ fun UploadRoute(viewModel: UploadViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     var access by remember { mutableStateOf(currentAccess(context)) }
+    var backupDenied by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = currentAccess(context) }
 
     // Asked once, when the first upload starts. Saying no is fine: the upload still runs, with no notification.
@@ -50,6 +51,7 @@ fun UploadRoute(viewModel: UploadViewModel = hiltViewModel()) {
     val mediaPermissions =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             access = currentAccess(context)
+            backupDenied = access == MediaAccessLevel.NONE
             // Turned on only when some access was given; a "no" leaves it off and the message on screen explains.
             if (access != MediaAccessLevel.NONE) {
                 askForNotifications()
@@ -60,6 +62,7 @@ fun UploadRoute(viewModel: UploadViewModel = hiltViewModel()) {
     UploadScreen(
         state = state,
         backupAccess = access,
+        backupDenied = backupDenied,
         onPick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
         onRetry = viewModel::retry,
         onRetryFailed = viewModel::retryAllFailed,
@@ -67,6 +70,7 @@ fun UploadRoute(viewModel: UploadViewModel = hiltViewModel()) {
         onWifiOnlyChange = viewModel::setWifiOnly,
         onChargingOnlyForVideosChange = viewModel::setChargingOnlyForVideos,
         onAutoBackupChange = { enabled ->
+            backupDenied = false
             when {
                 !enabled -> viewModel.setAutoBackup(false)
                 access == MediaAccessLevel.NONE -> mediaPermissions.launch(MediaPermissions.required(Build.VERSION.SDK_INT))

@@ -36,6 +36,8 @@ import app.fotobunker.theme.FotobunkerTheme
 fun UploadScreen(
     state: UploadUiState,
     backupAccess: MediaAccessLevel,
+    /** The person just said no to photo access: say why the switch stayed off. */
+    backupDenied: Boolean,
     onPick: () -> Unit,
     onRetry: (UploadItem) -> Unit,
     onRetryFailed: () -> Unit,
@@ -90,7 +92,7 @@ fun UploadScreen(
                 state.settings.autoBackup && backupAccess != MediaAccessLevel.NONE,
                 onAutoBackupChange,
             )
-            BackupAccessNotice(state.settings.autoBackup, backupAccess, onOpenAppSettings)
+            BackupAccessNotice(state.settings.autoBackup, backupAccess, backupDenied, onOpenAppSettings)
         }
     }
 }
@@ -184,11 +186,12 @@ private fun SettingSwitch(
 private fun BackupAccessNotice(
     autoBackup: Boolean,
     access: MediaAccessLevel,
+    denied: Boolean,
     onOpenAppSettings: () -> Unit,
 ) {
     val message =
         when {
-            autoBackup && access == MediaAccessLevel.NONE -> R.string.upload_backup_denied
+            denied || autoBackup && access == MediaAccessLevel.NONE -> R.string.upload_backup_denied
             autoBackup && access == MediaAccessLevel.PARTIAL -> R.string.upload_backup_partial
             else -> return
         }

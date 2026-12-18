@@ -18,41 +18,44 @@ class CameraBackup(
 ) {
     /** Queues what was added since the last scan. Returns how many new items were queued. */
     suspend fun scan(): Int {
-        val since = settings.backupWatermark()
-        var newest = since
         val found = mutableListOf<QueuedCandidate>()
-        for (collection in listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)) {
-            newest = maxOf(newest, collect(collection, since, found))
+        val newest = mutableMapOf<String, Long>()
+        for ((name, collection) in COLLECTIONS) {
+            newest[name] = collect(collection, settings.backupWatermark(name), found)
         }
         val added = queue.enqueueDescribed(found)
-        settings.setBackupWatermark(newest)
+        newest.forEach { (name, id) -> settings.setBackupWatermark(name, id) }
         return added
     }
 
+    // New files get a higher id than older ones, so the highest id seen is an exact bookmark: unlike a
+    // timestamp, files added in the same second are not missed.
     private fun collect(
         collection: Uri,
-        since: Long,
+        afterId: Long,
         into: MutableList<QueuedCandidate>,
     ): Long {
-        var newest = since
+        var newest = afterId
         val columns =
             arrayOf(
                 MediaStore.MediaColumns._ID,
                 MediaStore.MediaColumns.DISPLAY_NAME,
                 MediaStore.MediaColumns.MIME_TYPE,
                 MediaStore.MediaColumns.SIZE,
-                MediaStore.MediaColumns.DATE_ADDED,
             )
-        val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? AND ${MediaStore.MediaColumns.DATE_ADDED} > ?"
-        val arguments = arrayOf("$CAMERA_FOLDER%", since.toString())
+        val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? AND ${MediaStore.MediaColumns._ID} > ?"
+        val arguments = arrayOf("$CAMERA_FOLDER%", afterId.toString())
         try {
-            val order = "${MediaStore.MediaColumns.DATE_ADDED} ASC"
-            context.contentResolver.query(collection, columns, selection, arguments, order)?.use { cursor ->
+            context.contentResolver.query(collection, columns, selection, arguments, "${MediaStore.MediaColumns._ID} ASC")?.use { cursor ->
                 while (cursor.moveToNext()) {
-                    val uri = ContentUris.withAppendedId(collection, cursor.getLong(0)).toString()
+                    val id = cursor.getLong(0)
                     val mime = cursor.getString(2) ?: continue
-                    into += QueuedCandidate(uri, MediaDescription(cursor.getString(1) ?: "file", mime, cursor.getLong(3)))
-                    newest = maxOf(newest, cursor.getLong(4))
+                    into +=
+                        QueuedCandidate(
+                            ContentUris.withAppendedId(collection, id).toString(),
+                            MediaDescription(cursor.getString(1) ?: "file", mime, cursor.getLong(3)),
+                        )
+                    newest = maxOf(newest, id)
                 }
             }
         } catch (error: SecurityException) {
@@ -64,6 +67,8 @@ class CameraBackup(
     companion object {
         /** The folder every phone camera app writes to. */
         const val CAMERA_FOLDER = "DCIM/Camera/"
+        private val COLLECTIONS =
+            mapOf("images" to MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "video" to MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
     }
 }
 
