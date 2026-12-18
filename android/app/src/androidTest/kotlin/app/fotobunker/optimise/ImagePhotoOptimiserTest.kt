@@ -42,7 +42,9 @@ class ImagePhotoOptimiserTest {
 
     private fun sampleCopy(name: String = "photo-sdr.jpg"): File =
         File(work, name).also { target ->
-            instrumentation.context.assets.open("photo-sdr.jpg").use { input -> target.outputStream().use { input.copyTo(it) } }
+            instrumentation.context.assets
+                .open("photo-sdr.jpg")
+                .use { input -> target.outputStream().use { input.copyTo(it) } }
         }
 
     private fun sourceOf(file: File) =
@@ -153,7 +155,6 @@ class ImagePhotoOptimiserTest {
         bitmap.gainmap =
             Gainmap(map).apply {
                 setRatioMax(4f, 4f, 4f)
-                setDisplayRatioForFull(4f)
             }
         return File(work, "ultra-hdr.jpg").also { file ->
             FileOutputStream(file).use { assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 100, it)) }

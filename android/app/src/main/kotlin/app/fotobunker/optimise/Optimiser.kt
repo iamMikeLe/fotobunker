@@ -12,11 +12,14 @@ data class OptimiserInput(
 /**
  * What an optimiser hands back. When [isOriginal] is true, [source] is the input and nothing needs
  * cleaning up; otherwise it is a file the optimiser made, and [cleanup] removes it after the upload.
+ * [width] and [height] are the new size in pixels when the optimiser changed it.
  */
 data class OptimiserOutput(
     val source: ByteSource,
     val mime: String,
     val isOriginal: Boolean,
+    val width: Int? = null,
+    val height: Int? = null,
     val cleanup: () -> Unit = {},
 )
 

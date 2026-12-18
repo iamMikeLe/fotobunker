@@ -132,6 +132,8 @@ class UploadProcessor(
                     item.copy(
                         optimisedBytes = output.source.length,
                         uploadSha256 = sha,
+                        width = output.width ?: item.width,
+                        height = output.height ?: item.height,
                         uploadUrl = item.uploadUrl.takeIf { output.isOriginal },
                     ),
                 )

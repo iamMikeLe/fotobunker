@@ -6,7 +6,10 @@ import java.time.Instant
 fun uploadMetadata(item: UploadItem): Map<String, String> {
     val takenAt = checkNotNull(item.takenAtMillis) { "The time the file was taken is read before it is uploaded" }
     return buildMap {
-        put("sha256", checkNotNull(item.uploadSha256))
+        val uploadSha256 = checkNotNull(item.uploadSha256)
+        put("sha256", uploadSha256)
+        // A smaller copy says which file it was made from, so the server still finds the duplicate.
+        item.sha256?.takeIf { it != uploadSha256 }?.let { put("original_sha256", it) }
         put("taken_at", Instant.ofEpochMilli(takenAt).toString())
         item.timezone?.let { put("timezone", it) }
         put("kind", item.kind.name.lowercase())
