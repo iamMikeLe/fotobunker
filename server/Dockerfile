@@ -22,6 +22,13 @@ RUN npm run build
 FROM mwader/static-ffmpeg:8.0@sha256:415a41fa3167b890b9703d20bd0f00bf1e9dab8a4b6c27fef1445b2bf5f1ab4a AS ffmpeg
 
 FROM node:24-bookworm-slim AS runtime
+# The server only runs `node`: drop npm, npx, corepack and yarn (about 100 MB, and npm bundles a tar
+# library the release scan flags), and install the Debian security fixes newer than the base image.
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+        /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* \
+    && apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
 WORKDIR /app
 ENV NODE_ENV=production \

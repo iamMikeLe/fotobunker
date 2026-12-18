@@ -87,11 +87,6 @@ jobs:
           echo "image size (amd64, uncompressed): $size"
           echo "Image size (amd64, uncompressed): $size" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: TEMP size breakdown
-        run: |
-          docker history fotobunker-server:scan --format '{{.Size}} {{.CreatedBy}}' | cut -c1-150
-          docker run --rm --entrypoint sh fotobunker-server:scan -c 'du -sh /app/node_modules /usr/local/bin /usr/local/lib /usr/lib /app/node_modules/* 2>/dev/null | sort -h | tail -12'
-
       # Fails on a HIGH or CRITICAL vulnerability that has a fix available
       - name: scan for vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
