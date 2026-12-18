@@ -15,7 +15,7 @@ for script in typecheck lint format:check openapi:check test; do
   npm --prefix server run "$script"
 done
 
-step "android: ktlintCheck lintDebug testDebugUnitTest assembleDebug"
-./gradlew -p android ktlintCheck lintDebug testDebugUnitTest assembleDebug
+step "android: ktlintCheck :buildSrc:ktlintCheck (app and buildSrc), lintDebug, testDebugUnitTest, buildSrc tests, assembleDebug, assembleRelease, checkNoPlayServices"
+./gradlew -p android ktlintCheck :buildSrc:ktlintCheck lintDebug testDebugUnitTest :buildSrc:test assembleDebug assembleRelease checkNoPlayServices
 
 printf '\nAll checks passed.\n'
