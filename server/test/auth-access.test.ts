@@ -35,7 +35,7 @@ async function start() {
 }
 
 describe("route protection", () => {
-  it("answers 401 on a route that is not built yet when there is no token", async () => {
+  it("answers 401 on a signed-in route when there is no token", async () => {
     const { app } = await start();
     for (const authorization of [undefined, "Bearer nonsense", "Basic abc"]) {
       const response = await app.inject({
@@ -55,7 +55,7 @@ describe("route protection", () => {
       url: "/api/v1/albums",
       headers: { authorization: userAuthorization },
     });
-    expect(albums.statusCode).toBe(501);
+    expect(albums.statusCode).toBe(200);
     for (const url of ["/api/v1/health", "/api/v1/openapi.json"]) {
       expect((await app.inject({ method: "GET", url })).statusCode).toBe(200);
     }

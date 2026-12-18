@@ -1,4 +1,4 @@
-import type { FastifyError, FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyError, FastifyInstance } from "fastify";
 import { Type } from "typebox";
 import { component } from "./components.js";
 
@@ -16,11 +16,6 @@ export const errorResponseComponent = component(
 );
 export const ErrorResponse = errorResponseComponent.ref;
 
-interface ErrorBody {
-  code: string;
-  message: string;
-}
-
 /** Throw this from a handler or hook to answer with `statusCode` and the error shape. */
 export class HttpError extends Error {
   constructor(
@@ -33,20 +28,13 @@ export class HttpError extends Error {
   }
 }
 
-/** Responses every authenticated route can give, plus 501 for routes not built yet. */
+/** Responses every authenticated route can give. */
 export const authenticatedErrors = {
   400: ErrorResponse,
   401: ErrorResponse,
-  501: ErrorResponse,
 } as const;
 
 export const adminErrors = { ...authenticatedErrors, 403: ErrorResponse } as const;
-
-/** Handler body for a route that is in the contract but not built yet. */
-export function notImplemented(reply: Pick<FastifyReply, "code">): ErrorBody {
-  reply.code(501);
-  return { code: "not_implemented", message: "This route is not built yet" };
-}
 
 // Clients see these codes, never Fastify's own `FST_ERR_*` names.
 export const codesByStatus: Record<number, string> = {

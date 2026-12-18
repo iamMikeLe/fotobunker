@@ -1,6 +1,10 @@
-import { authenticatedErrors, ErrorResponse, notImplemented } from "../api/errors.js";
+import { randomUUID } from "node:crypto";
+import { authenticatedErrors, ErrorResponse, HttpError } from "../api/errors.js";
 import type { RoutePlugin } from "../api/plugin.js";
+import { signedInUser } from "../api/signed-in-user.js";
 import { IdParameters, NoContent } from "../api/shared-schemas.js";
+import { decodeCursor, encodeCursor } from "../media/cursor.js";
+import { toMediaItem } from "../media/item.js";
 import { MediaPage, PageQuery } from "../media/schemas.js";
 import {
   AddAlbumMediaBody,
@@ -10,8 +14,30 @@ import {
   CreateAlbumBody,
   UpdateAlbumBody,
 } from "./schemas.js";
+import { createAlbumStore, type AlbumSummary } from "./store.js";
+
+const defaultPageSize = 50;
+
+function toAlbum(row: AlbumSummary) {
+  return {
+    id: row.id,
+    name: row.name,
+    coverMediaId: row.coverMediaId,
+    mediaCount: row.mediaCount,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+const noSuchAlbum = () => new HttpError(404, "No such album");
 
 export const albumRoutes: RoutePlugin = (app, _options, done) => {
+  const store = createAlbumStore(app.database);
+  const findAlbum = async (request: Parameters<typeof signedInUser>[0], id: string) => {
+    const album = await store.find(signedInUser(request).id, id);
+    if (album === undefined) throw noSuchAlbum();
+    return toAlbum(album);
+  };
+
   app.get(
     "/albums",
     {
@@ -22,7 +48,9 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
         response: { 200: AlbumList, ...authenticatedErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request) => ({
+      albums: (await store.list(signedInUser(request).id)).map(toAlbum),
+    }),
   );
 
   app.post(
@@ -36,7 +64,12 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
         response: { 201: Album, ...authenticatedErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request, reply) => {
+      const id = randomUUID();
+      const userId = signedInUser(request).id;
+      await store.create({ id, userId, name: request.body.name.trim(), createdAt: new Date() });
+      return reply.code(201).send(await findAlbum(request, id));
+    },
   );
 
   app.get(
@@ -50,7 +83,7 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
         response: { 200: Album, 404: ErrorResponse, ...authenticatedErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    (request) => findAlbum(request, request.params.id),
   );
 
   app.patch(
@@ -65,7 +98,16 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
         response: { 200: Album, 404: ErrorResponse, ...authenticatedErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request) => {
+      const { name, coverMediaId } = request.body;
+      const result = await store.update(signedInUser(request).id, request.params.id, {
+        name: name?.trim(),
+        coverMediaId,
+      });
+      if (result === "no_album") throw noSuchAlbum();
+      if (result === "not_in_album") throw new HttpError(404, "That item is not in the album");
+      return findAlbum(request, request.params.id);
+    },
   );
 
   app.delete(
@@ -79,7 +121,10 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
         response: { 204: NoContent, 404: ErrorResponse, ...authenticatedErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request, reply) => {
+      if (!(await store.delete(signedInUser(request).id, request.params.id))) throw noSuchAlbum();
+      return reply.code(204).send(null);
+    },
   );
 
   app.get(
@@ -94,7 +139,23 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
         response: { 200: MediaPage, 404: ErrorResponse, ...authenticatedErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request) => {
+      const { before, limit = defaultPageSize } = request.query;
+      const rows = await store.listMedia(signedInUser(request).id, request.params.id, {
+        before: before === undefined ? undefined : decodeCursor(before),
+        limit: limit + 1,
+      });
+      if (rows === undefined) throw noSuchAlbum();
+      const items = rows.slice(0, limit);
+      const last = items.at(-1);
+      return {
+        items: items.map(toMediaItem),
+        nextCursor:
+          rows.length > limit && last !== undefined
+            ? encodeCursor({ time: last.takenAt, id: last.id })
+            : null,
+      };
+    },
   );
 
   app.post(
@@ -109,7 +170,17 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
         response: { 204: NoContent, 404: ErrorResponse, ...authenticatedErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request, reply) => {
+      const result = await store.addMedia(
+        signedInUser(request).id,
+        request.params.id,
+        request.body.mediaIds,
+        new Date(),
+      );
+      if (result === "no_album") throw noSuchAlbum();
+      if (result === "no_media") throw new HttpError(404, "No such item");
+      return reply.code(204).send(null);
+    },
   );
 
   app.delete(
@@ -123,7 +194,11 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
         response: { 204: NoContent, 404: ErrorResponse, ...authenticatedErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request, reply) => {
+      const { id, mediaId } = request.params;
+      if (!(await store.removeMedia(signedInUser(request).id, id, mediaId))) throw noSuchAlbum();
+      return reply.code(204).send(null);
+    },
   );
   done();
 };
