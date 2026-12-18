@@ -1,5 +1,6 @@
 package app.fotobunker.library
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
@@ -7,8 +8,6 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import androidx.paging.filter
-import androidx.paging.insertSeparators
-import androidx.paging.map
 import coil3.ImageLoader
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -21,7 +20,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
-import java.time.ZoneId
 import javax.inject.Inject
 
 data class LibraryUiState(
@@ -38,7 +36,11 @@ class LibraryViewModel
     constructor(
         private val repository: TimelineRepository,
         @ThumbnailImages val imageLoader: ImageLoader,
+        savedStateHandle: SavedStateHandle,
     ) : ViewModel() {
+        /** The photos picked for an album; kept across rotation, cleared once they are added. */
+        val selection = TimelineSelection(savedStateHandle)
+
         private val mutableState = MutableStateFlow(LibraryUiState())
         val state: StateFlow<LibraryUiState> = mutableState.asStateFlow()
 
@@ -65,18 +67,7 @@ class LibraryViewModel
                     removed.map { ids -> data.filter { it.id !in ids } }
                 }.cachedIn(viewModelScope)
 
-        val rows: Flow<PagingData<TimelineRow>> =
-            items
-                .map { data ->
-                    val phoneZone = ZoneId.systemDefault()
-                    data
-                        .map<TimelineItem, TimelineRow> { TimelineRow.Tile(it) }
-                        .insertSeparators { before, after ->
-                            val header =
-                                monthHeaderBetween((before as? TimelineRow.Tile)?.item, (after as? TimelineRow.Tile)?.item, phoneZone)
-                            header?.let { TimelineRow.Header(it) }
-                        }
-                }.cachedIn(viewModelScope)
+        val rows: Flow<PagingData<TimelineRow>> = items.map { it.withMonthHeaders() }.cachedIn(viewModelScope)
 
         /** An item was moved to the trash from the viewer: the grid drops it at once and the storage card is read again. */
         fun itemDeleted(id: String) {

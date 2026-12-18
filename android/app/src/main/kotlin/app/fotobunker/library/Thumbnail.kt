@@ -1,7 +1,7 @@
 package app.fotobunker.library
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.fotobunker.R
@@ -55,6 +56,11 @@ fun Thumbnail(
     refreshGeneration: Int,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
+    /** True while any tile in the grid is selected: a tap then toggles instead of opening. */
+    selecting: Boolean = false,
+    selected: Boolean = false,
+    /** A long press starts a selection; null where the grid has none. */
+    onToggleSelect: (() -> Unit)? = null,
 ) {
     val colors = FotobunkerTheme.colors
     val context = LocalContext.current
@@ -66,6 +72,8 @@ fun Thumbnail(
         } else {
             stringResource(R.string.library_item_photo, date)
         }
+    val selectionState =
+        stringResource(if (selected) R.string.selection_selected else R.string.selection_not_selected)
     var attempt by remember(item.id) { mutableIntStateOf(0) }
     var failure by remember(item.id) { mutableStateOf<ThumbnailFailure?>(null) }
     // Waits as the server asked, then loads again; the key below rebuilds the image request.
@@ -86,8 +94,23 @@ fun Thumbnail(
             .aspectRatio(1f)
             .clip(FotobunkerTheme.thumbShape)
             .background(colors.tiles[item.id.hashCode().absoluteValue % colors.tiles.size])
-            .clickable(onClickLabel = stringResource(R.string.library_open_item), role = Role.Button, onClick = onOpen)
-            .semantics { contentDescription = description },
+            .combinedClickable(
+                onClickLabel =
+                    stringResource(
+                        when {
+                            !selecting -> R.string.library_open_item
+                            selected -> R.string.selection_deselect
+                            else -> R.string.selection_select
+                        },
+                    ),
+                role = Role.Button,
+                onLongClickLabel = onToggleSelect?.let { stringResource(R.string.selection_select) },
+                onLongClick = onToggleSelect,
+                onClick = if (selecting && onToggleSelect != null) onToggleSelect else onOpen,
+            ).semantics {
+                contentDescription = description
+                if (selecting) stateDescription = selectionState
+            },
     ) {
         if (failure == ThumbnailFailure.NoPreview) {
             NoPreviewTile()
@@ -117,6 +140,7 @@ fun Thumbnail(
             }
         }
         if (item.isVideo) VideoBadge(item.durationMillis, Modifier.align(Alignment.BottomEnd).padding(6.dp))
+        if (selecting) SelectionMarker(selected)
     }
 }
 

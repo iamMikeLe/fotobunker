@@ -39,7 +39,7 @@ class TimelineRepository(
         val reply = factory.create(serverAddress(), MediaApi::class.java).listMedia(cursor, limit)
         val body = reply.body()
         if (!reply.isSuccessful || body == null) throw LibraryRequestException(reply.code())
-        return TimelinePage(body.items.map(::toTimelineItem), body.nextCursor)
+        return TimelinePage(body.items.map(MediaItem::toTimelineItem), body.nextCursor)
     }
 
     suspend fun storage(): StorageSummary {
@@ -48,19 +48,20 @@ class TimelineRepository(
         if (!reply.isSuccessful || body == null) throw LibraryRequestException(reply.code())
         return StorageSummary(body.usedBytes, body.savedBytes, body.quotaBytes)
     }
-
-    private fun toTimelineItem(item: MediaItem) =
-        TimelineItem(
-            id = item.id.toString(),
-            isVideo = item.kind == MediaItem.Kind.VIDEO,
-            takenAt = Instant.from(item.takenAt),
-            timezone = item.timezone,
-            durationMillis = item.durationMs?.toLong(),
-            width = item.width,
-            height = item.height,
-            bytes = item.bytes,
-            originalBytes = item.originalBytes,
-            preset = item.preset?.value,
-            hdr = item.hdr,
-        )
 }
+
+/** What the grid shows of a media item; the album routes return the same items as the timeline. */
+fun MediaItem.toTimelineItem() =
+    TimelineItem(
+        id = id.toString(),
+        isVideo = kind == MediaItem.Kind.VIDEO,
+        takenAt = Instant.from(takenAt),
+        timezone = timezone,
+        durationMillis = durationMs?.toLong(),
+        width = width,
+        height = height,
+        bytes = bytes,
+        originalBytes = originalBytes,
+        preset = preset?.value,
+        hdr = hdr,
+    )
