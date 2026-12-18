@@ -50,10 +50,16 @@ tag, but not `latest`, and the release is marked as a pre-release.
 - Builds the server image for amd64 and arm64 separately, runs the native-module, ffmpeg and ffprobe
   checks on each (arm64 under QEMU) and scans each with Trivy. The run fails on a HIGH or CRITICAL
   vulnerability that has a fix. Nothing is pushed before both scans pass.
-- A second job, on tags only, pushes `1.2.3`, `1.2` and, for a full release only, `latest`, with
-  provenance and an SBOM. It reuses the layers that were scanned.
-- The image size is in the run summary. The static ffmpeg is pinned by digest in `server/Dockerfile`;
-  Trivy cannot see inside it, so bump it by hand now and then.
+- A second job, on tags only, pushes the image by digest with no tag (provenance and an SBOM included),
+  reusing the layers that were scanned. It then runs the same checks and the Trivy scan on both platforms
+  of the pushed digest. Only when they pass does it add the tags `1.2.3`, `1.2`, `sha-<commit>` and, for a
+  full release only, `latest`. The image name is always the repository owner in lowercase.
+- If a check fails after the push, an untagged digest stays in GHCR and nothing a user pulls changed.
+  Delete it under the repository's Packages page (Package settings, or Manage versions, delete the
+  untagged version), fix the cause and tag again.
+- The image size is in the run summary. The static ffmpeg and the `node` base image are pinned
+  by digest in `server/Dockerfile`. Trivy cannot see inside the static ffmpeg, and the pins do not move
+  on their own: bump both by hand now and then.
 - Pull requests that change the image, and manual runs, build and scan only.
 
 `release apk` (`.github/workflows/release-apk.yml`)

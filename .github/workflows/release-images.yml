@@ -1,8 +1,9 @@
 name: release images
 
 # A v* tag builds the server image for amd64 and arm64, scans both, and pushes it to GitHub's container
-# registry under the repository owner's name. Pull requests that change the image or this file, and
-# manual runs, build and scan only: nothing is pushed.
+# registry under the repository owner's name (lowercased). The push is by digest, without tags; the
+# pushed digest is checked and scanned again for both platforms, and only then do the version tags
+# point at it. Pull requests that change the image or this file, and manual runs, build and scan only.
 on:
   push:
     tags: ['v*']
@@ -139,16 +140,65 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # The layers come from the cache the scan job filled, so this publishes what was scanned
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+      # The layers come from the cache the scan job filled. The image is pushed by digest with no tag, so
+      # nothing a user pulls by tag exists until the checks below have passed.
+      - id: push
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: server
           platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           provenance: mode=max
           sbom: true
           cache-from: |
             type=gha,scope=release-amd64
             type=gha,scope=release-arm64
+
+      # The same checks as the scan job, on what was pushed
+      - name: check the pushed digest on both platforms
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          for platform in amd64 arm64; do
+            image="$IMAGE@$DIGEST"
+            docker run --rm --platform "linux/$platform" --entrypoint node "$image" \
+              --input-type=module \
+              -e "await Promise.all([import('sharp'), import('@node-rs/argon2'), import('better-sqlite3')])"
+            docker run --rm --platform "linux/$platform" --entrypoint ffmpeg "$image" -hide_banner -filters | grep zscale
+            docker run --rm --platform "linux/$platform" --entrypoint ffprobe "$image" -version
+          done
+
+      - name: scan the pushed amd64 image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: linux/amd64
+          TRIVY_IMAGE_SRC: remote
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ steps.push.outputs.digest }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: scan the pushed arm64 image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: linux/arm64
+          TRIVY_IMAGE_SRC: remote
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ steps.push.outputs.digest }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      # Only now do the version tags point at the digest
+      - name: add the version tags
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          tag_args=()
+          while read -r tag; do
+            [ -n "$tag" ] && tag_args+=(-t "$tag")
+          done <<< "$TAGS"
+          docker buildx imagetools create "${tag_args[@]}" "$IMAGE@$DIGEST"

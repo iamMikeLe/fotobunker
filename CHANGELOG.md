@@ -19,4 +19,4 @@ First version in progress. Nothing has been released yet.
 - Android app with sign-in and a light, dark and sand theme. It does not use Google Play Services.
 - Self-hosting guides: install, configuration, backups, presets and architecture.
 - Database backup command: `fotobunker backup-db`.
-- Server image: about 850 MB, down from 1.14 GB, for both amd64 and arm64.
+- Server image: 851 MB on amd64 and 801 MB on arm64 (uncompressed), down from 1.14 GB.

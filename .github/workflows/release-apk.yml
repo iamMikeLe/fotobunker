@@ -117,6 +117,7 @@ jobs:
           name: release-files
           path: ${{ runner.temp }}/upload/*
           if-no-files-found: error
+          retention-days: 1
 
   publish:
     name: attach the apk to the release

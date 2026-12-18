@@ -67,9 +67,11 @@ On `ok`:
 On `Released`:
 
 1. Check the PR is merged (`gh pr view <number> --json state,mergeCommit`). If not, say so and stop.
-2. `gh release create <tag> --target main --title "<version>" --notes-file <(scripts/release-notes.sh <tag>)`,
-   with the tag from the scheme (`v<version>`); the notes are the tag's `CHANGELOG.md` section. The tag
-   starts the image and APK workflows (see `docs/releasing.md`).
+2. Write the notes to a scratchpad file with `scripts/release-notes.sh <tag> > <file>`; if that fails
+   (no section for the tag), stop and say so. Then
+   `gh release create <tag> --target main --title "<tag>" --notes-file <file>`, with the tag from the
+   scheme (`v<version>`, also the title). The tag starts the image and APK workflows (see
+   `docs/releasing.md`).
 3. Reply with the release URL.
 
 ## What you do not do
