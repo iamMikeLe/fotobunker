@@ -15,5 +15,10 @@ export function createSqliteSettingsStore(db: BetterSQLite3Database): SettingsSt
         .run();
       return Promise.resolve();
     },
+    setIfMissing: (key, value, now) => {
+      db.insert(settings).values({ key, value, updatedAt: now }).onConflictDoNothing().run();
+      const stored = db.select().from(settings).where(eq(settings.key, key)).get();
+      return Promise.resolve(stored?.value ?? value);
+    },
   };
 }
