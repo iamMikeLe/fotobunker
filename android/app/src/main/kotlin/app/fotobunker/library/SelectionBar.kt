@@ -30,6 +30,7 @@ import app.fotobunker.theme.FotobunkerTheme
 @Composable
 fun SelectionBar(
     count: Int,
+    isFull: Boolean,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
     actions: @Composable () -> Unit,
@@ -50,6 +51,13 @@ fun SelectionBar(
             color = MaterialTheme.colorScheme.onSurface,
         )
         actions()
+        if (isFull) {
+            Text(
+                stringResource(R.string.selection_limit, MAX_SELECTION),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -58,10 +66,12 @@ fun SelectionBar(
 fun SelectionAction(
     label: String,
     onClick: () -> Unit,
+    enabled: Boolean = true,
 ) {
     val colors = FotobunkerTheme.colors
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = Modifier.heightIn(min = 48.dp),
         colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
     ) { Text(label) }

@@ -28,8 +28,11 @@ class AddToAlbumViewModel
         private val mutableState = MutableStateFlow(AddToAlbumUiState())
         val state: StateFlow<AddToAlbumUiState> = mutableState.asStateFlow()
 
+        /** Starts over, so the next time the dialog opens it shows a fresh list and no old failure. */
+        fun reset() = mutableState.update { AddToAlbumUiState() }
+
         fun load() {
-            mutableState.update { AddToAlbumUiState() }
+            mutableState.update { it.copy(loadFailure = null) }
             viewModelScope.launch {
                 val albums = albumCall { repository.list() }
                 mutableState.update { it.copy(albums = albums.getOrNull(), loadFailure = albums.exceptionOrNull()?.let(::albumFailure)) }
@@ -50,10 +53,14 @@ class AddToAlbumViewModel
             }
         }
 
-        /** Makes the album, then adds the photos to it. If only the adding fails, the new album is kept in the list. */
+        /**
+         * Makes the album ([onCreated]), then adds the photos to it. If only the adding fails, the new album stays
+         * first in the list, so a retry adds to it and never makes a second one.
+         */
         fun createAndAdd(
             name: String,
             mediaIds: List<String>,
+            onCreated: () -> Unit,
             onAdded: () -> Unit,
         ) {
             mutableState.update { it.copy(working = true, addFailure = null) }
@@ -65,6 +72,7 @@ class AddToAlbumViewModel
                     return@launch
                 }
                 mutableState.update { it.copy(albums = listOf(album) + it.albums.orEmpty()) }
+                onCreated()
                 add(album.id, mediaIds, onAdded)
             }
         }

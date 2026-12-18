@@ -46,7 +46,16 @@ fun AddToAlbumDialog(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var naming by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) { viewModel.load() }
+    // After a rotation the view model still has the list and any add in progress, so only the first open loads.
+    LaunchedEffect(Unit) { if (state.albums == null) viewModel.load() }
+    val close = {
+        viewModel.reset()
+        onDismiss()
+    }
+    val done = {
+        viewModel.reset()
+        onAdded()
+    }
     if (naming) {
         AlbumNameDialog(
             title = R.string.album_create_title,
@@ -54,7 +63,7 @@ fun AddToAlbumDialog(
             initialName = "",
             failure = state.addFailure,
             working = state.working,
-            onConfirm = { name -> viewModel.createAndAdd(name, mediaIds, onAdded) },
+            onConfirm = { name -> viewModel.createAndAdd(name, mediaIds, onCreated = { naming = false }, onAdded = done) },
             onDismiss = {
                 viewModel.clearFailure()
                 naming = false
@@ -64,7 +73,7 @@ fun AddToAlbumDialog(
     }
     val colors = FotobunkerTheme.colors
     AlertDialog(
-        onDismissRequest = { if (!state.working) onDismiss() },
+        onDismissRequest = { if (!state.working) close() },
         containerColor = colors.surface,
         title = { Text(stringResource(R.string.album_add_title)) },
         text = {
@@ -90,13 +99,13 @@ fun AddToAlbumDialog(
                         }
                     }
                     albums == null -> Loading()
-                    else -> AlbumChoices(albums, onNew = { naming = true }, onPick = { viewModel.add(it.id, mediaIds, onAdded) })
+                    else -> AlbumChoices(albums, onNew = { naming = true }, onPick = { viewModel.add(it.id, mediaIds, done) })
                 }
             }
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextButton(onClick = close, enabled = !state.working, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.album_cancel), color = colors.accent)
             }
         },

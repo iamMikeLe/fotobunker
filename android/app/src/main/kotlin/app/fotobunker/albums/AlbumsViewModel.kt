@@ -17,6 +17,8 @@ data class AlbumsUiState(
     val albums: List<AlbumSummary>? = null,
     val serverAddress: String? = null,
     val loadFailure: AlbumFailure? = null,
+    /** A pull to refresh is under way. */
+    val refreshing: Boolean = false,
     val creating: Boolean = false,
     val createFailure: AlbumFailure? = null,
 )
@@ -31,7 +33,9 @@ class AlbumsViewModel
         private val mutableState = MutableStateFlow(AlbumsUiState())
         val state: StateFlow<AlbumsUiState> = mutableState.asStateFlow()
 
-        fun refresh() {
+        /** Reloads the list; [pulled] shows the pull-to-refresh spinner while it runs. */
+        fun refresh(pulled: Boolean = false) {
+            if (pulled) mutableState.update { it.copy(refreshing = true) }
             viewModelScope.launch {
                 val address = albumCall { repository.serverAddress() }
                 val albums = albumCall { repository.list() }
@@ -40,6 +44,7 @@ class AlbumsViewModel
                         albums = albums.getOrNull() ?: it.albums,
                         serverAddress = address.getOrNull() ?: it.serverAddress,
                         loadFailure = albums.exceptionOrNull()?.let(::albumFailure),
+                        refreshing = false,
                     )
                 }
             }

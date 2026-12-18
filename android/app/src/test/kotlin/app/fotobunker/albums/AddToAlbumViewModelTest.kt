@@ -74,7 +74,10 @@ class AddToAlbumViewModelTest {
         viewModel.state.await { !it.working && it.addFailure == null }
 
         assertTrue(added)
-        assertEquals(listOf("POST /api/v1/albums", "POST /api/v1/albums/$ALBUM_ID/media", "POST /api/v1/albums/$ALBUM_ID/media"), requests())
+        assertEquals(
+            listOf("POST /api/v1/albums", "POST /api/v1/albums/$ALBUM_ID/media", "POST /api/v1/albums/$ALBUM_ID/media"),
+            requests(),
+        )
     }
 
     private fun requests() = (1..server.requestCount).map { server.takeRequest().let { "${it.method} ${it.path}" } }

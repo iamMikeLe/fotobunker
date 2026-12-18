@@ -29,7 +29,7 @@ fun AlbumsRoute(
             viewModel.clearCreateFailure()
             creating = true
         },
-        onRefresh = viewModel::refresh,
+        onRefresh = { viewModel.refresh(pulled = true) },
     )
     if (creating) {
         AlbumNameDialog(

@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.paging.compose.LazyPagingItems
 import app.fotobunker.R
+import app.fotobunker.library.MAX_SELECTION
 import app.fotobunker.library.Message
 import app.fotobunker.library.SelectionAction
 import app.fotobunker.library.SelectionBar
@@ -64,9 +65,13 @@ fun AlbumDetailScreen(
 ) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (selected.isNotEmpty()) {
-            SelectionBar(selected.size, onClear = actions.onClearSelection) {
-                if (selected.size == 1) SelectionAction(stringResource(R.string.album_set_cover), actions.onSetCover)
-                SelectionAction(stringResource(R.string.album_remove_items), actions.onRemove)
+            SelectionBar(selected.size, isFull = selected.size >= MAX_SELECTION, onClear = actions.onClearSelection) {
+                if (selected.size ==
+                    1
+                ) {
+                    SelectionAction(stringResource(R.string.album_set_cover), actions.onSetCover, enabled = !state.working)
+                }
+                SelectionAction(stringResource(R.string.album_remove_items), actions.onRemove, enabled = !state.working)
             }
         } else {
             AlbumTopBar(state.album, actions)

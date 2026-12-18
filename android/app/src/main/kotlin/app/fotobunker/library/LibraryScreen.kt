@@ -30,7 +30,7 @@ fun LibraryScreen(
 ) {
     Column {
         if (selected.isNotEmpty()) {
-            SelectionBar(selected.size, onClear = onClearSelection) {
+            SelectionBar(selected.size, isFull = selected.size >= MAX_SELECTION, onClear = onClearSelection) {
                 SelectionAction(stringResource(R.string.album_add_title), onAddToAlbum)
             }
         }

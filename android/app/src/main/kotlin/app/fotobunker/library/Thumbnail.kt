@@ -96,7 +96,13 @@ fun Thumbnail(
             .background(colors.tiles[item.id.hashCode().absoluteValue % colors.tiles.size])
             .combinedClickable(
                 onClickLabel =
-                    stringResource(if (selecting) R.string.selection_select else R.string.library_open_item),
+                    stringResource(
+                        when {
+                            !selecting -> R.string.library_open_item
+                            selected -> R.string.selection_deselect
+                            else -> R.string.selection_select
+                        },
+                    ),
                 role = Role.Button,
                 onLongClickLabel = onToggleSelect?.let { stringResource(R.string.selection_select) },
                 onLongClick = onToggleSelect,

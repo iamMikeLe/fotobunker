@@ -12,6 +12,7 @@ import app.fotobunker.library.TimelineRow
 import app.fotobunker.library.TimelineSelection
 import app.fotobunker.library.withMonthHeaders
 import coil3.ImageLoader
+import dagger.Lazy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -42,8 +43,10 @@ class AlbumDetailViewModel
     constructor(
         savedStateHandle: SavedStateHandle,
         private val repository: AlbumsRepository,
-        @ThumbnailImages val imageLoader: ImageLoader,
+        @ThumbnailImages private val thumbnailLoader: Lazy<ImageLoader>,
     ) : ViewModel() {
+        val imageLoader: ImageLoader get() = thumbnailLoader.get()
+
         // The navigation route stores its arguments under their property names.
         private val albumId: String = checkNotNull(savedStateHandle.get<String>("albumId")) { "The album route has no albumId" }
         private val mutableState = MutableStateFlow(AlbumDetailUiState())
