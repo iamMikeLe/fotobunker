@@ -58,9 +58,7 @@ fun LibraryScreen(
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 96.dp),
             modifier = Modifier.fillMaxSize(),
-            contentPadding =
-                androidx.compose.foundation.layout
-                    .PaddingValues(horizontal = 16.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
@@ -74,12 +72,12 @@ fun LibraryScreen(
             }
             state.storage?.let { storage -> fullWidth { StorageCard(storage, Modifier.padding(bottom = 12.dp)) } }
             when {
-                refresh is LoadState.Error && rows.itemCount == 0 -> fullWidth { ErrorState(onRetry = rows::retry) }
+                refresh is LoadState.Error && rows.itemCount == 0 -> fullWidth { ErrorState(onRetry = onRefresh) }
                 refresh is LoadState.Loading && rows.itemCount == 0 -> fullWidth { Loading() }
                 refresh is LoadState.NotLoading && rows.itemCount == 0 -> fullWidth { EmptyState() }
                 else -> {
                     // The pages already loaded stay on screen when a refresh fails; say so and offer a retry.
-                    if (refresh is LoadState.Error) fullWidth { ErrorState(onRetry = rows::retry, compact = true) }
+                    if (refresh is LoadState.Error) fullWidth { ErrorState(onRetry = onRefresh, compact = true) }
                     timeline(rows, state, imageLoader, locale, refreshGeneration, onOpen)
                 }
             }

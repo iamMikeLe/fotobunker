@@ -37,8 +37,9 @@ object LibraryModule {
 
     /**
      * Thumbnails go through the authenticated client, so each request carries the token and a 401 refreshes it.
-     * Coil's default HTTP cache rules apply: it follows the server's Cache-Control and ETag, so a cached thumbnail is
-     * revalidated (304) instead of downloaded again. The disk cache lives in the app's cache folder, which the system may empty, and is capped at 128 MB.
+     * Coil's default cache strategy serves a thumbnail from the disk cache without asking the server again; a thumbnail
+     * URL always returns the same image. The disk cache lives in the app's cache folder, which the system may empty,
+     * and is capped at 128 MB.
      */
     @Provides
     @Singleton
