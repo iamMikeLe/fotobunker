@@ -17,5 +17,11 @@ class OriginalUriResolver(
         return if (canOpen(original)) original else uri
     }
 
+    /**
+     * Whether [resolve] gives the original. When it does not, the bytes read are the system's copy with the
+     * location removed, which is not the camera's file; such a file must never be deleted after it was uploaded.
+     */
+    fun readsOriginal(uri: String): Boolean = !isMediaStoreFile(uri) || (holdsMediaLocation() && canOpen(originalOf(uri)))
+
     private fun isMediaStoreFile(uri: String) = uri.startsWith("content://media/external")
 }

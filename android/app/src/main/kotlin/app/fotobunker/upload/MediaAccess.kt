@@ -35,6 +35,9 @@ interface MediaAccess {
 
     fun open(uri: String): ByteSource
 
+    /** False when the bytes [open] gives are a copy with the location removed, not the original file. */
+    fun readsOriginal(uri: String): Boolean = true
+
     /** Asks to keep read access to a picked file after the app is closed; best effort, may do nothing. */
     fun keepAccess(uri: String) = Unit
 

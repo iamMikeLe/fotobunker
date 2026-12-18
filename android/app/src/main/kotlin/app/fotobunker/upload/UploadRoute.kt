@@ -20,6 +20,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.fotobunker.upload.freespace.FreeSpaceSection
 
 /** Connects the Upload screen to the photo picker, the permission prompts and the view model. */
 @Composable
@@ -77,6 +78,7 @@ fun UploadRoute(viewModel: UploadViewModel = hiltViewModel()) {
                 else -> viewModel.setAutoBackup(true)
             }
         },
+        freeSpace = { FreeSpaceSection() },
         onOpenAppSettings = {
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         },

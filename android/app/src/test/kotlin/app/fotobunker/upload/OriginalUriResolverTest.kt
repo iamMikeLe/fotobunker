@@ -37,4 +37,14 @@ class OriginalUriResolverTest {
         val picked = "content://media/picker/0/com.android.providers.media.photopicker/media/7"
         assertEquals(picked, resolver().resolve(picked))
     }
+
+    @Test
+    fun `a file is read as the original only when the permission is held and the original opens`() {
+        assertEquals(true, resolver().readsOriginal(camera))
+        granted = false
+        assertEquals(false, resolver().readsOriginal(camera))
+        granted = true
+        openable = false
+        assertEquals(false, resolver().readsOriginal(camera))
+    }
 }
