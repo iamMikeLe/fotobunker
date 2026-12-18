@@ -72,6 +72,47 @@
     <string name="upload_backup_denied">Auto-backup needs access to your photos and videos.</string>
     <string name="upload_backup_partial">Only the photos you shared with Fotobunker are backed up. Allow all photos in the app settings to back up everything.</string>
     <string name="upload_backup_open_settings">Open app settings</string>
+    <string name="free_space_title">Free up space on this phone</string>
+    <plurals name="free_space_summary">
+        <item quantity="one">%1$d photo or video (%2$s) is on your server. You can remove it from this phone.</item>
+        <item quantity="other">%1$d photos and videos (%2$s) are on your server. You can remove them from this phone.</item>
+    </plurals>
+    <string name="free_space_smaller_note">Photos and videos that were made smaller before upload stay on your server in the smaller version. What is removed here is the full-size original on this phone.</string>
+    <string name="free_space_action">Free up space</string>
+    <string name="free_space_checking">Checking with your server: %1$d of %2$d</string>
+    <string name="free_space_confirm_title">Remove from this phone?</string>
+    <plurals name="free_space_confirm_body">
+        <item quantity="one">%1$d item (%2$s) is on your server and unchanged on this phone. Your phone will ask you to confirm.</item>
+        <item quantity="other">%1$d items (%2$s) are on your server and unchanged on this phone. Your phone will ask you to confirm.</item>
+    </plurals>
+    <plurals name="free_space_skipped">
+        <item quantity="one">%1$d item stays on the phone: the server could not confirm it, or it changed after the upload.</item>
+        <item quantity="other">%1$d items stay on the phone: the server could not confirm them, or they changed after the upload.</item>
+    </plurals>
+    <string name="free_space_trash_note">Moving to the trash keeps them for about 30 days, but the space only comes back once the trash is emptied.</string>
+    <string name="free_space_delete">Delete from phone</string>
+    <string name="free_space_trash">Move to trash</string>
+    <string name="free_space_cancel">Cancel</string>
+    <string name="free_space_ok">OK</string>
+    <string name="free_space_none">Nothing to remove. Everything on this phone is either not uploaded yet or already removed.</string>
+    <plurals name="free_space_none_skipped">
+        <item quantity="one">Nothing was removed. %1$d item stays on the phone because the server could not confirm it or it changed after the upload.</item>
+        <item quantity="other">Nothing was removed. %1$d items stay on the phone because the server could not confirm them or they changed after the upload.</item>
+    </plurals>
+    <string name="free_space_unavailable">Couldn\'t reach your server, so nothing was removed. Check your connection and try again.</string>
+    <string name="free_space_nothing_removed">Nothing was removed.</string>
+    <plurals name="free_space_freed">
+        <item quantity="one">Freed %1$s by removing %2$d item from this phone.</item>
+        <item quantity="other">Freed %1$s by removing %2$d items from this phone.</item>
+    </plurals>
+    <plurals name="free_space_trashed">
+        <item quantity="one">Moved %1$d item (%2$s) to the trash. The space comes back once the trash is emptied.</item>
+        <item quantity="other">Moved %1$d items (%2$s) to the trash. The space comes back once the trash is emptied.</item>
+    </plurals>
+    <plurals name="free_space_kept">
+        <item quantity="one">%1$d item is still on the phone.</item>
+        <item quantity="other">%1$d items are still on the phone.</item>
+    </plurals>
     <string name="upload_video_preview">Video</string>
     <string name="upload_notification_channel">Uploads</string>
     <string name="upload_notification_title">Uploading photos and videos</string>

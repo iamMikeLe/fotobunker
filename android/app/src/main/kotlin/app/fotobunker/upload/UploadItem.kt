@@ -1,5 +1,6 @@
 package app.fotobunker.upload
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -49,6 +50,8 @@ data class UploadItem(
     val createdAtMillis: Long = 0,
     /** The server said the bytes did not match once and the file was hashed again; a second time is final. */
     val rehashed: Boolean = false,
+    /** The phone's copy was deleted or trashed after the server confirmed it, so it is not offered again. */
+    @ColumnInfo(defaultValue = "0") val phoneCopyRemoved: Boolean = false,
 ) {
     /** The item moved to [next]; throws when the state machine does not allow it. */
     fun moveTo(next: UploadStatus): UploadItem {

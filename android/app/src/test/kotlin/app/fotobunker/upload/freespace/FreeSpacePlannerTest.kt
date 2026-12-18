@@ -96,7 +96,13 @@ class FreeSpacePlannerTest {
     @Test
     fun itemsThatAreNotFinishedAreNeverOffered() =
         runTest {
-            for (status in listOf(UploadStatus.QUEUED, UploadStatus.HASHING, UploadStatus.OPTIMISING, UploadStatus.UPLOADING, UploadStatus.FAILED)) {
+            for (status in listOf(
+                UploadStatus.QUEUED,
+                UploadStatus.HASHING,
+                UploadStatus.OPTIMISING,
+                UploadStatus.UPLOADING,
+                UploadStatus.FAILED,
+            )) {
                 uploaded(status.name, status = status)
             }
 

@@ -46,6 +46,8 @@ fun UploadScreen(
     onChargingOnlyForVideosChange: (Boolean) -> Unit,
     onAutoBackupChange: (Boolean) -> Unit,
     onOpenAppSettings: () -> Unit,
+    /** The "Free up space" card; empty until some uploaded files can be removed from the phone. */
+    freeSpace: @Composable () -> Unit = {},
 ) {
     val colors = FotobunkerTheme.colors
     // One scrolling list, so nothing is cut off at a narrow width or a large font size.
@@ -69,6 +71,7 @@ fun UploadScreen(
                 ) { Text(stringResource(R.string.upload_pick)) }
             }
         }
+        item { Column(Modifier.padding(horizontal = 16.dp)) { freeSpace() } }
         item { QueueHeader(state) }
         if (state.items.isEmpty()) {
             item {
