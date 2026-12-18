@@ -79,8 +79,36 @@ function describeStore(
     it("saves a row, finds it by checksum and counts its bytes", async () => {
       const first = row();
       expect(await store.insertWithinQuota(first)).toEqual({ status: "created" });
-      expect(await store.findIdBySha256(userId, first.sha256)).toBe(first.id);
-      expect(await store.findIdBySha256(await addUser(), first.sha256)).toBeUndefined();
+      expect(await store.findIdByHash(userId, first.sha256)).toBe(first.id);
+      expect(await store.findIdByHash(await addUser(), first.sha256)).toBeUndefined();
+      expect(await store.usedBytes(userId)).toBe(100);
+    });
+
+    it("finds an item by the checksum of its original file", async () => {
+      const first = row({ originalSha256: "c".repeat(64) });
+      await store.insertWithinQuota(first);
+      expect(await store.findIdByHash(userId, "c".repeat(64))).toBe(first.id);
+      expect(await store.findIdByHash(await addUser(), "c".repeat(64))).toBeUndefined();
+    });
+
+    it("sees a re-encoded copy of a file that was saved unchanged as a duplicate", async () => {
+      const first = row();
+      await store.insertWithinQuota(first);
+      const copy = row({ originalSha256: first.sha256 });
+      expect(await store.insertWithinQuota(copy)).toEqual({
+        status: "duplicate",
+        mediaId: first.id,
+      });
+    });
+
+    it("sees the same original behind two different encodings as a duplicate", async () => {
+      const first = row({ originalSha256: "d".repeat(64) });
+      await store.insertWithinQuota(first);
+      const again = row({ originalSha256: "d".repeat(64) });
+      expect(await store.insertWithinQuota(again)).toEqual({
+        status: "duplicate",
+        mediaId: first.id,
+      });
       expect(await store.usedBytes(userId)).toBe(100);
     });
 
@@ -129,7 +157,7 @@ function describeStore(
       const first = row();
       await store.insertWithinQuota(first);
       await store.remove(first.id);
-      expect(await store.findIdBySha256(userId, first.sha256)).toBeUndefined();
+      expect(await store.findIdByHash(userId, first.sha256)).toBeUndefined();
     });
   });
 }
