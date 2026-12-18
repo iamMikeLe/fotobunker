@@ -6,14 +6,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -76,7 +73,6 @@ fun ViewerScreen(
             Modifier
                 .fillMaxSize()
                 .background(colors.background)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .semantics { paneTitle = title },
         ) {
             val startIndex = rememberStartIndex(startId, items, onClose)
@@ -135,7 +131,8 @@ private fun ViewerContent(
     var showInfo by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
-    val current = items.peek(pagerState.currentPage)
+    // The page index can briefly be past the end right after a delete, so read it without throwing.
+    val current = items.itemSnapshotList.getOrNull(pagerState.currentPage)
     val failedMessage = stringResource(R.string.viewer_delete_failed)
     LaunchedEffect(state.deleteFailed) {
         if (state.deleteFailed != null) {
@@ -154,7 +151,7 @@ private fun ViewerContent(
         Box(Modifier.weight(1f).fillMaxWidth().pagerAccessibility(pagerState, scope)) {
             HorizontalPager(
                 state = pagerState,
-                key = { items.peek(it)?.id ?: it },
+                key = { items.itemSnapshotList.getOrNull(it)?.id ?: it },
                 userScrollEnabled = !zoomed,
                 beyondViewportPageCount = 0,
                 modifier = Modifier.fillMaxSize(),

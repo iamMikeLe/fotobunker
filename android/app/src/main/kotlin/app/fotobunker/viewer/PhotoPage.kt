@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -62,6 +63,7 @@ fun PhotoPage(
     Box(
         Modifier
             .fillMaxSize()
+            .clipToBounds()
             .onSizeChanged { viewSize = it }
             .zoomable(transform) { ZoomLimits.forImage(viewSize.width.toFloat(), viewSize.height.toFloat(), item.width, item.height) }
             .semantics { contentDescription = description },
