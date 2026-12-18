@@ -34,7 +34,7 @@ export interface AlbumStore {
   delete: (userId: string, id: string) => Promise<boolean>;
   /**
    * Adds the user's media, ignoring items already in the album. Adds nothing unless the album and
-   * every item are the user's.
+   * every item are the user's. Trashed items can be added; they stay hidden until restored.
    */
   addMedia: (
     userId: string,

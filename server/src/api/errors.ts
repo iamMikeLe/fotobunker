@@ -32,7 +32,6 @@ export class HttpError extends Error {
 export const authenticatedErrors = {
   400: ErrorResponse,
   401: ErrorResponse,
-  501: ErrorResponse,
 } as const;
 
 export const adminErrors = { ...authenticatedErrors, 403: ErrorResponse } as const;

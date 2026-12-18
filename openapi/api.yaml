@@ -492,12 +492,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/auth/refresh:
     post:
       operationId: refreshSession
@@ -537,12 +531,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/auth/logout:
     post:
       operationId: logout
@@ -577,12 +565,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/admin/users:
     get:
       operationId: listUsers
@@ -609,12 +591,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "403":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "501":
           description: The one error shape every route uses
           content:
             application/json:
@@ -679,12 +655,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "501":
           description: The one error shape every route uses
           content:
             application/json:
@@ -768,12 +738,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/uploads:
     post:
       operationId: createUpload
@@ -836,12 +800,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/uploads/{id}:
     head:
       operationId: getUploadOffset
@@ -895,12 +853,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "501":
           description: The one error shape every route uses
           content:
             application/json:
@@ -1005,12 +957,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/media/check:
     get:
       operationId: checkMedia
@@ -1039,12 +985,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "401":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "501":
           description: The one error shape every route uses
           content:
             application/json:
@@ -1090,12 +1030,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/media/trash:
     get:
       operationId: listTrash
@@ -1136,12 +1070,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/media/{id}:
     delete:
       operationId: deleteMedia
@@ -1172,12 +1100,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "501":
           description: The one error shape every route uses
           content:
             application/json:
@@ -1217,12 +1139,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "501":
           description: The one error shape every route uses
           content:
             application/json:
@@ -1298,12 +1214,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/media/{id}/preview:
     get:
       operationId: getMediaPreview
@@ -1369,12 +1279,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "416":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "501":
           description: The one error shape every route uses
           content:
             application/json:
@@ -1455,12 +1359,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/albums:
     get:
       operationId: listAlbums
@@ -1486,12 +1384,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
     post:
       operationId: createAlbum
       summary: Create an album
@@ -1510,6 +1402,7 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 100
+                  pattern: \S
               title: CreateAlbumRequest
       responses:
         "201":
@@ -1525,12 +1418,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "401":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "501":
           description: The one error shape every route uses
           content:
             application/json:
@@ -1575,12 +1462,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
     patch:
       operationId: updateAlbum
       summary: Rename an album or change its cover
@@ -1597,6 +1478,7 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 100
+                  pattern: \S
                 coverMediaId:
                   anyOf:
                     - type: string
@@ -1637,12 +1519,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
     delete:
       operationId: deleteAlbum
       summary: Delete an album; its media stays in the library
@@ -1672,12 +1548,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "501":
           description: The one error shape every route uses
           content:
             application/json:
@@ -1736,12 +1606,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
     post:
       operationId: addMediaToAlbum
       summary: Add media to an album
@@ -1794,12 +1658,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/albums/{id}/media/{mediaId}:
     delete:
       operationId: removeMediaFromAlbum
@@ -1842,12 +1700,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/presets:
     get:
       operationId: listPresets
@@ -1868,12 +1720,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "401":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "501":
           description: The one error shape every route uses
           content:
             application/json:
@@ -1905,12 +1751,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "403":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "501":
           description: The one error shape every route uses
           content:
             application/json:
@@ -1956,12 +1796,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "501":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/me/storage:
     get:
       operationId: getMyStorage
@@ -1982,12 +1816,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "401":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "501":
           description: The one error shape every route uses
           content:
             application/json:
@@ -2019,12 +1847,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "403":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "501":
           description: The one error shape every route uses
           content:
             application/json:

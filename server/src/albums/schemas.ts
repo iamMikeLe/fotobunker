@@ -22,12 +22,12 @@ export const AlbumList = albumListComponent.ref;
 
 // Request bodies use plain schemas; the title names the generated client type.
 export const CreateAlbumBody = Type.Object(
-  { name: Type.String({ minLength: 1, maxLength: 100 }) },
+  { name: Type.String({ minLength: 1, maxLength: 100, pattern: "\\S" }) },
   { title: "CreateAlbumRequest" },
 );
 export const UpdateAlbumBody = Type.Object(
   {
-    name: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
+    name: Type.Optional(Type.String({ minLength: 1, maxLength: 100, pattern: "\\S" })),
     coverMediaId: Type.Optional(Type.Union([Id, Type.Null()])),
   },
   { title: "UpdateAlbumRequest" },

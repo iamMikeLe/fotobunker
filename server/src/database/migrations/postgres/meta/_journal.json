@@ -15,6 +15,13 @@
       "when": 1797557890993,
       "tag": "0001_curvy_lake",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797559828059,
+      "tag": "0002_woozy_wolfpack",
+      "breakpoints": true
     }
   ]
 }

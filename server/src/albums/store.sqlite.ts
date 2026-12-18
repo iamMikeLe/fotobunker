@@ -5,7 +5,7 @@ import type { AlbumStore } from "./store.js";
 
 // Keep in step with store.postgres.ts.
 export function createSqliteAlbumStore(db: BetterSQLite3Database): AlbumStore {
-  const visibleItems = sql`select ${albumMedia.mediaId} as media_id, ${media.takenAt} as taken_at from ${albumMedia} join ${media} on ${media.id} = ${albumMedia.mediaId} where ${albumMedia.albumId} = ${albums.id} and ${media.deletedAt} is null`;
+  const visibleItems = sql`select ${albumMedia.mediaId} as media_id, ${media.takenAt} as taken_at from ${albumMedia} join ${media} on ${media.id} = ${albumMedia.mediaId} where ${albumMedia.albumId} = ${albums.id} and ${media.userId} = ${albums.userId} and ${media.deletedAt} is null`;
   const summary = {
     id: albums.id,
     name: albums.name,
@@ -102,6 +102,8 @@ export function createSqliteAlbumStore(db: BetterSQLite3Database): AlbumStore {
             .where(
               and(
                 eq(albumMedia.albumId, id),
+                eq(media.userId, userId),
+                eq(media.userId, userId),
                 isNull(media.deletedAt),
                 before &&
                   or(

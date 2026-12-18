@@ -154,6 +154,23 @@ describe("albums", () => {
     expect(cleared.json<AlbumBody>().coverMediaId).toBe(newer.id);
   });
 
+  it("rejects a name that is only whitespace, on create and rename", async () => {
+    const { alice, request, createAlbum } = await start();
+    const created = await request(alice, "POST", "/albums", { name: "   " });
+    expect(created.statusCode).toBe(400);
+    expect(created.json()).toEqual({
+      code: "validation_failed",
+      message: expect.any(String) as unknown,
+    });
+    const album = await createAlbum(alice, "  Padded  ");
+    expect(album.name).toBe("Padded");
+    const renamed = await request(alice, "PATCH", `/albums/${album.id}`, { name: " \t " });
+    expect(renamed.statusCode).toBe(400);
+    expect((await request(alice, "GET", `/albums/${album.id}`)).json<AlbumBody>().name).toBe(
+      "Padded",
+    );
+  });
+
   it("limits the batch size", async () => {
     const { alice, request, createAlbum } = await start();
     const album = await createAlbum(alice);

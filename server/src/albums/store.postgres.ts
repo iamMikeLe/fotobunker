@@ -5,7 +5,7 @@ import type { AlbumStore } from "./store.js";
 
 // Keep in step with store.sqlite.ts.
 export function createPostgresAlbumStore(db: NodePgDatabase): AlbumStore {
-  const visibleItems = sql`select ${albumMedia.mediaId} as media_id, ${media.takenAt} as taken_at from ${albumMedia} join ${media} on ${media.id} = ${albumMedia.mediaId} where ${albumMedia.albumId} = ${albums.id} and ${media.deletedAt} is null`;
+  const visibleItems = sql`select ${albumMedia.mediaId} as media_id, ${media.takenAt} as taken_at from ${albumMedia} join ${media} on ${media.id} = ${albumMedia.mediaId} where ${albumMedia.albumId} = ${albums.id} and ${media.userId} = ${albums.userId} and ${media.deletedAt} is null`;
   const summary = {
     id: albums.id,
     name: albums.name,
@@ -16,8 +16,15 @@ export function createPostgresAlbumStore(db: NodePgDatabase): AlbumStore {
     >`coalesce((select media_id from (${visibleItems}) as visible where media_id = ${albums.coverMediaId}), (select media_id from (${visibleItems}) as visible order by taken_at desc, media_id desc limit 1))`,
   };
   const owned = (userId: string, id: string) => and(eq(albums.userId, userId), eq(albums.id, id));
-  const hasAlbum = async (tx: Pick<typeof db, "select">, userId: string, id: string) => {
-    const [row] = await tx.select({ id: albums.id }).from(albums).where(owned(userId, id));
+  // With `lock`, the album row is held until the transaction ends, so it cannot be deleted mid-add.
+  const hasAlbum = async (
+    tx: Pick<typeof db, "select">,
+    userId: string,
+    id: string,
+    lock = false,
+  ) => {
+    const query = tx.select({ id: albums.id }).from(albums).where(owned(userId, id));
+    const [row] = await (lock ? query.for("share") : query);
     return row !== undefined;
   };
 
@@ -58,12 +65,14 @@ export function createPostgresAlbumStore(db: NodePgDatabase): AlbumStore {
       (await db.delete(albums).where(owned(userId, id)).returning({ id: albums.id })).length > 0,
     addMedia: (userId, id, mediaIds, now) =>
       db.transaction(async (tx): Promise<"ok" | "no_album" | "no_media"> => {
-        if (!(await hasAlbum(tx, userId, id))) return "no_album";
+        if (!(await hasAlbum(tx, userId, id, true))) return "no_album";
         const distinct = [...new Set(mediaIds)];
         const found = await tx
           .select({ id: media.id })
           .from(media)
-          .where(and(eq(media.userId, userId), inArray(media.id, distinct)));
+          .where(and(eq(media.userId, userId), inArray(media.id, distinct)))
+          // Share locks keep a purge from deleting an item between this check and the insert.
+          .for("share");
         if (found.length !== distinct.length) return "no_media";
         await tx
           .insert(albumMedia)
@@ -93,6 +102,7 @@ export function createPostgresAlbumStore(db: NodePgDatabase): AlbumStore {
           .where(
             and(
               eq(albumMedia.albumId, id),
+              eq(media.userId, userId),
               isNull(media.deletedAt),
               before &&
                 or(

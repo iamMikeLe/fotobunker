@@ -1,0 +1,1 @@
+CREATE INDEX "album_media_media_id_idx" ON "album_media" USING btree ("media_id");
