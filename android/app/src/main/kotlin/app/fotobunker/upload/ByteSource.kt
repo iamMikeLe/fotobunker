@@ -6,6 +6,12 @@ import java.io.InputStream
 interface ByteSource {
     val length: Long
 
+    /**
+     * Where the same bytes can be read from as a content URI, so an optimiser can decode straight from it instead of
+     * copying the file first; null for a file that exists only as this stream.
+     */
+    val contentUri: String? get() = null
+
     /** A new stream that starts [offset] bytes into the file. The caller closes it. */
     fun open(offset: Long): InputStream
 }

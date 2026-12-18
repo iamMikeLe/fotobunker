@@ -38,7 +38,13 @@ class ImagePhotoOptimiserTest {
         work.deleteRecursively()
     }
 
-    private fun optimiser(preset: OptimisePreset = balanced) = ImagePhotoOptimiser(File(work, "out").apply { mkdirs() }) { preset }
+    private fun optimiser(preset: OptimisePreset = balanced) =
+        ImagePhotoOptimiser(
+            File(work, "out").apply {
+                mkdirs()
+            },
+            contentResolver = null,
+        ) { preset }
 
     private fun sampleCopy(name: String = "photo-sdr.jpg"): File =
         File(work, name).also { target ->

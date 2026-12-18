@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="upload_picked_without_location">Photos you pick by hand are stored without their location. Allow access to all photos and their location to keep it.</string>
+    <string name="upload_picked_allow_access">Allow access</string>
+</resources>

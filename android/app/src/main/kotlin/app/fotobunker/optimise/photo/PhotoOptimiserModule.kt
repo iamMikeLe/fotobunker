@@ -20,5 +20,5 @@ object PhotoOptimiserModule {
     fun providePhotoOptimiser(
         @ApplicationContext context: Context,
         currentPreset: CurrentPreset,
-    ): Optimiser = ImagePhotoOptimiser(File(context.cacheDir, "optimise")) { currentPreset.get() }
+    ): Optimiser = ImagePhotoOptimiser(File(context.cacheDir, "optimise"), context.contentResolver) { currentPreset.get() }
 }

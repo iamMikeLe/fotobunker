@@ -59,7 +59,7 @@ internal fun canEncodeHevc(hdr: ColorInfo?): Boolean =
     }
 
 /**
- * Transcodes [source] to HEVC in [destination] with a Media3 [Transformer]: the picture is scaled to [target]
+ * Transcodes [source] (a file or content URI) to HEVC in [destination] with a Media3 [Transformer]: the picture is scaled to [target]
  * (rotation turned into upright pixels first, so the displayed size is the target; Media3 may still write a rotation
  * flag, which players apply) and encoded as VBR; the audio is copied; HDR is kept when [keepHdr] (as 10-bit PQ or HLG;
  * HDR10+ dynamic metadata is not carried over). A [Transformer] must be used from one thread with a Looper, so every call on it
@@ -69,7 +69,7 @@ internal fun canEncodeHevc(hdr: ColorInfo?): Boolean =
 @OptIn(UnstableApi::class)
 internal suspend fun exportHevc(
     context: Context,
-    source: File,
+    source: Uri,
     destination: File,
     target: VideoTarget,
     keepHdr: Boolean,
@@ -148,13 +148,13 @@ private fun encoderFactory(
 
 @OptIn(UnstableApi::class)
 private fun composition(
-    source: File,
+    source: Uri,
     target: VideoTarget,
     keepHdr: Boolean,
 ): Composition {
     val item =
         EditedMediaItem
-            .Builder(MediaItem.fromUri(Uri.fromFile(source)))
+            .Builder(MediaItem.fromUri(source))
             .setEffects(
                 Effects(
                     emptyList(),
