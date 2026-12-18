@@ -2,6 +2,7 @@ package app.fotobunker.optimise.video
 
 import android.content.Context
 import android.media.MediaCodecInfo
+import android.media.MediaFormat
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -38,7 +39,7 @@ import kotlin.coroutines.resumeWithException
 @OptIn(UnstableApi::class)
 internal fun hdrColorInfo(info: VideoInfo): ColorInfo? {
     if (!info.isHdr) return null
-    val transfer = if (info.colorTransfer == android.media.MediaFormat.COLOR_TRANSFER_HLG) C.COLOR_TRANSFER_HLG else C.COLOR_TRANSFER_ST2084
+    val transfer = if (info.colorTransfer == MediaFormat.COLOR_TRANSFER_HLG) C.COLOR_TRANSFER_HLG else C.COLOR_TRANSFER_ST2084
     return ColorInfo
         .Builder()
         .setColorSpace(C.COLOR_SPACE_BT2020)

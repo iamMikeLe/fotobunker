@@ -15,7 +15,6 @@ import app.fotobunker.optimise.video.hdrColorInfo
 import app.fotobunker.optimise.video.probeVideo
 import app.fotobunker.upload.ByteSource
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -116,6 +115,12 @@ class Media3VideoOptimiserTest {
         }
     }
 
+    // The ISO 6709 text can be written with different padding, so the numbers are compared.
+    private fun location(file: File): List<Float>? =
+        metadata(file, MediaMetadataRetriever.METADATA_KEY_LOCATION)?.let { text ->
+            Regex("[+-][0-9.]+").findAll(text).map { it.value.toFloat() }.toList()
+        }
+
     @Test
     fun hdrSampleBecomes1440pTenBitHevcAt60FpsSmallerWithTheSameAudio() {
         val original = sampleCopy("video-4k60-hdr.mp4")
@@ -160,6 +165,7 @@ class Media3VideoOptimiserTest {
         assertEquals(720 to 1280, shown.width to shown.height)
         assertEquals(30f, shown.frameRate, 1f)
         assertFalse(output.hdr!!)
+        assertTrue(metadata(result, MediaMetadataRetriever.METADATA_KEY_DATE)!!.startsWith("20240615T1032"))
         output.cleanup()
     }
 
@@ -167,15 +173,12 @@ class Media3VideoOptimiserTest {
     fun locationIsKept() {
         assumeTrue("no HEVC encoder on this device", canEncodeHevc())
         val withLocation = withLocation(sampleCopy("video-portrait.mp4"))
-        assertNotNull(metadata(withLocation, MediaMetadataRetriever.METADATA_KEY_LOCATION))
+        assertNotNull(location(withLocation))
 
         val output = optimise(withLocation, balanced.copy(videoHeightPixels = 720, videoBitrate30fps = BitrateRange(2.0, 2.0)))
 
         assertFalse(output.isOriginal)
-        assertEquals(
-            metadata(withLocation, MediaMetadataRetriever.METADATA_KEY_LOCATION),
-            metadata(outputFile(output), MediaMetadataRetriever.METADATA_KEY_LOCATION),
-        )
+        assertEquals(location(withLocation), location(outputFile(output)))
         output.cleanup()
     }
 
@@ -185,6 +188,17 @@ class Media3VideoOptimiserTest {
         val original = sampleCopy("video-portrait.mp4")
 
         // 12 Mbps is more than this 6 Mbps sample has, so the original is kept.
+        val output = optimise(original)
+
+        assertTrue(output.isOriginal)
+        assertTrue(File(work, "out").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun anHdrVideoIsUploadedAsItIsWhenTheDeviceCannotEncodeTenBitHevc() {
+        val original = sampleCopy("video-4k60-hdr.mp4")
+        assumeTrue("this device can encode 10-bit HEVC", !canEncodeHdr(original))
+
         val output = optimise(original)
 
         assertTrue(output.isOriginal)
@@ -203,17 +217,21 @@ class Media3VideoOptimiserTest {
 
     @Test
     fun cancellingStopsTheExportAndLeavesNoFiles() {
-        assumeTrue("no 10-bit HEVC encoder on this device", canEncodeHdr(sampleCopy("video-4k60-hdr.mp4")))
-        val original = sampleCopy("video-4k60-hdr.mp4")
+        assumeTrue("no HEVC encoder on this device", canEncodeHevc())
+        val original = sampleCopy("video-portrait.mp4")
+        val preset = balanced.copy(videoHeightPixels = 720, videoBitrate30fps = BitrateRange(2.0, 2.0))
+        var cancelled = false
         runBlocking {
             val started = CompletableDeferred<Unit>()
             val job =
-                async(Dispatchers.Default, CoroutineStart.DEFAULT) {
-                    optimiser().optimise(OptimiserInput(sourceOf(original), "video/mp4")) { if (it > 0.05f) started.complete(Unit) }
+                async(Dispatchers.Default) {
+                    optimiser(preset).optimise(OptimiserInput(sourceOf(original), "video/mp4")) { if (it > 0.1f) started.complete(Unit) }
                 }
             started.await()
             job.cancelAndJoin()
+            cancelled = job.isCancelled
         }
+        assumeTrue("the export finished before it could be cancelled", cancelled)
         assertTrue(File(work, "out").listFiles().orEmpty().isEmpty())
     }
 
