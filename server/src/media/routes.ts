@@ -1,6 +1,8 @@
 import { authenticatedErrors, ErrorResponse, notImplemented } from "../api/errors.js";
 import type { RoutePlugin } from "../api/plugin.js";
+import { signedInUser } from "../api/signed-in-user.js";
 import { NoContent } from "../api/shared-schemas.js";
+import { createMediaStore } from "./store.js";
 import {
   binaryResponse,
   CheckQuery,
@@ -13,6 +15,8 @@ import {
 } from "./schemas.js";
 
 export const mediaRoutes: RoutePlugin = (app, _options, done) => {
+  const store = createMediaStore(app.database);
+
   app.get(
     "/media/check",
     {
@@ -24,7 +28,9 @@ export const mediaRoutes: RoutePlugin = (app, _options, done) => {
         response: { 200: MediaCheck, ...authenticatedErrors },
       },
     },
-    (_request, reply) => notImplemented(reply),
+    async (request) => ({
+      mediaId: (await store.findIdBySha256(signedInUser(request).id, request.query.sha256)) ?? null,
+    }),
   );
 
   app.get(

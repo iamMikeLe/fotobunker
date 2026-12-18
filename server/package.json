@@ -25,6 +25,7 @@
     "@node-rs/argon2": "^2.2.2",
     "@tus/file-store": "^2.1.2",
     "@tus/server": "^2.4.7",
+    "@tus/utils": "^0.7.3",
     "better-sqlite3": "^13.2.0",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",

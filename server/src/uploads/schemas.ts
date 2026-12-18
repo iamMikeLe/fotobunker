@@ -11,7 +11,7 @@ export const CreateUploadHeaders = Type.Object({
   "upload-length": Type.String({ pattern: "^[0-9]+$", description: "Size of the file in bytes" }),
   "upload-metadata": Type.String({
     description:
-      "tus metadata: comma-separated `key base64value` pairs. Keys: sha256, mime, takenAt, preset, originalBytes.",
+      "tus metadata: comma-separated `key base64value` pairs. Required: `sha256` (lowercase hex), `taken_at` (ISO 8601 with an offset or Z, never local time without one), `kind` (photo or video), `mime`, `width`, `height`, `original_bytes`. Optional: `timezone` (IANA name), `duration_ms`, `hdr` (true or false), `preset`, `latitude` and `longitude` (both or neither). Other keys are ignored.",
   }),
 });
 
@@ -40,9 +40,14 @@ export const UploadOffset = Type.Null({
 });
 
 export const ChunkAccepted = Type.Null({
-  description: "Chunk stored",
+  description: "Chunk stored. After the last chunk the file is checked and filed.",
   headers: {
     "Upload-Offset": { type: "string", description: "Bytes stored after this chunk" },
+    "Media-Id": {
+      type: "string",
+      description:
+        "After the last chunk: the id of the new media, or of the existing one when the user already had the file",
+    },
     "Tus-Resumable": { type: "string" },
   },
 });

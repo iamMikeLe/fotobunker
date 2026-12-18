@@ -801,8 +801,12 @@ paths:
           in: header
           name: upload-metadata
           required: true
-          description: "tus metadata: comma-separated `key base64value` pairs. Keys:
-            sha256, mime, takenAt, preset, originalBytes."
+          description: "tus metadata: comma-separated `key base64value` pairs. Required:
+            `sha256` (lowercase hex), `taken_at` (ISO 8601 with an offset or Z,
+            never local time without one), `kind` (photo or video), `mime`,
+            `width`, `height`, `original_bytes`. Optional: `timezone` (IANA
+            name), `duration_ms`, `hdr` (true or false), `preset`, `latitude`
+            and `longitude` (both or neither). Other keys are ignored."
       responses:
         "201":
           description: Upload created; the Location header holds its URL
@@ -936,12 +940,17 @@ paths:
           description: Bytes already stored
       responses:
         "204":
-          description: Chunk stored
+          description: Chunk stored. After the last chunk the file is checked and filed.
           headers:
             Upload-Offset:
               schema:
                 type: string
               description: Bytes stored after this chunk
+            Media-Id:
+              schema:
+                type: string
+              description: "After the last chunk: the id of the new media, or of the existing
+                one when the user already had the file"
             Tus-Resumable:
               schema:
                 type: string
@@ -964,6 +973,24 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "415":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
           description: The one error shape every route uses
           content:
             application/json:

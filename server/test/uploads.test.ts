@@ -154,7 +154,7 @@ describe("tus uploads", { timeout: 60_000 }, () => {
       preset: "balanced",
     });
     expect(row?.takenAt.toISOString()).toBe("2024-06-15T08:30:00.000Z");
-    expect(row?.path).toBe(`library/ana/2024/06/20240615_103000_${row?.id}.jpg`);
+    expect(row?.path).toBe(`library/ana/2024/06/20240615_103000_${row?.id ?? ""}.jpg`);
     expect(last.headers["media-id"]).toBe(row?.id);
     const stored = await stat(join(testApp?.dataDirectory ?? "", row?.path ?? ""));
     expect(stored.size).toBe(bytes.length);
@@ -166,7 +166,7 @@ describe("tus uploads", { timeout: 60_000 }, () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     expect(await files("cache")).toEqual(
-      expect.arrayContaining([expect.stringContaining(`${row?.id}/thumb.webp`)]),
+      expect.arrayContaining([expect.stringContaining(`${row?.id ?? ""}/thumb.webp`)]),
     );
   });
 
