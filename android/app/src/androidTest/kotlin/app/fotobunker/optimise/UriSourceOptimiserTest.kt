@@ -70,10 +70,11 @@ class UriSourceOptimiserTest {
 
         val output = runBlocking { optimiser.optimise(OptimiserInput(uriOnly(file), "video/mp4")) {} }
 
-        // A phone with no HEVC encoder uploads the original; either way nothing was copied to the cache.
+        // Reading the bytes throws, so reaching a result at all means the video was probed through its URI.
+        assertTrue(cacheCopies().isEmpty())
+        // A phone with no HEVC encoder uploads the original, so the export itself is checked only where there is one.
         assumeTrue("no HEVC encoder on this device", !output.isOriginal)
         assertTrue(output.source.length < file.length())
-        assertTrue(cacheCopies().isEmpty())
         output.cleanup()
     }
 }
