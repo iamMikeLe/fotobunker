@@ -78,11 +78,6 @@ function describeStore(
       await store.deleteSession(sessionId, userId);
       expect(await store.findSession(sessionId)).toBeUndefined();
     });
-
-    it("keeps the first value of a setting", async () => {
-      expect(await store.ensureSetting("key", "first", now)).toBe("first");
-      expect(await store.ensureSetting("key", "second", now)).toBe("first");
-    });
   });
 }
 

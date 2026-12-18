@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { User } from "../database/types.js";
+import type { SettingsStore } from "../settings/store.js";
 import { prepareDecoyHash, verifyPassword } from "./passwords.js";
 import type { AuthStore } from "./store.js";
 import {
@@ -40,12 +41,17 @@ export interface AuthService {
 
 interface Options {
   store: AuthStore;
+  settings: SettingsStore;
   now?: () => Date;
 }
 
 const signingKeySetting = "access_token_signing_key";
 
-export function createAuthService({ store, now = () => new Date() }: Options): AuthService {
+export function createAuthService({
+  store,
+  settings,
+  now = () => new Date(),
+}: Options): AuthService {
   let signingKey: string | undefined;
   const secret = () => {
     if (signingKey === undefined) throw new Error("The auth service was not started");
@@ -65,7 +71,7 @@ export function createAuthService({ store, now = () => new Date() }: Options): A
   return {
     async start() {
       // Created once and kept in the database, so tokens survive a restart.
-      signingKey = await store.ensureSetting(
+      signingKey = await settings.setIfMissing(
         signingKeySetting,
         randomBytes(32).toString("base64url"),
         now(),
