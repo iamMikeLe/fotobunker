@@ -74,7 +74,7 @@ describe("route protection", () => {
     const forbidden = await get(userAuthorization);
     expect(forbidden.statusCode).toBe(403);
     expect(forbidden.json<{ code: string }>().code).toBe("forbidden");
-    expect((await get(await adminAuthorization())).statusCode).toBe(501);
+    expect((await get(await adminAuthorization())).statusCode).toBe(200);
   });
 
   it("stops a disabled user's access token at once", async () => {

@@ -34,7 +34,7 @@ export const UsernameSchema = Type.String({
 export const CreateUserBody = Type.Object(
   {
     username: UsernameSchema,
-    password: Type.String({ minLength: 8 }),
+    password: Type.String({ minLength: 12, maxLength: 1024 }),
     role: Type.Optional(RoleSchema),
     quotaBytes: Type.Optional(Type.Union([Bytes, Type.Null()])),
   },
@@ -43,10 +43,15 @@ export const CreateUserBody = Type.Object(
 
 export const UpdateUserBody = Type.Object(
   {
-    disabled: Type.Optional(Type.Boolean()),
+    disabled: Type.Optional(Type.Boolean({ description: "Disabling revokes the user's sessions" })),
     password: Type.Optional(
-      Type.String({ minLength: 8, description: "Resets the password and revokes sessions" }),
+      Type.String({
+        minLength: 12,
+        maxLength: 1024,
+        description: "Resets the password and revokes sessions",
+      }),
     ),
+    role: Type.Optional(RoleSchema),
     quotaBytes: Type.Optional(Type.Union([Bytes, Type.Null()])),
   },
   { title: "UpdateUserRequest" },
