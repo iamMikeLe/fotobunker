@@ -1,7 +1,10 @@
 package app.fotobunker.albums
 
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -101,8 +104,15 @@ class AddToAlbumViewModelTest {
         )
 
         viewModel.load()
+        server.takeRequest()
         viewModel.reset()
-        Thread.sleep(800)
+        // Waits for the cancelled load to finish; had it not been cancelled it would finish with the late answer.
+        runBlocking {
+            viewModel.viewModelScope.coroutineContext[Job]
+                ?.children
+                ?.toList()
+                ?.forEach { it.join() }
+        }
 
         assertNull(viewModel.state.value.albums)
     }

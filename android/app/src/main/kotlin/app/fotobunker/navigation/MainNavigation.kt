@@ -10,6 +10,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -107,14 +108,19 @@ fun MainNavigation(onSignOut: () -> Unit) {
                         onClose = { navController.popBackStack() },
                     )
                 } else {
-                    val album: AlbumDetailViewModel =
-                        hiltViewModel(remember(entry) { navController.getBackStackEntry(AlbumDetail(albumId)) })
-                    ViewerRoute(
-                        mediaId = route.mediaId,
-                        items = album.items,
-                        onDeleted = album::itemDeleted,
-                        onClose = { navController.popBackStack() },
-                    )
+                    // The album screen can be gone (for instance after the process was restored on the viewer).
+                    val albumEntry = remember(entry) { runCatching { navController.getBackStackEntry(AlbumDetail(albumId)) }.getOrNull() }
+                    if (albumEntry == null) {
+                        LaunchedEffect(Unit) { navController.popBackStack() }
+                    } else {
+                        val album: AlbumDetailViewModel = hiltViewModel(albumEntry)
+                        ViewerRoute(
+                            mediaId = route.mediaId,
+                            items = album.items,
+                            onDeleted = album::itemDeleted,
+                            onClose = { navController.popBackStack() },
+                        )
+                    }
                 }
             }
             composable<Settings> {

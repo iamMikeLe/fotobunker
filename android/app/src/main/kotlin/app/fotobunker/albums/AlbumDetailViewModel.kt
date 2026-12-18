@@ -62,18 +62,19 @@ class AlbumDetailViewModel
         // A new pager starts from the newest item again; it is how the grid reloads after a change.
         private val generation = MutableStateFlow(0)
         private val pagedItems: Flow<PagingData<TimelineItem>> =
-            generation.flatMapLatest {
-                Pager(
-                    PagingConfig(
-                        pageSize = PAGE_SIZE,
-                        initialLoadSize = PAGE_SIZE * 2,
-                        prefetchDistance = PAGE_SIZE / 2,
-                        enablePlaceholders = false,
-                    ),
-                ) {
-                    AlbumMediaPagingSource(repository, albumId)
-                }.flow
-            }
+            generation
+                .flatMapLatest {
+                    Pager(
+                        PagingConfig(
+                            pageSize = PAGE_SIZE,
+                            initialLoadSize = PAGE_SIZE * 2,
+                            prefetchDistance = PAGE_SIZE / 2,
+                            enablePlaceholders = false,
+                        ),
+                    ) {
+                        AlbumMediaPagingSource(repository, albumId)
+                    }.flow
+                }.cachedIn(viewModelScope)
         private var removedIds = MutableStateFlow<Set<String>>(emptySet())
 
         /** The album's photos the grid and the viewer both page through, minus what was just moved to the trash. */
@@ -86,8 +87,11 @@ class AlbumDetailViewModel
 
         val rows: Flow<PagingData<TimelineRow>> = items.map { it.withMonthHeaders() }.cachedIn(viewModelScope)
 
-        /** An item was moved to the trash from the viewer: the grid drops it at once. */
-        fun itemDeleted(id: String) = removedIds.update { it + id }
+        /** An item was moved to the trash from the viewer: the grid drops it at once and the count and cover are read again. */
+        fun itemDeleted(id: String) {
+            removedIds.update { it + id }
+            refresh()
+        }
 
         init {
             refresh()
