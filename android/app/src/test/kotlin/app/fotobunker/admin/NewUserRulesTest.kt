@@ -24,4 +24,11 @@ class NewUserRulesTest {
         assertEquals(QuotaInput.Invalid, parseQuotaGigabytes("lots"))
         assertEquals(QuotaInput.Invalid, parseQuotaGigabytes("-1"))
     }
+
+    @Test
+    fun `a quota is shown in gigabytes without a trailing zero`() {
+        assertEquals("2", quotaGigabytesText(2_000_000_000L))
+        assertEquals("2.5", quotaGigabytesText(2_500_000_000L))
+        assertEquals("0.001", quotaGigabytesText(1_000_000L))
+    }
 }

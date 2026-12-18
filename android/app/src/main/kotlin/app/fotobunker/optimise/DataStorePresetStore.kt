@@ -25,21 +25,30 @@ class DataStorePresetStore(
         dataStore.edit { it[SELECTED] = name }
     }
 
-    override suspend fun cachedPresets(): List<OptimisePreset>? =
-        dataStore.data.first()[CACHED]?.let {
-            try {
-                Json.decodeFromString(ListSerializer(OptimisePreset.serializer()), it)
-            } catch (error: SerializationException) {
-                null // a list from an older version of the app: ask the server again
-            }
+    override suspend fun cachedCatalog(): PresetCatalog? {
+        val preferences = dataStore.data.first()
+        val list = preferences[CACHED] ?: return null
+        return try {
+            // A list saved before the default was kept has no default: Balanced stands in until the server answers.
+            PresetCatalog(
+                Json.decodeFromString(ListSerializer(OptimisePreset.serializer()), list),
+                preferences[CACHED_DEFAULT] ?: BuiltInPresets.DEFAULT_NAME,
+            )
+        } catch (error: SerializationException) {
+            null // a list from an older version of the app: ask the server again
         }
+    }
 
-    override suspend fun cachePresets(presets: List<OptimisePreset>) {
-        dataStore.edit { it[CACHED] = Json.encodeToString(ListSerializer(OptimisePreset.serializer()), presets) }
+    override suspend fun cacheCatalog(catalog: PresetCatalog) {
+        dataStore.edit {
+            it[CACHED] = Json.encodeToString(ListSerializer(OptimisePreset.serializer()), catalog.presets)
+            it[CACHED_DEFAULT] = catalog.defaultName
+        }
     }
 
     private companion object {
         val SELECTED = stringPreferencesKey("selected_preset")
         val CACHED = stringPreferencesKey("cached_presets")
+        val CACHED_DEFAULT = stringPreferencesKey("cached_default_preset")
     }
 }

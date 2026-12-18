@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.fotobunker.api.generated.model.Role
 import app.fotobunker.library.StorageSummary
 import app.fotobunker.optimise.BuiltInPresets
+import app.fotobunker.optimise.PresetCatalog
 import app.fotobunker.optimise.PresetStore
 import app.fotobunker.session.SessionRepository
 import app.fotobunker.theme.ThemeChoice
@@ -27,8 +28,8 @@ data class SettingsUiState(
     val upload: UploadSettings = UploadSettings(),
     val theme: ThemeChoice = ThemeChoice.SYSTEM,
     /** Null until the server answers, and when it cannot be reached. */
-    val presets: PresetChoices? = null,
-    /** The preset the phone optimises with: the person's choice, Balanced until they make one. */
+    val presets: PresetCatalog? = null,
+    /** The preset the phone optimises with: the person's choice, else the server's default, else Balanced. */
     val selectedPreset: String = BuiltInPresets.DEFAULT_NAME,
     val storage: StorageSummary? = null,
     val isAdmin: Boolean = false,
@@ -36,8 +37,11 @@ data class SettingsUiState(
 
 /** What the server and the preset store told the view model, apart from the settings that change by themselves. */
 private data class Loaded(
-    val presets: PresetChoices? = null,
-    val selectedPreset: String = BuiltInPresets.DEFAULT_NAME,
+    val presets: PresetCatalog? = null,
+    /** The person's own choice; null until they make one. */
+    val chosenPreset: String? = null,
+    /** The server's default from the last time it answered, for when it cannot be reached now. */
+    val rememberedDefault: String? = null,
     val storage: StorageSummary? = null,
 )
 
@@ -61,7 +65,14 @@ class SettingsViewModel
                 sessions.session.map { it?.role == Role.ADMIN },
                 loaded,
             ) { upload, theme, isAdmin, loaded ->
-                SettingsUiState(upload, theme, loaded.presets, loaded.selectedPreset, loaded.storage, isAdmin)
+                SettingsUiState(
+                    upload,
+                    theme,
+                    loaded.presets,
+                    loaded.chosenPreset ?: loaded.presets?.defaultName ?: loaded.rememberedDefault ?: BuiltInPresets.DEFAULT_NAME,
+                    loaded.storage,
+                    isAdmin,
+                )
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), SettingsUiState())
 
         init {
@@ -70,8 +81,9 @@ class SettingsViewModel
 
         fun refresh() {
             viewModelScope.launch {
-                val selected = presetStore.selectedName() ?: BuiltInPresets.DEFAULT_NAME
-                loaded.update { it.copy(selectedPreset = selected) }
+                val chosen = presetStore.selectedName()
+                val remembered = presetStore.cachedCatalog()?.defaultName
+                loaded.update { it.copy(chosenPreset = chosen, rememberedDefault = remembered) }
             }
             // A server that cannot be reached leaves the card and the list out; the saved choice still shows.
             viewModelScope.launch {
@@ -97,7 +109,7 @@ class SettingsViewModel
         fun choosePreset(name: String) {
             viewModelScope.launch {
                 presetStore.setSelectedName(name)
-                loaded.update { it.copy(selectedPreset = name) }
+                loaded.update { it.copy(chosenPreset = name) }
             }
         }
 

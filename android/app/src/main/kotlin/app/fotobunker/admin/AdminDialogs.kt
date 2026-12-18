@@ -35,6 +35,14 @@ sealed interface QuotaInput {
 
 internal const val BYTES_PER_GIGABYTE = 1_000_000_000L
 
+/** [bytes] as the gigabytes a person would type: 2.5 for 2.5 GB, 2 for 2 GB, never a trailing zero. */
+fun quotaGigabytesText(bytes: Long): String =
+    java.math
+        .BigDecimal(bytes)
+        .divide(java.math.BigDecimal(BYTES_PER_GIGABYTE))
+        .stripTrailingZeros()
+        .toPlainString()
+
 /** An empty field means no limit; a number is gigabytes, the same unit the storage figures are shown in. */
 fun parseQuotaGigabytes(text: String): QuotaInput {
     if (text.isBlank()) return QuotaInput.Unlimited

@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.fotobunker.R
+import app.fotobunker.optimise.BuiltInPresets
 import app.fotobunker.theme.FotobunkerTheme
 
 /** A titled card, the way `Settings.dc.html` groups its rows. */
@@ -131,3 +132,17 @@ fun BackHeader(
         )
     }
 }
+
+/** The preset's name in words; the three names are fixed by the server. */
+@Composable
+internal fun presetLabel(name: String): String =
+    when (name) {
+        "space_saver" -> stringResource(R.string.preset_space_saver)
+        "high_quality" -> stringResource(R.string.preset_high_quality)
+        "balanced" -> stringResource(R.string.preset_balanced)
+        else -> name.replace('_', ' ').replaceFirstChar { it.uppercase() }
+    }
+
+/** The chips for choosing a preset, in the order of the quality table. */
+@Composable
+internal fun presetOptions(): List<Pair<String, String>> = BuiltInPresets.all.map { it.name to presetLabel(it.name) }

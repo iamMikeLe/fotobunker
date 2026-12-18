@@ -28,8 +28,14 @@ fun AdminRoute(
             adding = true
         },
         onToggleDisabled = { viewModel.setDisabled(it.id, !it.isDisabled) },
-        onResetPassword = { resetting = it },
-        onChangeQuota = { changingQuota = it },
+        onResetPassword = {
+            viewModel.dismissProblem()
+            resetting = it
+        },
+        onChangeQuota = {
+            viewModel.dismissProblem()
+            changingQuota = it
+        },
         onDefaultPreset = viewModel::setDefaultPreset,
         onRetry = viewModel::refresh,
     )
@@ -50,7 +56,7 @@ fun AdminRoute(
         QuotaDialog(
             username = user.username,
             error = problem,
-            currentGigabytes = user.quotaBytes?.let { (it / BYTES_PER_GIGABYTE).toString() }.orEmpty(),
+            currentGigabytes = user.quotaBytes?.let { quotaGigabytesText(it) }.orEmpty(),
             onSave = { viewModel.setQuota(user.id, it) { changingQuota = null } },
             onDismiss = { changingQuota = null },
         )

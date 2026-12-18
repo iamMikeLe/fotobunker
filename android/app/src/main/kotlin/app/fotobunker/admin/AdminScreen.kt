@@ -33,6 +33,7 @@ import app.fotobunker.R
 import app.fotobunker.settings.BackHeader
 import app.fotobunker.settings.ChoiceChips
 import app.fotobunker.settings.SettingsSection
+import app.fotobunker.settings.presetOptions
 import app.fotobunker.theme.FotobunkerTheme
 
 /** The admin's view: server storage, the default preset and the users. State comes in, events go out. */
@@ -136,12 +137,7 @@ private fun DefaultPresetSection(
 ) {
     SettingsSection(stringResource(R.string.admin_default_preset)) {
         ChoiceChips(
-            options =
-                listOf(
-                    "space_saver" to stringResource(R.string.admin_preset_space_saver),
-                    "balanced" to stringResource(R.string.admin_preset_balanced),
-                    "high_quality" to stringResource(R.string.admin_preset_high_quality),
-                ),
+            options = presetOptions(),
             selected = selected,
             onSelect = onSelect,
         )

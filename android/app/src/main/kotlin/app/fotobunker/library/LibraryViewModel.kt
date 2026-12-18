@@ -33,8 +33,10 @@ class LibraryViewModel
     @Inject
     constructor(
         private val repository: TimelineRepository,
+        libraryRefresh: LibraryRefresh,
         @ThumbnailImages val imageLoader: ImageLoader,
     ) : ViewModel() {
+        val refreshVersion: StateFlow<Int> = libraryRefresh.version
         private val mutableState = MutableStateFlow(LibraryUiState())
         val state: StateFlow<LibraryUiState> = mutableState.asStateFlow()
 

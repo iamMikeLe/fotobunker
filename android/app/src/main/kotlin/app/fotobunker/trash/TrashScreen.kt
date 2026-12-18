@@ -94,9 +94,8 @@ private fun TrashRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Thumbnail(entry.item, state.serverAddress, imageLoader, refreshGeneration = 0, onOpen = {
-            onRestore(entry.item.id)
-        }, modifier = Modifier.width(72.dp))
+        // Only the Restore button restores; the picture is just a picture here.
+        Thumbnail(entry.item, state.serverAddress, imageLoader, refreshGeneration = 0, onOpen = null, modifier = Modifier.width(72.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 pluralStringResource(R.plurals.trash_days_left, days, days),

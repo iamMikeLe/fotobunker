@@ -18,6 +18,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.fotobunker.R
 import app.fotobunker.library.StorageCard
+import app.fotobunker.optimise.BuiltInPresets
+import app.fotobunker.optimise.OptimisePreset
 import app.fotobunker.theme.ThemeChoice
 import app.fotobunker.upload.BackupAccessNotice
 import app.fotobunker.upload.MediaAccessLevel
@@ -115,34 +117,43 @@ private fun PresetSection(
     onChoose: (String) -> Unit,
 ) {
     SettingsSection(stringResource(R.string.settings_optimisation)) {
-        val presets = state.presets
-        if (presets == null) {
-            // Without the server's list the three built-in names still work: the phone keeps the choice.
-            ChoiceChips(
-                options = listOf("space_saver", "balanced", "high_quality").map { it to presetLabel(it) },
-                selected = state.selectedPreset,
-                onSelect = onChoose,
-            )
-            Text(
-                stringResource(R.string.settings_presets_offline),
-                Modifier.padding(bottom = 8.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            ChoiceChips(presets.presets.map { it.name to it.label }, state.selectedPreset, onChoose)
-            Text(
-                stringResource(
-                    R.string.settings_server_default,
-                    presets.presets.firstOrNull { it.name == presets.serverDefault }?.label ?: presetLabel(presets.serverDefault),
-                ),
-                Modifier.padding(bottom = 8.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        val catalog = state.presets
+        // Without the server's list the three built-in presets still work: the phone keeps the choice.
+        ChoiceChips(presetOptions(), state.selectedPreset, onChoose)
+        val shown = (catalog?.presets ?: BuiltInPresets.all).firstOrNull { it.name == state.selectedPreset }
+        shown?.let { PresetDetails(it) }
+        val note =
+            if (catalog == null) {
+                stringResource(R.string.settings_presets_offline)
+            } else {
+                stringResource(R.string.settings_server_default, presetLabel(catalog.defaultName))
+            }
+        Text(
+            note,
+            Modifier.padding(top = 4.dp, bottom = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
-/** A readable name for a preset when the server's own label is not at hand. */
-private fun presetLabel(name: String) = name.replace('_', ' ').replaceFirstChar { it.uppercase() }
+/** What the chosen preset does to photos, HDR photos and videos, as `Settings.dc.html` lists them. */
+@Composable
+private fun PresetDetails(preset: OptimisePreset) {
+    val photos =
+        preset.photoLongSidePixels?.let { stringResource(R.string.preset_photos_size, it, preset.photoWebpQuality) }
+            ?: stringResource(R.string.preset_photos_full, preset.photoWebpQuality)
+    val videoBitrate = preset.videoBitrate30fps
+    val bitrate =
+        "${megabits(videoBitrate.min)}–${megabits(videoBitrate.max)}".takeIf { videoBitrate.min != videoBitrate.max }
+            ?: megabits(videoBitrate.max)
+    listOf(
+        stringResource(R.string.preset_photos, photos),
+        stringResource(R.string.preset_hdr, preset.hdrPhotoJpegQuality),
+        stringResource(R.string.preset_videos, preset.videoHeightPixels, bitrate),
+    ).forEach {
+        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private fun megabits(value: Double) = if (value % 1.0 == 0.0) value.toInt().toString() else value.toString()

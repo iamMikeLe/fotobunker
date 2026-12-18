@@ -22,8 +22,9 @@ class ThemeViewModel
     constructor(
         store: ThemeStore,
     ) : ViewModel() {
-        val choice: StateFlow<ThemeChoice> =
-            store.choice.stateIn(viewModelScope, SharingStarted.Eagerly, ThemeChoice.SYSTEM)
+        /** Null until the saved choice has been read, so the app does not flash the wrong theme first. */
+        val choice: StateFlow<ThemeChoice?> =
+            store.choice.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     }
 
 @Module

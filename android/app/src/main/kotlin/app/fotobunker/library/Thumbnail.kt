@@ -53,7 +53,8 @@ fun Thumbnail(
     imageLoader: ImageLoader,
     /** Goes up on every refresh; a thumbnail that failed on the network or the server then loads again. */
     refreshGeneration: Int,
-    onOpen: () -> Unit,
+    /** Null for a tile that only shows the picture, such as one in the trash. */
+    onOpen: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val colors = FotobunkerTheme.colors
@@ -86,8 +87,13 @@ fun Thumbnail(
             .aspectRatio(1f)
             .clip(FotobunkerTheme.thumbShape)
             .background(colors.tiles[item.id.hashCode().absoluteValue % colors.tiles.size])
-            .clickable(onClickLabel = stringResource(R.string.library_open_item), role = Role.Button, onClick = onOpen)
-            .semantics { contentDescription = description },
+            .then(
+                if (onOpen != null) {
+                    Modifier.clickable(onClickLabel = stringResource(R.string.library_open_item), role = Role.Button, onClick = onOpen)
+                } else {
+                    Modifier
+                },
+            ).semantics { contentDescription = description },
     ) {
         if (failure == ThumbnailFailure.NoPreview) {
             NoPreviewTile()

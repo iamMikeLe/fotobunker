@@ -8,6 +8,7 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import androidx.paging.filter
 import app.fotobunker.api.ApiClientFactory
+import app.fotobunker.library.LibraryRefresh
 import app.fotobunker.library.LibraryRequestException
 import app.fotobunker.library.ThumbnailImages
 import app.fotobunker.session.AuthenticatedApi
@@ -23,6 +24,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -32,8 +35,10 @@ import javax.inject.Singleton
 data class TrashUiState(
     /** Where thumbnails come from; null until the sign-in is read. */
     val serverAddress: String? = null,
-    /** The status of the last restore that failed, or null; shown until the next try. */
+    /** The last restore failed for a reason that a retry may fix; shown until the next try works. */
     val restoreFailed: Boolean = false,
+    /** Items restored in this visit; they are left out of the list until the server stops listing them. */
+    val restoredIds: Set<String> = emptySet(),
 )
 
 @HiltViewModel
@@ -41,11 +46,11 @@ class TrashViewModel
     @Inject
     constructor(
         private val repository: TrashRepository,
+        private val libraryRefresh: LibraryRefresh,
         @ThumbnailImages val imageLoader: ImageLoader,
     ) : ViewModel() {
         private val mutableState = MutableStateFlow(TrashUiState())
         val state: StateFlow<TrashUiState> = mutableState.asStateFlow()
-        private val restored = MutableStateFlow(emptySet<String>())
 
         // Restored items disappear from the list at once; the server no longer lists them on the next refresh.
         val items: Flow<PagingData<TrashItem>> =
@@ -53,7 +58,7 @@ class TrashViewModel
                 Pager(PagingConfig(pageSize = PAGE_SIZE, enablePlaceholders = false)) { TrashPagingSource(repository) }.flow.cachedIn(
                     viewModelScope,
                 ),
-                restored,
+                mutableState.map { it.restoredIds }.distinctUntilChanged(),
             ) { data, ids -> data.filter { it.item.id !in ids } }
 
         init {
@@ -72,12 +77,12 @@ class TrashViewModel
             viewModelScope.launch {
                 try {
                     repository.restore(id)
-                    restored.update { it + id }
-                    mutableState.update { it.copy(restoreFailed = false) }
+                    mutableState.update { it.copy(restoreFailed = false, restoredIds = it.restoredIds + id) }
+                    libraryRefresh.request()
                 } catch (error: LibraryRequestException) {
                     // 404: it was already restored or removed; either way it is not in the trash any more.
-                    if (error.statusCode == NOT_FOUND) restored.update { it + id }
-                    mutableState.update { it.copy(restoreFailed = error.statusCode != NOT_FOUND) }
+                    val gone = error.statusCode == NOT_FOUND
+                    mutableState.update { it.copy(restoreFailed = !gone, restoredIds = if (gone) it.restoredIds + id else it.restoredIds) }
                 } catch (_: IOException) {
                     mutableState.update { it.copy(restoreFailed = true) }
                 }

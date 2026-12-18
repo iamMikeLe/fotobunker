@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.fotobunker.upload.MediaAccessLevel
 import app.fotobunker.upload.MediaPermissions
 import app.fotobunker.upload.currentAccess
+import app.fotobunker.upload.rememberNotificationPermissionRequest
 
 /** Connects the settings screen to its view model and to the photo access prompt that backup needs. */
 @Composable
@@ -34,12 +35,16 @@ fun SettingsRoute(
     var backupDenied by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { access = currentAccess(context) }
 
+    val askForNotifications = rememberNotificationPermissionRequest()
     val mediaPermissions =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             access = currentAccess(context)
             backupDenied = access == MediaAccessLevel.NONE
             // Turned on only when some access was given; a "no" leaves it off and the message on screen explains.
-            if (access != MediaAccessLevel.NONE) viewModel.setAutoBackup(true)
+            if (access != MediaAccessLevel.NONE) {
+                askForNotifications()
+                viewModel.setAutoBackup(true)
+            }
         }
 
     SettingsScreen(

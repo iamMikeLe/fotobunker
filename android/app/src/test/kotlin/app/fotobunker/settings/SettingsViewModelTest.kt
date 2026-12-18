@@ -2,7 +2,8 @@ package app.fotobunker.settings
 
 import app.fotobunker.api.generated.model.Role
 import app.fotobunker.library.StorageSummary
-import app.fotobunker.optimise.OptimisePreset
+import app.fotobunker.optimise.BuiltInPresets
+import app.fotobunker.optimise.PresetCatalog
 import app.fotobunker.optimise.PresetStore
 import app.fotobunker.session.Session
 import app.fotobunker.session.SessionRepository
@@ -78,14 +79,15 @@ class SettingsViewModelTest {
             selected = name
         }
 
-        override suspend fun cachedPresets(): List<OptimisePreset>? = null
+        var remembered: PresetCatalog? = null
 
-        override suspend fun cachePresets(presets: List<OptimisePreset>) = Unit
+        override suspend fun cachedCatalog(): PresetCatalog? = remembered
+
+        override suspend fun cacheCatalog(catalog: PresetCatalog) = Unit
     }
 
     private class FakeServer : SettingsServer {
-        var choices: PresetChoices? =
-            PresetChoices(listOf(PresetChoice("space_saver", "Space saver"), PresetChoice("balanced", "Balanced")), "space_saver")
+        var choices: PresetCatalog? = PresetCatalog(BuiltInPresets.all, "space_saver")
         var summary: StorageSummary? = StorageSummary(usedBytes = 10, savedBytes = 5, quotaBytes = null)
 
         override suspend fun presets() = choices ?: throw IOException("offline")
@@ -170,14 +172,14 @@ class SettingsViewModelTest {
         }
 
     @Test
-    fun `shows the server's presets and default, balanced until one is chosen`() =
+    fun `shows the server's presets, and its default until one is chosen`() =
         runTest {
             val viewModel = viewModel()
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
 
             val state = viewModel.state.value
-            assertEquals("space_saver", state.presets?.serverDefault)
-            assertEquals("balanced", state.selectedPreset)
+            assertEquals("space_saver", state.presets?.defaultName)
+            assertEquals("space_saver", state.selectedPreset)
             assertEquals(StorageSummary(10, 5, null), state.storage)
         }
 
@@ -193,6 +195,21 @@ class SettingsViewModelTest {
             assertNull(viewModel.state.value.presets)
             assertNull(viewModel.state.value.storage)
             assertEquals("high_quality", viewModel.state.value.selectedPreset)
+        }
+
+    @Test
+    fun `an unreachable server falls back to the default it sent last time, then to balanced`() =
+        runTest {
+            server.choices = null
+            presets.remembered = PresetCatalog(BuiltInPresets.all, "high_quality")
+            val remembered = viewModel()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { remembered.state.collect {} }
+            assertEquals("high_quality", remembered.state.value.selectedPreset)
+
+            presets.remembered = null
+            val unknown = viewModel()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { unknown.state.collect {} }
+            assertEquals("balanced", unknown.state.value.selectedPreset)
         }
 
     @Test
