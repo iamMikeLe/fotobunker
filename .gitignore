@@ -27,3 +27,6 @@ captures/
 # Claude Code
 .claude/worktrees/
 .claude/settings.local.json
+
+# CI: list of Git LFS file ids, the cache key for the samples
+.lfs-files-id

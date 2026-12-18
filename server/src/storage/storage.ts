@@ -29,4 +29,9 @@ export interface Storage {
   stat(key: string): Promise<{ bytes: number } | undefined>;
   /** Deleting a file that does not exist is not an error. */
   delete(key: string): Promise<void>;
+  /**
+   * Drivers whose files are on a local disk: the absolute path of an existing file, for tools that
+   * need a seekable file (ffmpeg). Read it, never write it. Rejects when the key is not a file.
+   */
+  localPath?(key: string): Promise<string>;
 }

@@ -5,7 +5,7 @@ import { usernamePattern } from "../users/schemas.js";
 export class StoragePathError extends Error {}
 
 const usernameRegExp = new RegExp(usernamePattern);
-const mediaIdPattern = /^[a-z0-9_-]{1,64}$/i;
+export const mediaIdPattern = /^[a-z0-9_-]{1,64}$/i;
 const extensionPattern = /^[a-z0-9]{1,8}$/i;
 
 export interface MediaPathInput {
