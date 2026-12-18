@@ -2,6 +2,7 @@ package app.fotobunker.albums
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -116,24 +117,30 @@ private fun AlbumTopBar(
             }
         }
         if (album != null) {
-            IconButton(onClick = { menuOpen = true }) {
-                Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.album_menu))
-            }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = FotobunkerTheme.colors.surface) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.album_rename_title)) },
-                    onClick = {
-                        menuOpen = false
-                        actions.onRename()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.album_delete)) },
-                    onClick = {
-                        menuOpen = false
-                        actions.onDelete()
-                    },
-                )
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(painterResource(R.drawable.ic_more), contentDescription = stringResource(R.string.album_menu))
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    containerColor = FotobunkerTheme.colors.surface,
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.album_rename_title)) },
+                        onClick = {
+                            menuOpen = false
+                            actions.onRename()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.album_delete)) },
+                        onClick = {
+                            menuOpen = false
+                            actions.onDelete()
+                        },
+                    )
+                }
             }
         }
     }
