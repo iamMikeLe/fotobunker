@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { Upload } from "@tus/utils";
 import { afterEach, describe, expect, it } from "vitest";
 import { createLibraryStore } from "../src/media/library-store.js";
+import { trashRetentionMs } from "../src/media/trash.js";
 import { createMediaStore } from "../src/media/store.js";
 import { completeUpload } from "../src/uploads/complete.js";
 import { createUserStore } from "../src/users/store.js";
@@ -54,6 +55,7 @@ describe("completing an upload", { timeout: 30_000 }, () => {
         {
           userStore,
           mediaStore: createMediaStore(app.database),
+          library: createLibraryStore(app.database),
           storage: app.storage,
           queueDerivatives: () => Promise.reject(new Error("queue is down")),
           uploadPath: (uploadId) => join(dataDirectory, "uploads", uploadId),
@@ -94,6 +96,7 @@ describe("completing an upload", { timeout: 30_000 }, () => {
     const dependencies = {
       userStore,
       mediaStore: createMediaStore(app.database),
+      library: createLibraryStore(app.database),
       storage: app.storage,
       queueDerivatives: () => new Promise((resolve) => setTimeout(resolve, 200)),
       uploadPath: (uploadId: string) => join(dataDirectory, "uploads", uploadId),
@@ -121,6 +124,7 @@ describe("completing an upload", { timeout: 30_000 }, () => {
     const dependencies = {
       userStore,
       mediaStore,
+      library: createLibraryStore(app.database),
       storage: app.storage,
       queueDerivatives: () => Promise.resolve(),
       uploadPath: (uploadId: string) => join(dataDirectory, "uploads", uploadId),
@@ -163,5 +167,60 @@ describe("completing an upload", { timeout: 30_000 }, () => {
     ).toEqual([first.mediaId]);
     expect(await filesIn(join(dataDirectory, "library"))).toHaveLength(1);
     expect(await filesIn(join(dataDirectory, "uploads"))).toEqual([]);
+  });
+
+  it("replaces a trashed copy that is past the retention time instead of waiting for the sweep", async () => {
+    testApp = await createTestApp();
+    const { app, dataDirectory } = testApp;
+    await app.ready();
+    const userStore = createUserStore(app.database);
+    const [admin] = await userStore.listUsers();
+    const userId = admin?.id ?? "";
+    const library = createLibraryStore(app.database);
+    const original = await readFile(sample);
+    const dependencies = {
+      userStore,
+      mediaStore: createMediaStore(app.database),
+      library,
+      storage: app.storage,
+      queueDerivatives: () => Promise.resolve(),
+      uploadPath: (uploadId: string) => join(dataDirectory, "uploads", uploadId),
+      discard: (uploadId: string) => rm(join(dataDirectory, "uploads", uploadId), { force: true }),
+    };
+    async function complete(bytes: Buffer, originalHash: string) {
+      const id = randomUUID().replaceAll("-", "");
+      await writeFile(join(dataDirectory, "uploads", id), bytes);
+      return completeUpload(
+        dependencies,
+        new Upload({
+          id,
+          size: bytes.length,
+          offset: bytes.length,
+          metadata: {
+            user_id: userId,
+            sha256: createHash("sha256").update(bytes).digest("hex"),
+            original_sha256: originalHash,
+            taken_at: "2024-06-15T08:30:00Z",
+            kind: "photo",
+            mime: "image/jpeg",
+            width: "4080",
+            height: "3060",
+            original_bytes: String(original.length),
+          },
+        }),
+      );
+    }
+    const originalHash = createHash("sha256").update(original).digest("hex");
+    const first = await complete(original, originalHash);
+    await library.moveToTrash(userId, first, new Date(Date.now() - trashRetentionMs - 60_000));
+
+    const second = await complete(Buffer.concat([original, Buffer.from([2])]), originalHash);
+
+    expect(second).not.toBe(first);
+    expect(await library.find(userId, first)).toBeUndefined();
+    expect((await library.listTimeline(userId, { limit: 10 })).map((item) => item.id)).toEqual([
+      second,
+    ]);
+    expect(await filesIn(join(dataDirectory, "library"))).toHaveLength(1);
   });
 });

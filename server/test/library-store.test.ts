@@ -146,15 +146,22 @@ function describeStore(
       ).toEqual([recent]);
       const expired = await store.listExpired(retainedSince, 10);
       expect(expired).toEqual([expect.objectContaining({ id: old, userId })]);
-      await store.purge(old);
+      await store.purge(old, retainedSince);
       expect(await store.find(userId, old)).toBeUndefined();
       expect(await store.listExpired(retainedSince, 10)).toEqual([]);
     });
 
     it("never purges an item that is not in the trash", async () => {
       const id = await add();
-      await store.purge(id);
+      await store.purge(id, now);
       expect(await store.find(userId, id)).toBeDefined();
+    });
+
+    it("never purges an item that was deleted after the cutoff", async () => {
+      const recent = await add();
+      await store.moveToTrash(userId, recent, new Date(now.getTime() - day));
+      await store.purge(recent, new Date(now.getTime() - 30 * day));
+      expect(await store.find(userId, recent)).toBeDefined();
     });
 
     it("sums the used and saved bytes, trash included", async () => {

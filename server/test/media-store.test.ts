@@ -151,13 +151,14 @@ function describeStore(
         },
       );
 
-      it("leaves one that is past the retention time for the sweep, and stores nothing", async () => {
+      it("reports one that is past the retention time, with its path, and stores nothing", async () => {
         const first = row();
         await store.insertWithinQuota(first);
         await library.moveToTrash(userId, first.id, new Date(Date.now() - thirtyOneDays));
 
         expect(await store.insertWithinQuota(row({ sha256: first.sha256 }))).toEqual({
           status: "trash_expired",
+          item: { id: first.id, path: first.path },
         });
         expect(await library.listTimeline(userId, { limit: 10 })).toEqual([]);
         expect(await store.usedBytes(userId)).toBe(100);
