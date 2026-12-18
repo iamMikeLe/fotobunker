@@ -17,6 +17,7 @@ First version in progress. Nothing has been released yet.
 - Admin tools to add and remove users and see how much storage each person uses.
 - Optimisation presets with a default chosen by the admin.
 - Android app with sign-in and a light, dark and sand theme. It does not use Google Play Services.
+- Demo data script (`scripts/seed.sh`) and a README with screenshots and a quick start.
 - Self-hosting guides: install, configuration, backups, presets and architecture.
 - Database backup command: `fotobunker backup-db`.
 - Server image: 851 MB on amd64 and 801 MB on arm64 (uncompressed), down from 1.14 GB.
