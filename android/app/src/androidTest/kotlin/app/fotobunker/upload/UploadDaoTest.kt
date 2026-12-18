@@ -12,6 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
+// Instrumented tests run on dex, which does not allow spaces in names, so these are camelCase.
 class UploadDaoTest {
     private lateinit var database: AppDatabase
     private lateinit var dao: UploadDao
@@ -40,7 +41,7 @@ class UploadDaoTest {
     )
 
     @Test
-    fun `items come back with their state and the next waiting item is the oldest`() =
+    fun itemsComeBackWithTheirStateAndTheNextWaitingItemIsTheOldest() =
         runBlocking {
             dao.insert(item("done.jpg", status = UploadStatus.DONE))
             dao.insert(item("first.jpg"))
@@ -52,7 +53,7 @@ class UploadDaoTest {
         }
 
     @Test
-    fun `the same source is queued once`() =
+    fun theSameSourceIsQueuedOnce() =
         runBlocking {
             assertEquals(1L, dao.insert(item("a.jpg")))
             assertEquals(-1L, dao.insert(item("a.jpg")))
@@ -60,7 +61,7 @@ class UploadDaoTest {
         }
 
     @Test
-    fun `videos are skipped when they may not run`() =
+    fun videosAreSkippedWhenTheyMayNotRun() =
         runBlocking {
             dao.insert(item("clip.mp4", kind = MediaKind.VIDEO))
             assertNull(dao.next(includeVideos = false))
@@ -69,7 +70,7 @@ class UploadDaoTest {
         }
 
     @Test
-    fun `failed items are not picked up until they are retried`() =
+    fun failedItemsAreNotPickedUpUntilTheyAreRetried() =
         runBlocking {
             dao.insert(item("bad.jpg", status = UploadStatus.FAILED))
             assertNull(dao.next(includeVideos = true))
@@ -80,7 +81,7 @@ class UploadDaoTest {
         }
 
     @Test
-    fun `items interrupted by a restart are queued again and finished ones can be cleared`() =
+    fun itemsInterruptedByARestartAreQueuedAgainAndFinishedOnesCanBeCleared() =
         runBlocking {
             dao.insert(item("a.jpg", status = UploadStatus.UPLOADING))
             dao.insert(item("b.jpg", status = UploadStatus.DONE))
