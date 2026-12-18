@@ -20,8 +20,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import app.fotobunker.admin.AdminScreen
-import app.fotobunker.albums.AlbumDetailScreen
-import app.fotobunker.albums.AlbumsScreen
+import app.fotobunker.albums.AlbumDetailRoute
+import app.fotobunker.albums.AlbumsRoute
 import app.fotobunker.library.LibraryRoute
 import app.fotobunker.settings.SettingsScreen
 import app.fotobunker.theme.FotobunkerTheme
@@ -61,8 +61,12 @@ fun MainNavigation(onSignOut: () -> Unit) {
         NavHost(navController, startDestination = Library, modifier = Modifier.padding(padding)) {
             composable<Library> { LibraryRoute(onOpen = { navController.navigate(Viewer(it)) }) }
             composable<Upload> { UploadRoute() }
-            composable<Albums> { AlbumsScreen() }
-            composable<AlbumDetail> { AlbumDetailScreen(it.toRoute<AlbumDetail>().albumId) }
+            composable<Albums> { AlbumsRoute(onOpen = { navController.navigate(AlbumDetail(it)) }) }
+            composable<AlbumDetail> {
+                AlbumDetailRoute(onBack = { navController.popBackStack() }, onOpenMedia = { mediaId ->
+                    navController.navigate(Viewer(mediaId))
+                })
+            }
             composable<Viewer> { ViewerScreen(it.toRoute<Viewer>().mediaId) }
             composable<Settings> { SettingsScreen(onSignOut) }
             composable<Trash> { TrashScreen() }
