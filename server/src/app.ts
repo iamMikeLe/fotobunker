@@ -7,6 +7,7 @@ import { albumRoutes } from "./albums/routes.js";
 import { registerApiComponents } from "./api/register-components.js";
 import { registerErrorHandling } from "./api/errors.js";
 import { openapiRoutes, registerOpenapi } from "./api/openapi.js";
+import { registerSecurityHeaders } from "./api/security-headers.js";
 import { authenticateRequest } from "./auth/hooks.js";
 import { createFirstAdmin } from "./auth/first-run.js";
 import { createAuthService, type AuthService } from "./auth/service.js";
@@ -103,6 +104,7 @@ export function buildApp(config: Config) {
   app.setValidatorCompiler(TypeBoxValidatorCompiler);
 
   registerErrorHandling(app);
+  registerSecurityHeaders(app);
 
   registerOpenapi(app);
   registerApiComponents(app);

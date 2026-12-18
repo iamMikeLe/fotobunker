@@ -33,7 +33,9 @@ describeOnEachDatabase("security: response headers and error bodies", (open) => 
         payload: { username: 1 },
       }),
     ]);
-    expect(responses.map((response) => response.statusCode)).toEqual([200, 200, 401, 404, 404, 400]);
+    expect(responses.map((response) => response.statusCode)).toEqual([
+      200, 200, 401, 404, 404, 400,
+    ]);
     for (const response of responses) {
       expect(response.headers["x-content-type-options"]).toBe("nosniff");
       expect(response.headers["referrer-policy"]).toBe("no-referrer");

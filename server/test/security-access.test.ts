@@ -117,7 +117,7 @@ describeOnEachDatabase("security: who can reach what", (open) => {
           ["height", "10"],
           ["original_bytes", "20"],
         ]
-          .map(([key, value]) => `${key} ${Buffer.from(value ?? "").toString("base64")}`)
+          .map(([key, value]) => `${key ?? ""} ${Buffer.from(value ?? "").toString("base64")}`)
           .join(","),
       },
     });
