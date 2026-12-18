@@ -11,6 +11,7 @@ import app.fotobunker.upload.UploadStatus
 import app.fotobunker.upload.UploadUnavailable
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -30,6 +31,8 @@ class FreeSpacePlannerTest {
         object : MediaAccess {
             override fun describe(uri: String) = error("not used")
 
+            override fun readsOriginal(uri: String) = uri !in redacted
+
             override fun inspect(
                 uri: String,
                 kind: MediaKind,
@@ -45,8 +48,25 @@ class FreeSpacePlannerTest {
             }
         }
 
+    private val redacted = mutableSetOf<String>()
+    private val trashed = mutableSetOf<String>()
+    private val stamps = mutableMapOf<String, FileStamp>()
+    private val stampsAfterHash = mutableMapOf<String, FileStamp>()
+    private var stampReads = 0
+
     private val planner =
-        FreeSpacePlanner(dao, media) { sha256 ->
+        FreeSpacePlanner(
+            dao,
+            media,
+            presence = { uri ->
+                when {
+                    uri in trashed -> PhoneFileState.TRASHED
+                    uri in phone -> PhoneFileState.PRESENT
+                    else -> PhoneFileState.GONE
+                }
+            },
+            stamper = { uri -> if (stampReads++ % 2 == 0) stamps[uri] else stampsAfterHash[uri] ?: stamps[uri] },
+        ) { sha256 ->
             if (serverDown) throw UploadUnavailable("down", null)
             sha256.takeIf { it in server }?.let { "media-$it" }
         }
@@ -150,12 +170,69 @@ class FreeSpacePlannerTest {
         }
 
     @Test
-    fun aFileThatIsGoneFromThePhoneIsSkipped() =
+    fun aFileThatIsGoneFromThePhoneIsMarkedRemovedAndNotCounted() =
         runTest {
             val item = uploaded("1")
             phone.remove(item.sourceUri)
 
+            assertEquals(FreeSpaceCheck.NothingToFree(0), check())
+            assertTrue(checkNotNull(dao.get(item.id)).phoneCopyRemoved)
+        }
+
+    @Test
+    fun aFileInThePhonesTrashIsMarkedTrashedAndNotOffered() =
+        runTest {
+            val item = uploaded("1")
+            trashed += item.sourceUri
+
+            assertEquals(FreeSpaceCheck.NothingToFree(0), check())
+            val stored = checkNotNull(dao.get(item.id))
+            assertTrue(stored.phoneCopyTrashed)
+            assertFalse(stored.phoneCopyRemoved)
+        }
+
+    @Test
+    fun aFileThatIsReadWithItsLocationRemovedIsNeverOffered() =
+        runTest {
+            val item = uploaded("1")
+            redacted += item.sourceUri
+            uploaded("2")
+
+            val ready = check() as FreeSpaceCheck.Ready
+
+            assertEquals(listOf("2"), ready.items.map { it.displayName })
+            assertEquals(1, ready.skipped)
+            assertEquals(1, ready.redacted)
+        }
+
+    @Test
+    fun whenEveryFileIsReadRedactedTheAnswerSaysSo() =
+        runTest {
+            redacted += uploaded("1").sourceUri
+
+            assertEquals(FreeSpaceCheck.NothingToFree(skipped = 1, redacted = 1), check())
+        }
+
+    @Test
+    fun aFileThatChangedWhileItWasBeingHashedIsLeftAlone() =
+        runTest {
+            val item = uploaded("1")
+            stamps[item.sourceUri] = FileStamp(size = 10, dateModified = 100, generation = 1)
+            stampsAfterHash[item.sourceUri] = FileStamp(size = 10, dateModified = 101, generation = 2)
+
             assertEquals(FreeSpaceCheck.NothingToFree(1), check())
+        }
+
+    @Test
+    fun theOfferCarriesTheStampsToCompareJustBeforeRemoving() =
+        runTest {
+            val item = uploaded("1")
+            val stamp = FileStamp(size = 10, dateModified = 100, generation = 1)
+            stamps[item.sourceUri] = stamp
+
+            val ready = check() as FreeSpaceCheck.Ready
+
+            assertEquals(stamp, ready.stamps[item.id])
         }
 
     @Test

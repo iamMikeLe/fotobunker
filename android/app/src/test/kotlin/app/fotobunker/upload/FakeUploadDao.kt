@@ -68,4 +68,8 @@ class FakeUploadDao : UploadDao {
     override suspend fun markPhoneCopyRemoved(id: Long) {
         items.firstOrNull { it.id == id }?.let { update(it.copy(phoneCopyRemoved = true)) }
     }
+
+    override suspend fun markPhoneCopyTrashed(id: Long) {
+        items.firstOrNull { it.id == id }?.let { update(it.copy(phoneCopyTrashed = true)) }
+    }
 }

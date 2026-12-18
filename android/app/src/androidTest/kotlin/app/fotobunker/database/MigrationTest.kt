@@ -31,11 +31,12 @@ class MigrationTest {
 
         val migrated = helper.runMigrationsAndValidate(NAME, 2, true, Migrations.ONE_TO_TWO)
 
-        migrated.query("SELECT displayName, phoneCopyRemoved FROM upload_item").use { cursor ->
+        migrated.query("SELECT displayName, phoneCopyRemoved, phoneCopyTrashed FROM upload_item").use { cursor ->
             assertEquals(1, cursor.count)
             cursor.moveToFirst()
             assertEquals("a.jpg", cursor.getString(0))
             assertEquals(0, cursor.getInt(1))
+            assertEquals(0, cursor.getInt(2))
         }
     }
 

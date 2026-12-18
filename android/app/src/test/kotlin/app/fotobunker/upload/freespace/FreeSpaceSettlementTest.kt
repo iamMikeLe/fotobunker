@@ -13,7 +13,15 @@ import org.junit.Test
 class FreeSpaceSettlementTest {
     private val dao = FakeUploadDao()
     private val onPhone = mutableSetOf<String>()
-    private val settlement = FreeSpaceSettlement(dao) { it in onPhone }
+    private val trashed = mutableSetOf<String>()
+    private val settlement =
+        FreeSpaceSettlement(dao) {
+            when (it) {
+                in onPhone -> PhoneFileState.PRESENT
+                in trashed -> PhoneFileState.TRASHED
+                else -> PhoneFileState.GONE
+            }
+        }
 
     private suspend fun offered(
         name: String,
@@ -71,5 +79,19 @@ class FreeSpaceSettlementTest {
 
             assertEquals(FreedSpace(removed = 0, bytes = 0, kept = 1), settlement.settle(listOf(item)))
             assertFalse(checkNotNull(dao.get(item.id)).phoneCopyRemoved)
+        }
+
+    @Test
+    fun aTrashedFileCountsAsFreedButIsMarkedSeparatelySoARestoredOneCanBeSeenAgain() =
+        runTest {
+            val item = offered("1", 1_000)
+            onPhone -= item.sourceUri
+            trashed += item.sourceUri
+
+            assertEquals(FreedSpace(removed = 1, bytes = 1_000, kept = 0), settlement.settle(listOf(item)))
+
+            val stored = checkNotNull(dao.get(item.id))
+            assertTrue(stored.phoneCopyTrashed)
+            assertFalse(stored.phoneCopyRemoved)
         }
 }
