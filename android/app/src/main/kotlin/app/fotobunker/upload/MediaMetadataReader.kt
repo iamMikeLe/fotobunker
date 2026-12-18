@@ -140,8 +140,8 @@ private val EXIF_TIME = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
 private val RETRIEVER_TIME = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss[.SSS]'Z'")
 
 /**
- * Picks the best real instant, in the order the reader's comment gives. The zone name is only given when it is
- * this phone's zone, which is the case unless the EXIF offset says the photo was taken somewhere else.
+ * Picks the best real instant, in the order the reader's comment gives. The zone is this phone's zone name when the EXIF
+ * offset matches it, else the offset itself (`+02:00`), which the server accepts as a zone.
  */
 fun takenAtOf(
     exifLocal: String?,
@@ -161,7 +161,7 @@ fun takenAtOf(
     val offset = exifOffset?.let { parseOffset(it) }
     if (local != null && offset != null) {
         val instant = local.toInstant(offset)
-        return TakenAt(instant, deviceZone.id.takeIf { deviceZone.rules.getOffset(instant) == offset })
+        return TakenAt(instant, deviceZone.id.takeIf { deviceZone.rules.getOffset(instant) == offset } ?: offset.id)
     }
     if (local != null) return TakenAt(local.atZone(deviceZone).toInstant(), deviceZone.id)
     if (knownInstantMillis != null) return TakenAt(Instant.ofEpochMilli(knownInstantMillis), deviceZone.id)
