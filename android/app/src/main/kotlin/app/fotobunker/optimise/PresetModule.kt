@@ -31,7 +31,7 @@ object PresetModule {
         store: PresetStore,
         @AuthenticatedApi factory: ApiClientFactory,
         session: SessionStore,
-    ): CurrentPreset = CurrentPreset(store) { fetchPresets(factory, session) }
+    ): CurrentPreset = CurrentPreset(store, fetch = { fetchPresets(factory, session) })
 
     private suspend fun fetchPresets(
         factory: ApiClientFactory,

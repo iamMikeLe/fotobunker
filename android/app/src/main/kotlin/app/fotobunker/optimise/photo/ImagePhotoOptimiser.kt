@@ -62,6 +62,8 @@ class ImagePhotoOptimiser(
                     isOriginal = false,
                     width = encoded.size.width,
                     height = encoded.size.height,
+                    hdr = encoded.mime == "image/jpeg",
+                    preset = settings.name,
                     cleanup = { encoded.file.delete() },
                 )
             } finally {

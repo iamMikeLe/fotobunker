@@ -2,7 +2,6 @@ package app.fotobunker.optimise
 
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Test
 import java.io.IOException
 
@@ -12,7 +11,9 @@ class CurrentPresetTest {
     private var remote: () -> List<OptimisePreset> = { fetched }
     private val store = FakePresetStore()
 
-    private fun currentPreset() = CurrentPreset(store, { remote() })
+    private var clock = 0L
+
+    private fun currentPreset() = CurrentPreset(store, { remote() }, { clock })
 
     @Test
     fun `uses the server's values for the selected preset and keeps the list for later`() =
@@ -63,10 +64,26 @@ class CurrentPresetTest {
         }
 
     @Test
+    fun `asks the server once in a few minutes, not for every photo`() =
+        runTest {
+            var fetches = 0
+            remote = { fetches++.let { fetched } }
+            val current = currentPreset()
+
+            current.get()
+            clock += 60_000
+            current.get()
+            assertEquals(1, fetches)
+
+            clock += 10 * 60_000
+            current.get()
+            assertEquals(2, fetches)
+        }
+
+    @Test
     fun `the built-in presets follow the quality table`() {
         assertEquals(listOf(2560, 4000, null), BuiltInPresets.all.map { it.photoLongSidePixels })
         assertEquals(listOf(85, 90, 92), BuiltInPresets.all.map { it.photoWebpQuality })
-        assertNotNull(BuiltInPresets.named("high_quality"))
     }
 }
 

@@ -36,4 +36,10 @@ class UploadMetadataTest {
         assertEquals("aa", metadata["sha256"])
         assertFalse(metadata.containsKey("original_sha256"))
     }
+
+    @Test
+    fun `the preset is sent when the file was optimised with one`() {
+        assertEquals("balanced", uploadMetadata(item("aa", "bb"), preset = "balanced")["preset"])
+        assertFalse(uploadMetadata(item("aa", "bb")).containsKey("preset"))
+    }
 }

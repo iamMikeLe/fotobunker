@@ -32,6 +32,8 @@ fun interface UploadSender {
         item: UploadItem,
         source: ByteSource,
         progress: UploadProgress,
+        /** The preset the file was optimised with; null when it is uploaded unchanged. */
+        preset: String?,
     ): UploadResult
 }
 
@@ -134,6 +136,7 @@ class UploadProcessor(
                         uploadSha256 = sha,
                         width = output.width ?: item.width,
                         height = output.height ?: item.height,
+                        hdr = output.hdr ?: item.hdr,
                         uploadUrl = item.uploadUrl.takeIf { output.isOriginal },
                     ),
                 )
@@ -152,7 +155,7 @@ class UploadProcessor(
                         reporter.report(bytes, length)
                     }
                 }
-            val result = send.send(item.copy(mime = output.mime), output.source, progress)
+            val result = send.send(item.copy(mime = output.mime), output.source, progress, output.preset)
             val mediaId =
                 when (result) {
                     is UploadResult.Stored -> result.mediaId

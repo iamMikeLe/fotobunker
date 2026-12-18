@@ -36,6 +36,4 @@ object BuiltInPresets {
         OptimisePreset("high_quality", null, 92, 92, 2160, BitrateRange(25.0, 30.0), BitrateRange(25.0, 30.0))
 
     val all = listOf(spaceSaver, balanced, highQuality)
-
-    fun named(name: String): OptimisePreset? = all.firstOrNull { it.name == name }
 }

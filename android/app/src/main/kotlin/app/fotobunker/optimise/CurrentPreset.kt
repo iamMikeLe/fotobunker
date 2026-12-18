@@ -20,7 +20,11 @@ class CurrentPreset(
     private val store: PresetStore,
     /** Fetches the server's list; throws [IOException] when it cannot. */
     private val fetch: suspend () -> List<OptimisePreset>,
+    private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
+    private var listed: List<OptimisePreset>? = null
+    private var listedAt = 0L
+
     suspend fun get(): OptimisePreset {
         val presets = fetchOrRemembered()
         val name = store.selectedName() ?: BuiltInPresets.DEFAULT_NAME
@@ -29,10 +33,23 @@ class CurrentPreset(
             ?: BuiltInPresets.balanced
     }
 
-    private suspend fun fetchOrRemembered(): List<OptimisePreset> =
-        try {
-            fetch().also { store.cachePresets(it) }
+    // The server is asked at most every few minutes (a queue of photos reads this once each); between asks, and when
+    // it cannot be reached, the last list is used.
+    private suspend fun fetchOrRemembered(): List<OptimisePreset> {
+        val recent = listed
+        if (recent != null && nowMillis() - listedAt < REFRESH_MILLIS) return recent
+        return try {
+            fetch().also {
+                store.cachePresets(it)
+                listed = it
+                listedAt = nowMillis()
+            }
         } catch (error: IOException) {
             store.cachedPresets() ?: BuiltInPresets.all
         }
+    }
+
+    private companion object {
+        const val REFRESH_MILLIS = 5 * 60_000L
+    }
 }

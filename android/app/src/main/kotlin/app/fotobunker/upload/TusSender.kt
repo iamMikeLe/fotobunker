@@ -18,8 +18,9 @@ class TusSender(
         item: UploadItem,
         source: ByteSource,
         progress: UploadProgress,
+        preset: String?,
     ): UploadResult {
-        val request = UploadRequest(store.serverAddress(), checkNotNull(item.uploadSha256), uploadMetadata(item))
+        val request = UploadRequest(store.serverAddress(), checkNotNull(item.uploadSha256), uploadMetadata(item, preset))
         return uploader.upload(request, source, item.uploadUrl, progress::onUrl, progress::onBytes)
     }
 }

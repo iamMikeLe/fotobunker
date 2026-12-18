@@ -38,7 +38,7 @@ class ImagePhotoOptimiserTest {
         work.deleteRecursively()
     }
 
-    private fun optimiser() = ImagePhotoOptimiser(File(work, "out").apply { mkdirs() }) { balanced }
+    private fun optimiser(preset: OptimisePreset = balanced) = ImagePhotoOptimiser(File(work, "out").apply { mkdirs() }) { preset }
 
     private fun sampleCopy(name: String = "photo-sdr.jpg"): File =
         File(work, name).also { target ->
@@ -57,7 +57,8 @@ class ImagePhotoOptimiserTest {
     private fun optimise(
         file: File,
         mime: String = "image/jpeg",
-    ): OptimiserOutput = runBlocking { optimiser().optimise(OptimiserInput(sourceOf(file), mime)) {} }
+        preset: OptimisePreset = balanced,
+    ): OptimiserOutput = runBlocking { optimiser(preset).optimise(OptimiserInput(sourceOf(file), mime)) {} }
 
     private fun dimensions(file: File): Pair<Int, Int> {
         val size = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)).let { it.width to it.height }
@@ -129,12 +130,16 @@ class ImagePhotoOptimiserTest {
         }
         assertTrue("the test photo must have its gain map", hasGainmap(original))
 
-        val output = optimise(original)
+        // The photo is 1600 x 1200: a preset of 800 px scales it down, and the gain map has to survive that.
+        val output = optimise(original, preset = balanced.copy(photoLongSidePixels = 800))
 
         assertFalse(output.isOriginal)
         assertEquals("image/jpeg", output.mime)
+        assertTrue(output.hdr == true)
+        assertEquals(800 to 600, output.width to output.height)
         assertTrue(output.source.length < original.length())
         val result = outputFile(output)
+        assertEquals(800 to 600, dimensions(result))
         assertTrue("the gain map is kept", hasGainmap(result))
         assertEquals("2024:06:15 10:30:00", ExifInterface(result).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
         output.cleanup()
