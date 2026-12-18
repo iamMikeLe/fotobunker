@@ -64,7 +64,7 @@ library stay in the backup.
 export RESTIC_REPOSITORY=/mnt/backup/fotobunker-restic   # or sftp:backup-host:/restic, s3:..., and so on
 export RESTIC_PASSWORD_FILE=/root/restic-password
 restic init                                               # once
-restic backup ./data ./backups --exclude './data/fotobunker.db' --exclude './data/fotobunker.db-*'
+restic backup ./data ./backups --exclude 'fotobunker.db' --exclude 'fotobunker.db-*'
 restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --prune
 ```
 
