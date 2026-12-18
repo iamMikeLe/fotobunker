@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Upload } from "@tus/utils";
 import { afterEach, describe, expect, it } from "vitest";
+import { createLibraryStore } from "../src/media/library-store.js";
 import { createMediaStore } from "../src/media/store.js";
 import { completeUpload } from "../src/uploads/complete.js";
 import { createUserStore } from "../src/users/store.js";
@@ -152,6 +153,14 @@ describe("completing an upload", { timeout: 30_000 }, () => {
     const reencoded = await complete(Buffer.concat([original, Buffer.from([0])]), originalSha256);
 
     expect(reencoded.mediaId).toBe(first.mediaId);
+    // Trashed in the meantime: the same original brings it back.
+    const library = createLibraryStore(app.database);
+    await library.moveToTrash(admin?.id ?? "", first.mediaId, new Date());
+    const restored = await complete(Buffer.concat([original, Buffer.from([1])]), originalSha256);
+    expect(restored.mediaId).toBe(first.mediaId);
+    expect(
+      (await library.listTimeline(admin?.id ?? "", { limit: 10 })).map((item) => item.id),
+    ).toEqual([first.mediaId]);
     expect(await filesIn(join(dataDirectory, "library"))).toHaveLength(1);
     expect(await filesIn(join(dataDirectory, "uploads"))).toEqual([]);
   });
