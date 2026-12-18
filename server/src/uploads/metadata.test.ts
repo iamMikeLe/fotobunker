@@ -56,6 +56,28 @@ describe("parseUploadMetadata", () => {
     });
   });
 
+  it.each(["+02:00", "-05:30", "+00:00", "+18:00", "Z", "UTC"])(
+    "keeps the fixed-offset or UTC time zone %s as given",
+    (timezone) => {
+      expect(parseUploadMetadata({ ...valid, timezone }).timezone).toBe(timezone);
+    },
+  );
+
+  it.each([
+    "+2:00",
+    "0200",
+    "+0200",
+    "+02",
+    "+19:00",
+    "-18:01",
+    "+02:60",
+    "+02:00:00",
+    "z",
+    "+ 02:00",
+  ])("refuses the malformed offset %j with a 400", (timezone) => {
+    expect(() => parseUploadMetadata({ ...valid, timezone })).toThrow(HttpError);
+  });
+
   it.each([
     ["a time without an offset", { taken_at: "2024-06-15T10:30:00" }],
     ["a bad checksum", { sha256: "xyz" }],
