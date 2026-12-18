@@ -5,10 +5,12 @@ import app.fotobunker.api.generated.model.Role
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,7 +95,7 @@ class DataStoreSessionStoreTest {
         }
 
     @Test
-    fun `a cipher or keystore failure counts as signed out and drops the key`() =
+    fun `a lost or invalidated key counts as signed out and is dropped`() =
         runTest {
             openStore().save(session)
             var discarded = false
@@ -101,7 +103,7 @@ class DataStoreSessionStoreTest {
                 object : SessionCipher {
                     override fun encrypt(plain: ByteArray) = plain
 
-                    override fun decrypt(encrypted: ByteArray): ByteArray = throw java.security.ProviderException("keystore died")
+                    override fun decrypt(encrypted: ByteArray): ByteArray = throw javax.crypto.AEADBadTagException("wrong key")
 
                     override fun discardKey() {
                         discarded = true
@@ -131,5 +133,56 @@ class DataStoreSessionStoreTest {
             repeat(3) { assertEquals(session, store.current()) }
 
             assertEquals(0, decrypts)
+        }
+
+    @Test
+    fun `another keystore error is signed out for that read only and keeps the key`() =
+        runTest {
+            openStore().save(session)
+            var discarded = false
+            val flaky =
+                object : SessionCipher {
+                    override fun encrypt(plain: ByteArray) = plain
+
+                    override fun decrypt(encrypted: ByteArray): ByteArray = throw java.security.ProviderException("busy")
+
+                    override fun discardKey() {
+                        discarded = true
+                    }
+                }
+
+            assertNull(openStore(flaky).current())
+            assertFalse(discarded)
+        }
+
+    @Test
+    fun `a slow first read cannot overwrite a session saved meanwhile`() =
+        runTest {
+            openStore().save(session)
+            val started = java.util.concurrent.CountDownLatch(1)
+            val release = java.util.concurrent.CountDownLatch(1)
+            val slow =
+                object : SessionCipher {
+                    override fun encrypt(plain: ByteArray) = plain.reversedArray()
+
+                    override fun decrypt(encrypted: ByteArray): ByteArray {
+                        started.countDown()
+                        release.await()
+                        return encrypted.reversedArray()
+                    }
+                }
+            val store = openStore(slow)
+            val newer = session.copy(accessToken = "access-newer", refreshToken = "refresh-newer")
+
+            withContext(Dispatchers.IO) {
+                val firstRead = async { store.current() }
+                started.await()
+                val saving = async { store.save(newer) }
+                release.countDown()
+                firstRead.await()
+                saving.await()
+            }
+
+            assertEquals(newer, store.current())
         }
 }

@@ -10,6 +10,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.security.GeneralSecurityException
+import java.security.ProviderException
 
 /**
  * Renews the access token, one refresh at a time.
@@ -62,10 +65,24 @@ class SessionRefresher(
                         return null // a proxy error page, say: fail this call, keep the session
                     }
                 val renewed = Session(session.serverUrl, tokens.accessToken, tokens.refreshToken, tokens.userId, tokens.role)
-                runBlocking { store.save(renewed) }
+                try {
+                    runBlocking { store.save(renewed) }
+                } catch (error: IOException) {
+                    return abandon()
+                } catch (error: GeneralSecurityException) {
+                    return abandon()
+                } catch (error: ProviderException) {
+                    return abandon()
+                }
                 renewed
             }
         }
+
+    // The new tokens could not be stored and the old refresh token is spent, so the session is over.
+    private fun abandon(): Session? {
+        runBlocking { store.clear() }
+        return null
+    }
 
     private companion object {
         val JSON = "application/json".toMediaType()

@@ -1,5 +1,6 @@
 package app.fotobunker.session
 
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -10,14 +11,18 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.ProviderException
+import java.security.UnrecoverableKeyException
 import java.util.Base64
 import java.util.Optional
 import java.util.UUID
+import javax.crypto.AEADBadTagException
 
 /** Keeps the session as one encrypted value in DataStore, so it survives a restart. */
 class DataStoreSessionStore(
@@ -42,25 +47,34 @@ class DataStoreSessionStore(
             .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
             .map { decode(it[KEY]) }
 
+    // One lock for the first read, save and clear, so a slow first read cannot overwrite a newer session.
+    private val mutex = Mutex()
+
     override suspend fun current(): Session? {
-        val known = cached ?: Optional.ofNullable(session.first()).also { cached = it }
+        val known = cached ?: mutex.withLock { cached ?: Optional.ofNullable(session.first()).also { cached = it } }
         return known.orElse(null)
     }
 
     override suspend fun save(session: Session) {
         val stored = Stored(session.serverUrl, session.accessToken, session.refreshToken, session.userId.toString(), session.role.value)
         val encrypted = cipher.encrypt(Json.encodeToString(Stored.serializer(), stored).toByteArray())
-        dataStore.edit { it[KEY] = Base64.getEncoder().encodeToString(encrypted) }
-        cached = Optional.of(session)
+        mutex.withLock {
+            dataStore.edit { it[KEY] = Base64.getEncoder().encodeToString(encrypted) }
+            cached = Optional.of(session)
+        }
     }
 
     override suspend fun clear() {
-        dataStore.edit { it.remove(KEY) }
-        cached = Optional.empty()
+        mutex.withLock {
+            dataStore.edit { it.remove(KEY) }
+            cached = Optional.empty()
+        }
     }
 
-    // A value that cannot be decrypted (key lost after a restore, say) counts as signed out; the broken key goes too.
-    private fun discard(): Session? {
+    // A value that cannot be decrypted counts as signed out for that read. The key is deleted only when it is
+    // certainly unusable (lost after a restore, invalidated); any other Keystore error may pass.
+    private fun discard(error: Exception): Session? {
+        if (!isKeyBroken(error) && !isKeyBroken(error.cause)) return null
         try {
             cipher.discardKey()
         } catch (error: GeneralSecurityException) {
@@ -70,6 +84,9 @@ class DataStoreSessionStore(
         }
         return null
     }
+
+    private fun isKeyBroken(error: Throwable?) =
+        error is AEADBadTagException || error is KeyPermanentlyInvalidatedException || error is UnrecoverableKeyException
 
     private fun decode(encoded: String?): Session? {
         if (encoded == null) return null
@@ -84,11 +101,11 @@ class DataStoreSessionStore(
                 Role.decode(stored.role) ?: return null,
             )
         } catch (error: GeneralSecurityException) {
-            discard()
+            discard(error)
         } catch (error: ProviderException) {
-            discard()
+            discard(error)
         } catch (error: IllegalArgumentException) {
-            discard()
+            null // the stored value is damaged; the next sign-in overwrites it
         }
     }
 
