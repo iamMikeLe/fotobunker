@@ -54,7 +54,9 @@ On `ok`:
 
 1. If the scheme bumps a version file, do it on a branch `chore/release-<version>` from
    `develop`, commit it in the repo's commit format, push, and open a PR against
-   `develop`. Wait for `Bumped` (my merge), then pull.
+   `develop`. In the same commit, `CHANGELOG.md` moves the `## [Unreleased]` entries under
+   `## [X.Y.Z] - YYYY-MM-DD` (the approved notes) and starts an empty `## [Unreleased]`; the release
+   workflows publish that section. Wait for `Bumped` (my merge), then pull.
 2. Open a PR from `develop` to `main` titled `Release <version>`, with the notes
    as its body. Its last line says: merge with a merge commit, not a squash, so the two branches
    don't diverge.
@@ -65,8 +67,11 @@ On `ok`:
 On `Released`:
 
 1. Check the PR is merged (`gh pr view <number> --json state,mergeCommit`). If not, say so and stop.
-2. `gh release create <tag> --target main --title "<version>" --notes-file <notes file>`,
-   with the tag from the scheme (`v<version>`) and the approved notes from a scratchpad file.
+2. Write the notes to a scratchpad file with `scripts/release-notes.sh <tag> > <file>`; if that fails
+   (no section for the tag), stop and say so. Then
+   `gh release create <tag> --target main --title "<tag>" --notes-file <file>`, with the tag from the
+   scheme (`v<version>`, also the title). The tag starts the image and APK workflows (see
+   `docs/releasing.md`).
 3. Reply with the release URL.
 
 ## What you do not do
