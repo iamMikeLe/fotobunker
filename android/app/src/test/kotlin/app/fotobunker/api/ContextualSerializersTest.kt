@@ -76,7 +76,8 @@ class ContextualSerializersTest {
     @Test
     fun `rejects a number sent as a string`() {
         assertThrows(SerializationException::class.java) {
-            json.decodeFromString<Gps>("""{"latitude":"48.8","longitude":2.3}""")
+            val rejected = json.decodeFromString<Gps>("""{"latitude":"48.8","longitude":2.3}""")
+            assertNull(rejected)
         }
     }
 }
