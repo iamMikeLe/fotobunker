@@ -51,6 +51,8 @@ export const media = pgTable(
     kind: text("kind", { enum: ["photo", "video"] }).notNull(),
     path: text("path").notNull(),
     sha256: text("sha256").notNull(),
+    /** Checksum of the file as it was on the phone, when what was uploaded is a smaller copy of it. */
+    originalSha256: text("original_sha256"),
     bytes: bigint("bytes", { mode: "number" }).notNull(),
     width: integer("width").notNull(),
     height: integer("height").notNull(),
@@ -67,6 +69,7 @@ export const media = pgTable(
   },
   (table) => [
     uniqueIndex("media_user_id_sha256_idx").on(table.userId, table.sha256),
+    index("media_user_id_original_sha256_idx").on(table.userId, table.originalSha256),
     index("media_timeline_idx").on(table.userId, sql`${table.takenAt} desc`, table.id),
     index("media_deleted_at_idx").on(table.deletedAt),
   ],

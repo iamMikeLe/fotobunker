@@ -4,7 +4,9 @@ import { open, stat } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import type { Upload } from "@tus/utils";
 import { HttpError } from "../api/errors.js";
+import type { LibraryStore } from "../media/library-store.js";
 import type { MediaStore } from "../media/store.js";
+import { purgeItem, retainedSince } from "../media/trash.js";
 import { StoragePathError, buildMediaPath } from "../storage/paths.js";
 import type { Storage } from "../storage/storage.js";
 import type { UserStore } from "../users/store.js";
@@ -15,6 +17,7 @@ import { UploadRejection } from "./rejection.js";
 export interface CompletionDependencies {
   userStore: UserStore;
   mediaStore: MediaStore;
+  library: LibraryStore;
   storage: Storage;
   /** Queues the thumbnail job for the saved media. */
   queueDerivatives: (target: {
@@ -77,7 +80,7 @@ export async function completeUpload(
 }
 
 async function fileUpload(dependencies: CompletionDependencies, upload: Upload): Promise<string> {
-  const { userStore, mediaStore, storage } = dependencies;
+  const { userStore, mediaStore, library, storage } = dependencies;
   try {
     const raw = upload.metadata ?? {};
     const user = await userStore.findUserById(raw["user_id"] ?? "");
@@ -112,12 +115,13 @@ async function fileUpload(dependencies: CompletionDependencies, upload: Upload):
     });
     await storage.write(key, createReadStream(path));
     try {
-      const result = await mediaStore.insertWithinQuota({
+      const row = {
         id: mediaId,
         userId: user.id,
         kind: detected.kind,
         path: key,
         sha256: metadata.sha256,
+        originalSha256: metadata.originalSha256,
         bytes: size,
         width: metadata.width,
         height: metadata.height,
@@ -130,10 +134,25 @@ async function fileUpload(dependencies: CompletionDependencies, upload: Upload):
         originalBytes: metadata.originalBytes,
         gps: metadata.gps,
         createdAt: new Date(),
-      });
+      };
+      let result = await mediaStore.insertWithinQuota(row);
+      if (result.status === "trash_expired") {
+        // Past its retention time the old copy cannot be restored, so no sweep can race this: remove it now.
+        try {
+          await purgeItem({ library, storage }, result.item, retainedSince(new Date()));
+        } catch (error) {
+          throw new Error("The same file is in the trash and could not be removed yet", {
+            cause: error,
+          });
+        }
+        result = await mediaStore.insertWithinQuota(row);
+      }
       if (result.status === "duplicate") {
         await storage.delete(key);
         return result.mediaId;
+      }
+      if (result.status === "trash_expired") {
+        throw new Error("The same file is in the trash and could not be removed yet");
       }
       if (result.status === "quota_exceeded") {
         throw new UploadRejection(413, "payload_too_large", "The file does not fit in the quota");

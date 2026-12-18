@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openDatabase, type Database } from "../src/database/connection.js";
 import { migrateDatabase } from "../src/database/migrate.js";
 import type { NewMedia } from "../src/database/types.js";
+import { createLibraryStore, type LibraryStore } from "../src/media/library-store.js";
 import { createMediaStore, type MediaStore } from "../src/media/store.js";
+import { trashRetentionMs } from "../src/media/trash.js";
 import { createUserStore } from "../src/users/store.js";
 
 const postgresUrl = process.env["TEST_POSTGRES_URL"];
@@ -22,12 +24,14 @@ function describeStore(
     let database: Database;
     let cleanup: () => Promise<void>;
     let store: MediaStore;
+    let library: LibraryStore;
     let userId: string;
 
     beforeEach(async () => {
       ({ database, cleanup } = await open());
       await migrateDatabase(database);
       store = createMediaStore(database);
+      library = createLibraryStore(database);
       userId = await addUser();
     });
 
@@ -79,9 +83,86 @@ function describeStore(
     it("saves a row, finds it by checksum and counts its bytes", async () => {
       const first = row();
       expect(await store.insertWithinQuota(first)).toEqual({ status: "created" });
-      expect(await store.findIdBySha256(userId, first.sha256)).toBe(first.id);
-      expect(await store.findIdBySha256(await addUser(), first.sha256)).toBeUndefined();
+      expect(await store.findIdByHash(userId, first.sha256)).toBe(first.id);
+      expect(await store.findIdByHash(await addUser(), first.sha256)).toBeUndefined();
       expect(await store.usedBytes(userId)).toBe(100);
+    });
+
+    it("finds an item by the checksum of its original file", async () => {
+      const first = row({ originalSha256: "c".repeat(64) });
+      await store.insertWithinQuota(first);
+      expect(await store.findIdByHash(userId, "c".repeat(64))).toBe(first.id);
+      expect(await store.findIdByHash(await addUser(), "c".repeat(64))).toBeUndefined();
+    });
+
+    it("sees a re-encoded copy of a file that was saved unchanged as a duplicate", async () => {
+      const first = row();
+      await store.insertWithinQuota(first);
+      const copy = row({ originalSha256: first.sha256 });
+      expect(await store.insertWithinQuota(copy)).toEqual({
+        status: "duplicate",
+        mediaId: first.id,
+      });
+    });
+
+    it("sees the same original behind two different encodings as a duplicate", async () => {
+      const first = row({ originalSha256: "d".repeat(64) });
+      await store.insertWithinQuota(first);
+      const again = row({ originalSha256: "d".repeat(64) });
+      expect(await store.insertWithinQuota(again)).toEqual({
+        status: "duplicate",
+        mediaId: first.id,
+      });
+      expect(await store.usedBytes(userId)).toBe(100);
+    });
+
+    describe("with an item in the trash", () => {
+      const thirtyOneDays = trashRetentionMs + 24 * 60 * 60 * 1000;
+
+      it("is not found by the duplicate check, by either checksum", async () => {
+        const first = row({ originalSha256: "e".repeat(64) });
+        await store.insertWithinQuota(first);
+        await library.moveToTrash(userId, first.id, new Date());
+        expect(await store.findIdByHash(userId, first.sha256)).toBeUndefined();
+        expect(await store.findIdByHash(userId, "e".repeat(64))).toBeUndefined();
+      });
+
+      it.each([
+        ["its checksum", (first: NewMedia) => row({ sha256: first.sha256 })],
+        [
+          "the checksum of its original",
+          (first: NewMedia) => row({ originalSha256: first.originalSha256 }),
+        ],
+      ])(
+        "restores it, without saving a second row, when the same file comes with %s",
+        async (_n, again) => {
+          const first = row({ originalSha256: "f".repeat(64) });
+          await store.insertWithinQuota(first);
+          await library.moveToTrash(userId, first.id, new Date());
+
+          expect(await store.insertWithinQuota(again(first))).toEqual({
+            status: "duplicate",
+            mediaId: first.id,
+          });
+
+          const timeline = await library.listTimeline(userId, { limit: 10 });
+          expect(timeline.map((item) => item.id)).toEqual([first.id]);
+          expect(await store.usedBytes(userId)).toBe(100);
+        },
+      );
+
+      it("reports one that is past the retention time, with its path, and stores nothing", async () => {
+        const first = row();
+        await store.insertWithinQuota(first);
+        await library.moveToTrash(userId, first.id, new Date(Date.now() - thirtyOneDays));
+
+        expect(await store.insertWithinQuota(row({ sha256: first.sha256 }))).toEqual({
+          status: "trash_expired",
+          item: { id: first.id, path: first.path },
+        });
+        expect(await library.listTimeline(userId, { limit: 10 })).toEqual([]);
+        expect(await store.usedBytes(userId)).toBe(100);
+      });
     });
 
     it("answers with the existing item for the same user and checksum", async () => {
@@ -129,7 +210,7 @@ function describeStore(
       const first = row();
       await store.insertWithinQuota(first);
       await store.remove(first.id);
-      expect(await store.findIdBySha256(userId, first.sha256)).toBeUndefined();
+      expect(await store.findIdByHash(userId, first.sha256)).toBeUndefined();
     });
   });
 }

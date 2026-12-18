@@ -109,6 +109,8 @@ android {
         getByName("main").java.srcDir("src/main/kotlin")
         getByName("test").java.srcDir("src/test/kotlin")
         getByName("androidTest").java.srcDir("src/androidTest/kotlin")
+        // The shared sample set (Git LFS) is read by the on-device tests.
+        getByName("androidTest").assets.srcDir(rootDir.resolve("../samples"))
     }
 
     testOptions {

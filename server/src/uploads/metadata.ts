@@ -8,6 +8,8 @@ import { PresetNameSchema } from "../presets/schemas.js";
 /** What the phone says about a file in the tus `Upload-Metadata` header; the server checks it against the bytes. */
 export interface UploadMetadata {
   sha256: string;
+  /** Checksum of the original file when the upload is a smaller copy of it; null when it is the original. */
+  originalSha256: string | null;
   takenAt: Date;
   /** IANA zone name, or null when the phone does not know it. */
   timezone: string | null;
@@ -25,6 +27,7 @@ export interface UploadMetadata {
 /** The keys the server keeps from `Upload-Metadata`; anything else the phone sends is dropped. */
 export const uploadMetadataKeys = [
   "sha256",
+  "original_sha256",
   "taken_at",
   "timezone",
   "kind",
@@ -98,6 +101,10 @@ function gps(raw: Record<string, string | null>): Gps | null {
 export function parseUploadMetadata(raw: Record<string, string | null>): UploadMetadata {
   const sha256 = required(raw, "sha256");
   if (!Value.Check(Sha256, sha256)) fail("`sha256` must be 64 lowercase hex characters");
+  const originalSha256 = text(raw, "original_sha256");
+  if (originalSha256 !== undefined && !Value.Check(Sha256, originalSha256)) {
+    fail("`original_sha256` must be 64 lowercase hex characters");
+  }
   const takenAtText = required(raw, "taken_at");
   const takenAt = new Date(takenAtText);
   if (!instantPattern.test(takenAtText) || Number.isNaN(takenAt.getTime())) {
@@ -114,6 +121,7 @@ export function parseUploadMetadata(raw: Record<string, string | null>): UploadM
   if (originalBytes === undefined) fail("`original_bytes` is required");
   return {
     sha256,
+    originalSha256: originalSha256 ?? null,
     takenAt,
     timezone: zone(text(raw, "timezone")),
     kind,

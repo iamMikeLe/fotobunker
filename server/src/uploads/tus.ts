@@ -5,6 +5,7 @@ import { Server } from "@tus/server";
 import type { FastifyInstance } from "fastify";
 import { codesByStatus } from "../api/errors.js";
 import { enqueueMediaJob } from "../processing/media-jobs.js";
+import { createLibraryStore } from "../media/library-store.js";
 import { createMediaStore } from "../media/store.js";
 import { createUserStore } from "../users/store.js";
 import { completeUpload } from "./complete.js";
@@ -44,6 +45,7 @@ export function createTusServer(app: FastifyInstance): TusUploads {
   const dependencies = {
     userStore: createUserStore(app.database),
     mediaStore: createMediaStore(app.database),
+    library: createLibraryStore(app.database),
     storage: app.storage,
     queueDerivatives: (target: Parameters<typeof enqueueMediaJob>[1]) =>
       enqueueMediaJob(app.jobQueue, target),

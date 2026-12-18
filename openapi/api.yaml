@@ -769,7 +769,10 @@ paths:
             `sha256` (lowercase hex), `taken_at` (ISO 8601 with an offset or Z,
             never local time without one), `kind` (photo or video), `mime`,
             `width`, `height`, `original_bytes`. Optional: `timezone` (IANA
-            name), `duration_ms`, `hdr` (true or false), `preset`, `latitude`
+            name), `duration_ms`, `hdr` (true or false), `preset`,
+            `original_sha256` (lowercase hex checksum of the original file, when
+            the upload is a smaller copy of it; a hint from the phone that the
+            server cannot verify, used only to recognise duplicates), `latitude`
             and `longitude` (both or neither). Other keys are ignored."
       responses:
         "201":
@@ -960,7 +963,8 @@ paths:
   /api/v1/media/check:
     get:
       operationId: checkMedia
-      summary: Skip the upload when this user already has a file with this checksum
+      summary: Skip the upload when this user already has this file, or a smaller copy
+        of it
       tags:
         - media
       parameters:

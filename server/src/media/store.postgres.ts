@@ -1,8 +1,9 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { media, users } from "../database/schema.postgres.js";
 import { fitsQuota } from "../uploads/quota.js";
-import type { InsertResult, MediaStore } from "./store.js";
+import { bestMatch, hashesOf, type InsertResult, type Match, type MediaStore } from "./store.js";
+import { retainedSince } from "./trash.js";
 
 // Keep in step with store.sqlite.ts.
 export function createPostgresMediaStore(db: NodePgDatabase): MediaStore {
@@ -15,13 +16,31 @@ export function createPostgresMediaStore(db: NodePgDatabase): MediaStore {
     return row?.total ?? 0;
   };
 
+  // The exact lookup on the unique (user, sha256) index, then the one on (user, original_sha256).
+  const matchOn = async (
+    tx: Pick<typeof db, "select">,
+    userId: string,
+    column: typeof media.sha256 | typeof media.originalSha256,
+    hashes: string[],
+  ): Promise<Match | undefined> => {
+    const [row] = await tx
+      .select({ id: media.id, path: media.path, deletedAt: media.deletedAt })
+      .from(media)
+      .where(and(eq(media.userId, userId), inArray(column, hashes)))
+      .orderBy(sql`${media.deletedAt} is not null`);
+    return row;
+  };
+
+  const findMatch = async (tx: Pick<typeof db, "select">, userId: string, hashes: string[]) =>
+    bestMatch(
+      await matchOn(tx, userId, media.sha256, hashes),
+      await matchOn(tx, userId, media.originalSha256, hashes),
+    );
+
   return {
-    findIdBySha256: async (userId, sha256) => {
-      const [row] = await db
-        .select({ id: media.id })
-        .from(media)
-        .where(and(eq(media.userId, userId), eq(media.sha256, sha256)));
-      return row?.id;
+    findIdByHash: async (userId, hash) => {
+      const match = await findMatch(db, userId, [hash]);
+      return match?.deletedAt === null ? match.id : undefined;
     },
     usedBytes: (userId) => usedBytes(db, userId),
     insertWithinQuota: (row) =>
@@ -33,11 +52,19 @@ export function createPostgresMediaStore(db: NodePgDatabase): MediaStore {
           .where(eq(users.id, row.userId))
           .for("update");
         const quotaBytes = owner?.quota ?? null;
-        const [existing] = await tx
-          .select({ id: media.id })
-          .from(media)
-          .where(and(eq(media.userId, row.userId), eq(media.sha256, row.sha256)));
-        if (existing) return { status: "duplicate", mediaId: existing.id };
+        const existing = await findMatch(tx, row.userId, hashesOf(row));
+        if (existing?.deletedAt === null) return { status: "duplicate", mediaId: existing.id };
+        if (existing) {
+          // Same window as the restore route, so the hourly sweep (which takes older items) cannot race it.
+          const restored = await tx
+            .update(media)
+            .set({ deletedAt: null })
+            .where(and(eq(media.id, existing.id), gt(media.deletedAt, retainedSince(new Date()))))
+            .returning({ id: media.id });
+          return restored.length > 0
+            ? { status: "duplicate", mediaId: existing.id }
+            : { status: "trash_expired", item: { id: existing.id, path: existing.path } };
+        }
         const incomingBytes = row.bytes;
         if (!fitsQuota({ quotaBytes, usedBytes: await usedBytes(tx, row.userId), incomingBytes })) {
           return { status: "quota_exceeded" };

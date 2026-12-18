@@ -42,13 +42,13 @@ export const mediaRoutes: RoutePlugin = (app, _options, done) => {
       schema: {
         tags: ["media"],
         operationId: "checkMedia",
-        summary: "Skip the upload when this user already has a file with this checksum",
+        summary: "Skip the upload when this user already has this file, or a smaller copy of it",
         querystring: CheckQuery,
         response: { 200: MediaCheck, ...authenticatedErrors },
       },
     },
     async (request) => ({
-      mediaId: (await store.findIdBySha256(signedInUser(request).id, request.query.sha256)) ?? null,
+      mediaId: (await store.findIdByHash(signedInUser(request).id, request.query.sha256)) ?? null,
     }),
   );
 

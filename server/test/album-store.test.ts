@@ -110,7 +110,7 @@ function describeStore(
       await store.addMedia(userId, albumId, [item, other], now);
       await store.update(userId, albumId, { coverMediaId: item });
       await library.moveToTrash(userId, item, now);
-      await library.purge(item);
+      await library.purge(item, now);
       expect(await store.find(userId, albumId)).toMatchObject({
         mediaCount: 1,
         coverMediaId: other,

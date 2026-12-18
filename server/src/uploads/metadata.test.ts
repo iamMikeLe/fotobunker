@@ -26,8 +26,15 @@ describe("parseUploadMetadata", () => {
       timezone: null,
       durationMs: null,
       gps: null,
+      originalSha256: null,
     });
     expect(metadata.takenAt.toISOString()).toBe("2024-06-15T08:30:00.000Z");
+  });
+
+  it("reads the checksum of the original file", () => {
+    expect(parseUploadMetadata({ ...valid, original_sha256: "b".repeat(64) })).toMatchObject({
+      originalSha256: "b".repeat(64),
+    });
   });
 
   it("reads the optional fields", () => {
@@ -52,6 +59,7 @@ describe("parseUploadMetadata", () => {
   it.each([
     ["a time without an offset", { taken_at: "2024-06-15T10:30:00" }],
     ["a bad checksum", { sha256: "xyz" }],
+    ["a bad original checksum", { original_sha256: "ABC" }],
     ["an unknown preset", { preset: "ultra" }],
     ["an unknown time zone", { timezone: "Mars/Base" }],
     ["a missing width", { width: undefined }],
