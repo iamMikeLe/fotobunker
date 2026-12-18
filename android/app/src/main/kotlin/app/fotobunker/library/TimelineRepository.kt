@@ -56,5 +56,11 @@ class TimelineRepository(
             takenAt = Instant.from(item.takenAt),
             timezone = item.timezone,
             durationMillis = item.durationMs?.toLong(),
+            width = item.width,
+            height = item.height,
+            bytes = item.bytes,
+            originalBytes = item.originalBytes,
+            preset = item.preset?.value,
+            hdr = item.hdr,
         )
 }

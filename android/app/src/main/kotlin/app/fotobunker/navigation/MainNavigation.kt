@@ -9,9 +9,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -23,11 +25,12 @@ import app.fotobunker.admin.AdminScreen
 import app.fotobunker.albums.AlbumDetailScreen
 import app.fotobunker.albums.AlbumsScreen
 import app.fotobunker.library.LibraryRoute
+import app.fotobunker.library.LibraryViewModel
 import app.fotobunker.settings.SettingsScreen
 import app.fotobunker.theme.FotobunkerTheme
 import app.fotobunker.trash.TrashScreen
 import app.fotobunker.upload.UploadRoute
-import app.fotobunker.viewer.ViewerScreen
+import app.fotobunker.viewer.ViewerRoute
 
 /** The signed-in app: every route, and the bottom bar on the four top-level ones. */
 @Composable
@@ -63,7 +66,16 @@ fun MainNavigation(onSignOut: () -> Unit) {
             composable<Upload> { UploadRoute() }
             composable<Albums> { AlbumsScreen() }
             composable<AlbumDetail> { AlbumDetailScreen(it.toRoute<AlbumDetail>().albumId) }
-            composable<Viewer> { ViewerScreen(it.toRoute<Viewer>().mediaId) }
+            composable<Viewer> { entry ->
+                // The viewer pages through the same timeline as the grid, so it shares the grid's view model.
+                val library: LibraryViewModel = hiltViewModel(remember(entry) { navController.getBackStackEntry<Library>() })
+                ViewerRoute(
+                    mediaId = entry.toRoute<Viewer>().mediaId,
+                    items = library.items,
+                    onDeleted = library::itemDeleted,
+                    onClose = { navController.popBackStack() },
+                )
+            }
             composable<Settings> { SettingsScreen(onSignOut) }
             composable<Trash> { TrashScreen() }
             composable<Admin> { AdminScreen() }
