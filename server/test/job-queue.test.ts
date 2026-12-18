@@ -33,6 +33,22 @@ async function until(check: () => Promise<boolean>) {
 }
 
 describe("job queue", () => {
+  it("removes done jobs after the retention time when it starts, and keeps the rest", async () => {
+    const store = createJobStore(database);
+    const old = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
+    await store.insert({ id: "old-done", type: "x", payload: {}, runAfter: old });
+    await store.insert({ id: "old-failed", type: "x", payload: {}, runAfter: old });
+    await store.claimNext(new Date());
+    await store.claimNext(new Date());
+    await store.complete("old-done");
+    await store.fail("old-failed", "bad");
+    const queue = createJobQueue({ database, handlers: {}, doneRetentionMs: 24 * 60 * 60 * 1000 });
+    await queue.start();
+    await queue.stop();
+    expect(await queue.find("old-done")).toBeUndefined();
+    expect((await queue.find("old-failed"))?.status).toBe("failed");
+  });
+
   it("retries a failing job until it works", async () => {
     let calls = 0;
     const flaky: JobHandler = () => {
