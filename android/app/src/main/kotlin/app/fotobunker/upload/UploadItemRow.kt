@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +36,7 @@ import coil3.compose.AsyncImage
 fun UploadItemRow(
     item: UploadItem,
     onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = FotobunkerTheme.colors
     val context = LocalContext.current
@@ -47,7 +49,7 @@ fun UploadItemRow(
             else -> colors.text
         }
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clip(FotobunkerTheme.cardShape)
             .background(colors.surface)
@@ -76,10 +78,11 @@ fun UploadItemRow(
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The status drops under the name when there is no room for both.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(
                     item.displayName,
-                    Modifier.weight(1f),
+                    Modifier.weight(1f, fill = false),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium,
