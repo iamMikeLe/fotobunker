@@ -12,6 +12,8 @@
   --color-text-muted: #5B616E;
   --color-accent: #0F766E;
   --color-on-accent: #FFFFFF;
+  --color-danger: #B3261E;
+  --color-on-danger: #FFFFFF;
   --color-accent-on-dark: #5FC4B5;
   --color-switch-off: #C9C6BF;
   --color-knob: #FFFFFF;
@@ -42,6 +44,8 @@
   --color-text-muted: #A3A9B4;
   --color-accent: #4FC1B0;
   --color-on-accent: #0B1F1C;
+  --color-danger: #F2B8B5;
+  --color-on-danger: #601410;
   --color-accent-on-dark: #4FC1B0;
   --color-switch-off: #4A4F58;
   --color-knob: #FFFFFF;
@@ -72,6 +76,8 @@
   --color-text-muted: #6B5D50;
   --color-accent: #B4531A;
   --color-on-accent: #FFFFFF;
+  --color-danger: #A8281C;
+  --color-on-danger: #FFFFFF;
   --color-accent-on-dark: #F0A070;
   --color-switch-off: #D2C4B0;
   --color-knob: #FFFFFF;

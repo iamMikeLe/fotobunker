@@ -76,6 +76,8 @@ fun FotobunkerTheme(
         base.copy(
             primary = colors.accent,
             onPrimary = colors.onAccent,
+            error = colors.danger,
+            onError = colors.onDanger,
             background = colors.background,
             onBackground = colors.text,
             surface = colors.surface,
@@ -93,7 +95,14 @@ fun FotobunkerTheme(
         MaterialTheme(
             colorScheme = scheme,
             typography = fotobunkerTypography(theme.headingFamily),
-            shapes = Shapes(small = control, medium = control, large = card),
+            shapes =
+                Shapes(
+                    extraSmall = control,
+                    small = control,
+                    medium = control,
+                    large = card,
+                    extraLarge = card,
+                ),
             content = content,
         )
     }

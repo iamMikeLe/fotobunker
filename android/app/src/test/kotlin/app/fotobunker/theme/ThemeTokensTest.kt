@@ -39,6 +39,8 @@ class ThemeTokensTest {
         assertEquals(color(theme, "text-muted"), colors.textMuted)
         assertEquals(color(theme, "accent"), colors.accent)
         assertEquals(color(theme, "on-accent"), colors.onAccent)
+        assertEquals(color(theme, "danger"), colors.danger)
+        assertEquals(color(theme, "on-danger"), colors.onDanger)
         assertEquals(color(theme, "accent-on-dark"), colors.accentOnDark)
         assertEquals(color(theme, "switch-off"), colors.switchOff)
         assertEquals(color(theme, "knob"), colors.knob)
