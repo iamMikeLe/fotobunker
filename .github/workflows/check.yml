@@ -96,7 +96,9 @@ jobs:
           docker image ls fotobunker-server:ci --format 'image size: {{.Size}}'
 
       - name: ffmpeg can tone map HDR posters
-        run: docker run --rm --entrypoint ffmpeg fotobunker-server:ci -hide_banner -filters | grep -q zscale
+        run: |
+          docker run --rm --entrypoint ffmpeg fotobunker-server:ci -hide_banner -filters | grep -q zscale
+          docker run --rm --entrypoint ffprobe fotobunker-server:ci -version
 
       - name: image starts and answers the health check
         run: |

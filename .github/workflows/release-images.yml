@@ -1,0 +1,204 @@
+name: release images
+
+# A v* tag builds the server image for amd64 and arm64, scans both, and pushes it to GitHub's container
+# registry under the repository owner's name (lowercased). The push is by digest, without tags; the
+# pushed digest is checked and scanned again for both platforms, and only then do the version tags
+# point at it. Pull requests that change the image or this file, and manual runs, build and scan only.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - server/Dockerfile
+      - server/package.json
+      - server/package-lock.json
+      - .github/workflows/release-images.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: build and scan both platforms
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: tag is a release version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)\.[0-9]+)?$ ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME is not vX.Y.Z, vX.Y.Z-rc.N or vX.Y.Z-beta.N"
+            exit 1
+          fi
+
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      # Each platform is built and loaded on its own, so it can be checked and scanned before any push.
+      # no-cache-filters makes the stage that runs apt-get upgrade fetch the current fixes; the layers
+      # are then cached for the push job, which publishes exactly what was scanned.
+      - name: build amd64
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: server
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: fotobunker-server:scan-amd64
+          no-cache-filters: runtime-files
+          cache-from: type=gha,scope=release-amd64
+          cache-to: type=gha,scope=release-amd64,mode=max
+
+      - name: build arm64
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: server
+          platforms: linux/arm64
+          load: true
+          push: false
+          tags: fotobunker-server:scan-arm64
+          no-cache-filters: runtime-files
+          cache-from: type=gha,scope=release-arm64
+          cache-to: type=gha,scope=release-arm64,mode=max
+
+      - name: native modules load, ffmpeg tone maps, image size
+        run: |
+          for platform in amd64 arm64; do
+            image="fotobunker-server:scan-$platform"
+            docker run --rm --platform "linux/$platform" --entrypoint node "$image" \
+              --input-type=module \
+              -e "await Promise.all([import('sharp'), import('@node-rs/argon2'), import('better-sqlite3')])"
+            docker run --rm --platform "linux/$platform" --entrypoint ffmpeg "$image" -hide_banner -filters | grep zscale
+            docker run --rm --platform "linux/$platform" --entrypoint ffprobe "$image" -version
+            size="$(docker image ls "$image" --format '{{.Size}}')"
+            echo "image size ($platform, uncompressed): $size"
+            echo "Image size ($platform, uncompressed): $size" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      # Fails on a HIGH or CRITICAL vulnerability that has a fix
+      - name: scan amd64 for vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: fotobunker-server:scan-amd64
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: scan arm64 for vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: fotobunker-server:scan-arm64
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+  push:
+    name: push the multi-platform image
+    needs: scan
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: image name from the repository owner
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/fotobunker-server" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      # Version tags: 1.2.3 and 1.2; latest only for a release, not for -rc or -beta
+      - id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
+          flavor: latest=auto
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The layers come from the cache the scan job filled. The image is pushed by digest with no tag, so
+      # nothing a user pulls by tag exists until the checks below have passed.
+      - id: push
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: server
+          platforms: linux/amd64,linux/arm64
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+          cache-from: |
+            type=gha,scope=release-amd64
+            type=gha,scope=release-arm64
+
+      # The same checks as the scan job, on what was pushed
+      - name: check the pushed digest on both platforms
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          for platform in amd64 arm64; do
+            image="$IMAGE@$DIGEST"
+            docker run --rm --platform "linux/$platform" --entrypoint node "$image" \
+              --input-type=module \
+              -e "await Promise.all([import('sharp'), import('@node-rs/argon2'), import('better-sqlite3')])"
+            docker run --rm --platform "linux/$platform" --entrypoint ffmpeg "$image" -hide_banner -filters | grep zscale
+            docker run --rm --platform "linux/$platform" --entrypoint ffprobe "$image" -version
+          done
+
+      - name: scan the pushed amd64 image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: linux/amd64
+          TRIVY_IMAGE_SRC: remote
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ steps.push.outputs.digest }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: scan the pushed arm64 image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: linux/arm64
+          TRIVY_IMAGE_SRC: remote
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ steps.push.outputs.digest }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      # Only now do the version tags point at the digest
+      - name: add the version tags
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          tag_args=()
+          while read -r tag; do
+            [ -n "$tag" ] && tag_args+=(-t "$tag")
+          done <<< "$TAGS"
+          docker buildx imagetools create "${tag_args[@]}" "$IMAGE@$DIGEST"
