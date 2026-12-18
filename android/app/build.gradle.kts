@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ktlint)
     alias(libs.plugins.openapi.generator)
@@ -68,6 +69,7 @@ android {
         targetSdk = 37
         versionCode = appVersion.code
         versionName = appVersion.name
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // The release workflow passes the keystore through environment variables. Without them (local builds)
@@ -106,6 +108,7 @@ android {
     sourceSets {
         getByName("main").java.srcDir("src/main/kotlin")
         getByName("test").java.srcDir("src/test/kotlin")
+        getByName("androidTest").java.srcDir("src/androidTest/kotlin")
     }
 
     testOptions {
@@ -116,6 +119,11 @@ android {
         abortOnError = true
         warningsAsErrors = false
     }
+}
+
+// Room writes each schema version here; the files are committed so migrations can be tested.
+room {
+    schemaDirectory("$projectDir/schemas")
 }
 
 kotlin {
@@ -158,6 +166,7 @@ dependencies {
 
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.paging.runtime)
     implementation(libs.androidx.paging.compose)
 
@@ -167,7 +176,6 @@ dependencies {
     implementation(libs.retrofit.kotlinx.serialization)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.tus.android.client)
 
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)

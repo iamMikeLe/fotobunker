@@ -26,7 +26,7 @@ import app.fotobunker.library.LibraryScreen
 import app.fotobunker.settings.SettingsScreen
 import app.fotobunker.theme.FotobunkerTheme
 import app.fotobunker.trash.TrashScreen
-import app.fotobunker.upload.UploadScreen
+import app.fotobunker.upload.UploadRoute
 import app.fotobunker.viewer.ViewerScreen
 
 /** The signed-in app: every route, and the bottom bar on the four top-level ones. */
@@ -60,7 +60,7 @@ fun MainNavigation(onSignOut: () -> Unit) {
     ) { padding ->
         NavHost(navController, startDestination = Library, modifier = Modifier.padding(padding)) {
             composable<Library> { LibraryScreen() }
-            composable<Upload> { UploadScreen() }
+            composable<Upload> { UploadRoute() }
             composable<Albums> { AlbumsScreen() }
             composable<AlbumDetail> { AlbumDetailScreen(it.toRoute<AlbumDetail>().albumId) }
             composable<Viewer> { ViewerScreen(it.toRoute<Viewer>().mediaId) }

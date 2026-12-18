@@ -1,0 +1,26 @@
+package app.fotobunker.upload
+
+import java.time.Instant
+
+/** The tus `Upload-Metadata` the server requires and accepts (snake_case keys, see `openapi/api.yaml`). */
+fun uploadMetadata(item: UploadItem): Map<String, String> {
+    val takenAt = checkNotNull(item.takenAtMillis) { "The time the file was taken is read before it is uploaded" }
+    return buildMap {
+        put("sha256", checkNotNull(item.uploadSha256))
+        put("taken_at", Instant.ofEpochMilli(takenAt).toString())
+        item.timezone?.let { put("timezone", it) }
+        put("kind", item.kind.name.lowercase())
+        put("mime", item.mime)
+        put("width", checkNotNull(item.width).toString())
+        put("height", checkNotNull(item.height).toString())
+        put("original_bytes", item.originalBytes.toString())
+        item.durationMillis?.let { put("duration_ms", it.toString()) }
+        if (item.hdr) put("hdr", "true")
+        val latitude = item.latitude
+        val longitude = item.longitude
+        if (latitude != null && longitude != null) {
+            put("latitude", latitude.toString())
+            put("longitude", longitude.toString())
+        }
+    }
+}

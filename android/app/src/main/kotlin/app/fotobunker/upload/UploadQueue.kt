@@ -1,0 +1,62 @@
+package app.fotobunker.upload
+
+import kotlinx.coroutines.flow.Flow
+
+/** A file to queue, with what is already known about it. */
+data class QueuedCandidate(
+    val uri: String,
+    val description: MediaDescription,
+)
+
+/** What the screen and the camera-folder scan do with the queue; the worker reads it through [UploadDao]. */
+class UploadQueue(
+    private val dao: UploadDao,
+    private val media: MediaAccess,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    val items: Flow<List<UploadItem>> = dao.observeVisible(VISIBLE_FINISHED)
+    val finishedCount: Flow<Int> = dao.observeFinishedCount()
+    val totalCount: Flow<Int> = dao.observeTotalCount()
+
+    /** Queues picked files; ones that cannot be read are skipped. Returns how many were new. */
+    suspend fun enqueue(uris: List<String>): Int =
+        enqueueDescribed(
+            uris.mapNotNull { uri ->
+                try {
+                    media.keepAccess(uri)
+                    QueuedCandidate(uri, media.describe(uri))
+                } catch (error: SourceUnavailableException) {
+                    null
+                }
+            },
+        )
+
+    suspend fun enqueueDescribed(candidates: List<QueuedCandidate>): Int {
+        val created = now()
+        val items =
+            candidates.map { (uri, description) ->
+                UploadItem(
+                    sourceUri = uri,
+                    displayName = description.displayName,
+                    kind = if (description.mime.startsWith("video/")) MediaKind.VIDEO else MediaKind.PHOTO,
+                    mime = description.mime,
+                    originalBytes = description.bytes,
+                    createdAtMillis = created,
+                )
+            }
+        return dao.insertAll(items).count { it != -1L }
+    }
+
+    suspend fun retry(item: UploadItem) {
+        if (item.status == UploadStatus.FAILED) dao.update(item.retry())
+    }
+
+    suspend fun retryAllFailed() = dao.retryAllFailed()
+
+    suspend fun clearFinished() = dao.clearFinished()
+
+    private companion object {
+        /** The screen lists every unfinished item but only the newest finished ones, so a camera roll stays light. */
+        const val VISIBLE_FINISHED = 50
+    }
+}

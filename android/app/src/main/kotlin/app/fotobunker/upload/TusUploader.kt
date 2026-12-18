@@ -1,0 +1,107 @@
+package app.fotobunker.upload
+
+/** What to upload and where; [sha256] is the checksum of the bytes being sent. */
+data class UploadRequest(
+    val serverUrl: String,
+    val sha256: String,
+    val metadata: Map<String, String>,
+)
+
+sealed interface UploadResult {
+    /** The server stored the file; [mediaId] is its id, from the `Media-Id` header. */
+    data class Stored(
+        val mediaId: String?,
+    ) : UploadResult
+
+    /** The upload was gone, but the server already has this file. */
+    data class AlreadyOnServer(
+        val mediaId: String,
+    ) : UploadResult
+}
+
+/** Asks the server whether this user already has a file (`GET /media/check`). */
+fun interface MediaLookup {
+    suspend fun existingMediaId(sha256: String): String?
+}
+
+/**
+ * Sends one file with tus, continuing from the server's offset. It resumes an upload it started before
+ * (the address is passed in), asks for the offset again after a 409, and checks `GET /media/check` when the
+ * server no longer knows the upload.
+ */
+class TusUploader(
+    private val client: TusClient,
+    private val lookup: MediaLookup,
+    private val chunkBytes: Int = CHUNK_BYTES,
+) {
+    /**
+     * [savedUrl] is the address of an earlier attempt, if there is one; [onUrl] receives every new address so it can
+     * be kept. [onProgress] gets the bytes the server has. Throws [UploadRefused] or [UploadUnavailable].
+     */
+    suspend fun upload(
+        request: UploadRequest,
+        source: ByteSource,
+        savedUrl: String?,
+        onUrl: suspend (String) -> Unit,
+        onProgress: (Long) -> Unit,
+    ): UploadResult {
+        // Only the id is kept from a saved address: it is always rebuilt on the server the person is signed in to.
+        val savedId = savedUrl?.trimEnd('/')?.substringAfterLast('/')
+        var url = savedId?.takeIf(::isUploadId)?.let { "${request.serverUrl}$UPLOADS_PATH/$it" }
+        // A saved address that is not an upload id is treated like one the server lost.
+        if (savedId != null && url == null) lookup.existingMediaId(request.sha256)?.let { return UploadResult.AlreadyOnServer(it) }
+        repeat(MAX_STARTS) {
+            // A new upload starts at 0; one from an earlier attempt asks the server where it stands.
+            val created = if (url == null) client.create(request.serverUrl, source.length, request.metadata).also { onUrl(it) } else null
+            val current = created ?: checkNotNull(url)
+            when (val transfer = transfer(current, source, startOffset = if (created != null) 0L else null, onProgress)) {
+                is Transfer.Complete -> return UploadResult.Stored(transfer.mediaId)
+                Transfer.Gone -> {
+                    lookup.existingMediaId(request.sha256)?.let { return UploadResult.AlreadyOnServer(it) }
+                    url = null
+                }
+            }
+        }
+        throw UploadUnavailable("The server keeps losing the upload", null)
+    }
+
+    private sealed interface Transfer {
+        data class Complete(
+            val mediaId: String?,
+        ) : Transfer
+
+        data object Gone : Transfer
+    }
+
+    private suspend fun transfer(
+        url: String,
+        source: ByteSource,
+        startOffset: Long?,
+        onProgress: (Long) -> Unit,
+    ): Transfer {
+        var offset = startOffset ?: client.offset(url) ?: return Transfer.Gone
+        var conflicts = 0
+        while (true) {
+            onProgress(offset)
+            val count = minOf(chunkBytes.toLong(), source.length - offset)
+            when (val result = client.patch(url, offset, source, count, onProgress)) {
+                is ChunkResult.Accepted -> {
+                    offset = result.offset
+                    if (offset >= source.length) return Transfer.Complete(result.mediaId)
+                }
+                ChunkResult.OffsetConflict -> {
+                    if (++conflicts > MAX_CONFLICTS) throw UploadUnavailable("The server and the phone disagree about the offset", null)
+                    offset = client.offset(url) ?: return Transfer.Gone
+                }
+                ChunkResult.Gone -> return Transfer.Gone
+            }
+        }
+    }
+
+    companion object {
+        const val CHUNK_BYTES = 8 * 1024 * 1024
+        private const val UPLOADS_PATH = "/api/v1/uploads"
+        private const val MAX_STARTS = 2
+        private const val MAX_CONFLICTS = 5
+    }
+}
