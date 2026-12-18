@@ -451,9 +451,7 @@ describe("tus uploads", { timeout: 60_000 }, () => {
     });
     expect(response.statusCode).toBe(400);
     expect(response.headers["content-type"]).toContain("application/json");
-    if (method !== "HEAD") {
-      expect(response.json()).toMatchObject({ code: expect.any(String) as unknown });
-    }
+    expect(response.json()).toMatchObject({ code: expect.any(String) as unknown });
   });
 });
 
