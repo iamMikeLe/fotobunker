@@ -39,12 +39,15 @@ class AdminRepositoryTest {
     private fun userJson(
         quota: String = "null",
         disabledAt: String = "null",
-    ) = """{"id":"$userId","username":"sam","role":"user","quotaBytes":$quota,"createdAt":"2025-04-01T00:00:00Z","disabledAt":$disabledAt}"""
+    ) =
+        """{"id":"$userId","username":"sam","role":"user","quotaBytes":$quota,"createdAt":"2025-04-01T00:00:00Z","disabledAt":$disabledAt}"""
 
     @Test
     fun `lists the users with their state`() =
         runTest {
-            server.enqueue(MockResponse().setBody("""{"users":[${userJson("1000")},${userJson(disabledAt = "\"2025-05-01T00:00:00Z\"")}]}"""))
+            server.enqueue(
+                MockResponse().setBody("""{"users":[${userJson("1000")},${userJson(disabledAt = "\"2025-05-01T00:00:00Z\"")}]}"""),
+            )
 
             val users = repository.users()
 

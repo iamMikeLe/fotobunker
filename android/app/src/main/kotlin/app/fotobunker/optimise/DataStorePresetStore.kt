@@ -21,6 +21,10 @@ class DataStorePresetStore(
 
     override suspend fun selectedName(): String? = dataStore.data.first()[SELECTED]
 
+    override suspend fun setSelectedName(name: String) {
+        dataStore.edit { it[SELECTED] = name }
+    }
+
     override suspend fun cachedPresets(): List<OptimisePreset>? =
         dataStore.data.first()[CACHED]?.let {
             try {

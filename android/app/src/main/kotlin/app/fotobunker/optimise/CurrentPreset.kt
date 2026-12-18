@@ -9,6 +9,8 @@ interface PresetStore {
     /** The chosen preset's name; null until the person chooses one. */
     suspend fun selectedName(): String?
 
+    suspend fun setSelectedName(name: String)
+
     suspend fun cachedPresets(): List<OptimisePreset>?
 
     suspend fun cachePresets(presets: List<OptimisePreset>)

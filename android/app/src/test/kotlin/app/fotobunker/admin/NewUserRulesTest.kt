@@ -16,4 +16,12 @@ class NewUserRulesTest {
         assertEquals(setOf(NewUserProblem.USERNAME), newUserProblems("sam.", "twelve-chars"))
         assertEquals(setOf(NewUserProblem.USERNAME), newUserProblems("a".repeat(65), "twelve-chars"))
     }
+
+    @Test
+    fun `a quota in gigabytes becomes bytes, an empty one means no limit`() {
+        assertEquals(QuotaInput.Unlimited, parseQuotaGigabytes(" "))
+        assertEquals(QuotaInput.Limited(2_500_000_000L), parseQuotaGigabytes("2,5"))
+        assertEquals(QuotaInput.Invalid, parseQuotaGigabytes("lots"))
+        assertEquals(QuotaInput.Invalid, parseQuotaGigabytes("-1"))
+    }
 }

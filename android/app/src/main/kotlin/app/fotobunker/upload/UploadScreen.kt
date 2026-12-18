@@ -142,7 +142,7 @@ private fun QueueHeader(state: UploadUiState) {
 }
 
 @Composable
-private fun SettingSwitch(
+internal fun SettingSwitch(
     label: Int,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
@@ -176,7 +176,7 @@ private fun SettingSwitch(
 }
 
 @Composable
-private fun BackupAccessNotice(
+internal fun BackupAccessNotice(
     autoBackup: Boolean,
     access: MediaAccessLevel,
     denied: Boolean,

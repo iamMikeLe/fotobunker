@@ -113,6 +113,10 @@ private class FakePresetStore : PresetStore {
 
     override suspend fun selectedName() = selected
 
+    override suspend fun setSelectedName(name: String) {
+        selected = name
+    }
+
     override suspend fun cachedPresets() = cachedList
 
     override suspend fun cachePresets(presets: List<OptimisePreset>) {

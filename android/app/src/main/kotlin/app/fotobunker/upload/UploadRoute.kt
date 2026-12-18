@@ -83,7 +83,7 @@ fun UploadRoute(viewModel: UploadViewModel = hiltViewModel()) {
     )
 }
 
-private fun currentAccess(context: android.content.Context): MediaAccessLevel {
+internal fun currentAccess(context: android.content.Context): MediaAccessLevel {
     val granted =
         MediaPermissions
             .required(Build.VERSION.SDK_INT)

@@ -142,7 +142,7 @@ class SettingsViewModelTest {
     fun `saves the backup rules and tells the uploads to apply them`() =
         runTest {
             val viewModel = viewModel()
-            backgroundScope.launch { viewModel.state.collect {} }
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
 
             viewModel.setWifiOnly(false)
             viewModel.setChargingOnlyForVideos(true)
@@ -158,7 +158,7 @@ class SettingsViewModelTest {
     fun `saves the theme and the chosen preset`() =
         runTest {
             val viewModel = viewModel()
-            backgroundScope.launch { viewModel.state.collect {} }
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
 
             viewModel.setTheme(ThemeChoice.SAND)
             viewModel.choosePreset("space_saver")
@@ -173,7 +173,7 @@ class SettingsViewModelTest {
     fun `shows the server's presets and default, balanced until one is chosen`() =
         runTest {
             val viewModel = viewModel()
-            backgroundScope.launch { viewModel.state.collect {} }
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
 
             val state = viewModel.state.value
             assertEquals("space_saver", state.presets?.serverDefault)
@@ -188,7 +188,7 @@ class SettingsViewModelTest {
             server.summary = null
             presets.selected = "high_quality"
             val viewModel = viewModel()
-            backgroundScope.launch { viewModel.state.collect {} }
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
 
             assertNull(viewModel.state.value.presets)
             assertNull(viewModel.state.value.storage)
@@ -200,8 +200,8 @@ class SettingsViewModelTest {
         runTest {
             val admin = viewModel(Role.ADMIN)
             val person = viewModel(Role.USER)
-            backgroundScope.launch { admin.state.collect {} }
-            backgroundScope.launch { person.state.collect {} }
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { admin.state.collect {} }
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { person.state.collect {} }
 
             assertTrue(admin.state.value.isAdmin)
             assertFalse(person.state.value.isAdmin)
