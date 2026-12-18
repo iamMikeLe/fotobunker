@@ -18,7 +18,9 @@ sealed interface SingleRemoval {
 }
 
 /** Removes files from the media library. The system always asks the person; the app never deletes silently. */
-interface PhoneRemoval : PhonePresence {
+interface PhoneRemoval :
+    PhonePresence,
+    FileStamper {
     /** Android 11 and later can ask once for a whole batch; Android 10 asks file by file. */
     val canAskOnce: Boolean
 

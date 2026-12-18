@@ -22,8 +22,9 @@ object FreeSpaceModule {
     fun providePlanner(
         dao: UploadDao,
         media: MediaAccess,
+        removal: PhoneRemoval,
         lookup: MediaLookup,
-    ): FreeSpacePlanner = FreeSpacePlanner(dao, media, lookup)
+    ): FreeSpacePlanner = FreeSpacePlanner(dao, media, removal, removal, lookup)
 
     @Provides
     fun provideSettlement(

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.IntentSender
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 
@@ -38,13 +39,56 @@ class AndroidPhoneRemoval(
             SingleRemoval.Refused
         }
 
-    /** A trashed file is hidden from a normal query, so it counts as gone; an unreadable row counts as still there. */
-    override fun isOnPhone(uri: String): Boolean =
-        try {
-            resolver.query(Uri.parse(uri), arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.moveToFirst() } ?: true
+    /** Trashed files are asked for on purpose, so a trashed file is told apart from one that is gone. */
+    override fun stateOf(uri: String): PhoneFileState {
+        val trashedColumn = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        val arguments = Bundle()
+        if (trashedColumn) arguments.putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+        val projection =
+            if (trashedColumn) {
+                arrayOf(
+                    MediaStore.MediaColumns._ID,
+                    MediaStore.MediaColumns.IS_TRASHED,
+                )
+            } else {
+                arrayOf(MediaStore.MediaColumns._ID)
+            }
+        return try {
+            resolver.query(Uri.parse(uri), projection, arguments, null)?.use { cursor ->
+                when {
+                    !cursor.moveToFirst() -> PhoneFileState.GONE
+                    trashedColumn && cursor.getInt(1) == 1 -> PhoneFileState.TRASHED
+                    else -> PhoneFileState.PRESENT
+                }
+            } ?: PhoneFileState.PRESENT
         } catch (error: SecurityException) {
-            true
+            // An unreadable row counts as still there.
+            PhoneFileState.PRESENT
         } catch (error: IllegalArgumentException) {
-            true
+            PhoneFileState.PRESENT
         }
+    }
+
+    override fun stamp(uri: String): FileStamp? {
+        val generation = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        val projection =
+            if (generation) {
+                arrayOf(MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED, MediaStore.MediaColumns.GENERATION_MODIFIED)
+            } else {
+                arrayOf(MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED)
+            }
+        return try {
+            resolver.query(Uri.parse(uri), projection, null, null, null)?.use { cursor ->
+                if (!cursor.moveToFirst()) {
+                    null
+                } else {
+                    FileStamp(cursor.getLong(0), cursor.getLong(1), if (generation) cursor.getLong(2) else 0L)
+                }
+            }
+        } catch (error: SecurityException) {
+            null
+        } catch (error: IllegalArgumentException) {
+            null
+        }
+    }
 }

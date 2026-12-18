@@ -88,6 +88,8 @@ class AndroidMediaAccess(
         }
     }
 
+    override fun readsOriginal(uri: String): Boolean = originals.readsOriginal(uri)
+
     override fun keepAccess(uri: String) {
         try {
             resolver.takePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)

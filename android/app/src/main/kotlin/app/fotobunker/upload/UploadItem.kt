@@ -52,6 +52,11 @@ data class UploadItem(
     val rehashed: Boolean = false,
     /** The phone's copy was deleted or trashed after the server confirmed it, so it is not offered again. */
     @ColumnInfo(defaultValue = "0") val phoneCopyRemoved: Boolean = false,
+    /**
+     * The phone's copy was moved to the phone's trash. Kept apart from [phoneCopyRemoved] because the file is not
+     * gone: it can be restored, and a restored file is then never offered again (the safe side of the two).
+     */
+    @ColumnInfo(defaultValue = "0") val phoneCopyTrashed: Boolean = false,
 ) {
     /** The item moved to [next]; throws when the state machine does not allow it. */
     fun moveTo(next: UploadStatus): UploadItem {

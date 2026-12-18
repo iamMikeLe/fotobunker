@@ -81,8 +81,11 @@ interface UploadDao {
 
     @Query("UPDATE upload_item SET phoneCopyRemoved = 1 WHERE id = :id")
     suspend fun markPhoneCopyRemoved(id: Long)
+
+    @Query("UPDATE upload_item SET phoneCopyTrashed = 1 WHERE id = :id")
+    suspend fun markPhoneCopyTrashed(id: Long)
 }
 
 /** The query side of `UploadItem.isFreeable`; keep the two in step. */
 private const val FREEABLE_WHERE =
-    "status IN ('DONE', 'DUPLICATE') AND phoneCopyRemoved = 0 AND sha256 IS NOT NULL AND sourceUri LIKE 'content://media/external%'"
+    "status IN ('DONE', 'DUPLICATE') AND phoneCopyRemoved = 0 AND phoneCopyTrashed = 0 AND sha256 IS NOT NULL AND sourceUri LIKE 'content://media/external%'"

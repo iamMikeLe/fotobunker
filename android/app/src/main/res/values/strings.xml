@@ -79,7 +79,7 @@
     </plurals>
     <string name="free_space_smaller_note">Photos and videos that were made smaller before upload stay on your server in the smaller version. What is removed here is the full-size original on this phone.</string>
     <string name="free_space_action">Free up space</string>
-    <string name="free_space_checking">Checking with your server: %1$d of %2$d</string>
+    <string name="free_space_checking">Checking with your server: %1$d%%</string>
     <string name="free_space_confirm_title">Remove from this phone?</string>
     <plurals name="free_space_confirm_body">
         <item quantity="one">%1$d item (%2$s) is on your server and unchanged on this phone. Your phone will ask you to confirm.</item>
@@ -89,6 +89,7 @@
         <item quantity="one">%1$d item stays on the phone: the server could not confirm it, or it changed after the upload.</item>
         <item quantity="other">%1$d items stay on the phone: the server could not confirm them, or they changed after the upload.</item>
     </plurals>
+    <string name="free_space_needs_location">Allow location access so Fotobunker can check the full original. Without it, some files are left on the phone.</string>
     <string name="free_space_trash_note">Moving to the trash keeps them for about 30 days, but the space only comes back once the trash is emptied.</string>
     <string name="free_space_delete">Delete from phone</string>
     <string name="free_space_trash">Move to trash</string>

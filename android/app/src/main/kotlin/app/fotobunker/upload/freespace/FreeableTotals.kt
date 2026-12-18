@@ -14,6 +14,6 @@ data class FreeableTotals(
  * The same rule is written in SQL in `UploadDao`.
  */
 fun UploadItem.isFreeable(): Boolean =
-    status.isFinished && !phoneCopyRemoved && sha256 != null && sourceUri.startsWith(MEDIA_LIBRARY_PREFIX)
+    status.isFinished && !phoneCopyRemoved && !phoneCopyTrashed && sha256 != null && sourceUri.startsWith(MEDIA_LIBRARY_PREFIX)
 
 private const val MEDIA_LIBRARY_PREFIX = "content://media/external"

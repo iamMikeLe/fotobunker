@@ -50,7 +50,7 @@ fun FreeSpaceSection(
     }
     val step = state.step
     if (state.totals.count > 0 || step !is FreeSpaceStep.Idle) {
-        FreeSpaceCard(state.totals, step, onStart = viewModel::check, modifier = modifier)
+        FreeSpaceCard(state.totals, step, onStart = viewModel::check, onCancel = viewModel::dismiss, modifier = modifier)
     }
     FreeSpaceDialog(step, onConfirm = viewModel::confirm, onDismiss = viewModel::dismiss)
 }
@@ -60,6 +60,7 @@ private fun FreeSpaceCard(
     totals: FreeableTotals,
     step: FreeSpaceStep,
     onStart: () -> Unit,
+    onCancel: () -> Unit,
     modifier: Modifier,
 ) {
     val colors = FotobunkerTheme.colors
@@ -86,10 +87,11 @@ private fun FreeSpaceCard(
         Text(stringResource(R.string.free_space_smaller_note), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
         if (step is FreeSpaceStep.Checking) {
             Text(
-                stringResource(R.string.free_space_checking, step.checked, step.total),
+                stringResource(R.string.free_space_checking, step.percent),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.text,
             )
+            TextButton(onClick = onCancel, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.free_space_cancel)) }
         } else {
             Button(
                 onClick = onStart,
@@ -108,10 +110,14 @@ private fun FreeSpaceDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val colors = FotobunkerTheme.colors
     when (step) {
         is FreeSpaceStep.Offer ->
             AlertDialog(
                 onDismissRequest = onDismiss,
+                containerColor = colors.surface,
+                titleContentColor = colors.text,
+                textContentColor = colors.textMuted,
                 title = { Text(stringResource(R.string.free_space_confirm_title)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -127,6 +133,7 @@ private fun FreeSpaceDialog(
                         if (step.ready.skipped > 0) {
                             Text(pluralStringResource(R.plurals.free_space_skipped, step.ready.skipped, step.ready.skipped))
                         }
+                        if (step.ready.redacted > 0) Text(stringResource(R.string.free_space_needs_location))
                         if (step.canTrash) Text(stringResource(R.string.free_space_trash_note))
                     }
                 },
@@ -146,10 +153,10 @@ private fun FreeSpaceDialog(
             )
         is FreeSpaceStep.NothingToFree ->
             MessageDialog(
-                if (step.skipped > 0) {
-                    pluralStringResource(R.plurals.free_space_none_skipped, step.skipped, step.skipped)
-                } else {
-                    stringResource(R.string.free_space_none)
+                when {
+                    step.redacted > 0 -> stringResource(R.string.free_space_needs_location)
+                    step.skipped > 0 -> pluralStringResource(R.plurals.free_space_none_skipped, step.skipped, step.skipped)
+                    else -> stringResource(R.string.free_space_none)
                 },
                 onDismiss,
             )
@@ -187,8 +194,11 @@ private fun MessageDialog(
     message: String,
     onDismiss: () -> Unit,
 ) {
+    val colors = FotobunkerTheme.colors
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        textContentColor = colors.text,
         text = { Text(message) },
         confirmButton = {
             TextButton(onClick = onDismiss, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.free_space_ok)) }
