@@ -44,24 +44,16 @@ export function createUserService(store: UserStore, now = () => new Date()): Use
     },
 
     async update(id, request) {
-      const user = await store.findUserById(id);
-      if (user === undefined) throw new HttpError(404, "No such user");
-      const disabling = request.disabled === true && user.disabledAt === null;
-      const demoting = request.role === "user" && user.role === "admin";
-      const keepAnAdmin =
-        user.role === "admin" && user.disabledAt === null && (disabling || demoting);
       const change: UserChange = {};
       if (request.role !== undefined) change.role = request.role;
       if (request.quotaBytes !== undefined) change.quotaBytes = request.quotaBytes;
       if (request.password !== undefined) {
         change.passwordHash = await hashPassword(request.password);
       }
-      if (request.disabled !== undefined) {
-        change.disabledAt = request.disabled ? (user.disabledAt ?? now()) : null;
-      }
+      if (request.disabled !== undefined) change.disabled = request.disabled;
       const result = await store.applyUserChange(id, change, {
         revokeSessions: request.password !== undefined || request.disabled === true,
-        keepAnAdmin,
+        now: now(),
       });
       if (result === "last_admin")
         throw new HttpError(409, "There must be at least one active admin");

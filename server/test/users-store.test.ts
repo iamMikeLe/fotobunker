@@ -69,12 +69,12 @@ function describeStore(
 
     it("lists, finds and updates users", async () => {
       const id = await addUser("user");
-      const keep = { revokeSessions: false, keepAnAdmin: false };
+      const keep = { revokeSessions: false, now };
       expect(await store.listUsers()).toHaveLength(1);
       expect((await store.findUserById(id))?.role).toBe("user");
       await store.applyUserChange(
         id,
-        { role: "admin", quotaBytes: 5_000_000_000, disabledAt: now },
+        { role: "admin", quotaBytes: 5_000_000_000, disabled: true },
         keep,
       );
       expect(await store.findUserById(id)).toMatchObject({
@@ -82,7 +82,7 @@ function describeStore(
         quotaBytes: 5_000_000_000,
         disabledAt: now,
       });
-      await store.applyUserChange(id, { quotaBytes: null, disabledAt: null }, keep);
+      await store.applyUserChange(id, { quotaBytes: null, disabled: false }, keep);
       expect(await store.findUserById(id)).toMatchObject({ quotaBytes: null, disabledAt: null });
       expect(await store.applyUserChange(randomUUID(), {}, keep)).toBe("missing");
     });
@@ -90,8 +90,8 @@ function describeStore(
     it("refuses to disable or demote the only active admin", async () => {
       const only = await addUser("admin");
       await addUser("admin", now);
-      const guard = { revokeSessions: false, keepAnAdmin: true };
-      expect(await store.applyUserChange(only, { disabledAt: now }, guard)).toBe("last_admin");
+      const guard = { revokeSessions: false, now };
+      expect(await store.applyUserChange(only, { disabled: true }, guard)).toBe("last_admin");
       expect(await store.applyUserChange(only, { role: "user" }, guard)).toBe("last_admin");
       expect(await store.findUserById(only)).toMatchObject({ role: "admin", disabledAt: null });
     });
@@ -99,9 +99,9 @@ function describeStore(
     it("lets only one of two simultaneous changes remove an admin", async () => {
       const first = await addUser("admin");
       const second = await addUser("admin");
-      const guard = { revokeSessions: false, keepAnAdmin: true };
+      const guard = { revokeSessions: false, now };
       const results = await Promise.all([
-        store.applyUserChange(first, { disabledAt: now }, guard),
+        store.applyUserChange(first, { disabled: true }, guard),
         store.applyUserChange(second, { role: "user" }, guard),
       ]);
       expect([...results].sort()).toEqual(["applied", "last_admin"]);
@@ -132,7 +132,7 @@ function describeStore(
           lastUsedAt: now,
         });
       }
-      const change = { revokeSessions: false, keepAnAdmin: false };
+      const change = { revokeSessions: false, now };
       await store.applyUserChange(first, {}, change);
       await store.applyUserChange(first, { quotaBytes: 1 }, { ...change, revokeSessions: true });
       const remaining =

@@ -1,7 +1,13 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { media, sessions, users } from "../database/schema.postgres.js";
-import type { ChangeResult, UserStore } from "./store.js";
+import {
+  mayRemoveAdmin,
+  removesActiveAdmin,
+  toColumns,
+  type ChangeResult,
+  type UserStore,
+} from "./store.js";
 
 // Keep in step with store.sqlite.ts.
 export function createPostgresUserStore(db: NodePgDatabase): UserStore {
@@ -15,31 +21,30 @@ export function createPostgresUserStore(db: NodePgDatabase): UserStore {
       const inserted = await db
         .insert(users)
         .values(user)
-        .onConflictDoNothing()
+        .onConflictDoNothing({ target: users.username })
         .returning({ id: users.id });
       return inserted.length > 0;
     },
-    applyUserChange: (id, change, { revokeSessions, keepAnAdmin }) =>
+    applyUserChange: (id, change, { revokeSessions, now }) =>
       db.transaction(async (tx): Promise<ChangeResult> => {
-        if (keepAnAdmin) {
-          // Locking the active admins makes a second change wait, then see the first one's result.
-          const admins = await tx
+        // Admins are locked in id order before the target, so two changes cannot lock each other.
+        const lockActiveAdmins = () =>
+          tx
             .select({ id: users.id })
             .from(users)
             .where(and(eq(users.role, "admin"), isNull(users.disabledAt)))
+            .orderBy(users.id)
             .for("update");
+        if (mayRemoveAdmin(change)) await lockActiveAdmins();
+        const [row] = await tx.select().from(users).where(eq(users.id, id)).for("update");
+        if (row === undefined) return "missing";
+        if (removesActiveAdmin(row, change)) {
+          // The target may have become an admin while we waited, so look again.
+          const admins = await lockActiveAdmins();
           if (!admins.some((admin) => admin.id !== id)) return "last_admin";
         }
-        // An empty change has nothing to set; only check that the user exists.
-        const found =
-          Object.keys(change).length === 0
-            ? await tx.select({ id: users.id }).from(users).where(eq(users.id, id))
-            : await tx
-                .update(users)
-                .set(change)
-                .where(eq(users.id, id))
-                .returning({ id: users.id });
-        if (found.length === 0) return "missing";
+        const columns = toColumns(row, change, now);
+        if (columns !== undefined) await tx.update(users).set(columns).where(eq(users.id, id));
         if (revokeSessions) await tx.delete(sessions).where(eq(sessions.userId, id));
         return "applied";
       }),

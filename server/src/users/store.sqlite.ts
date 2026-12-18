@@ -1,7 +1,7 @@
 import { and, count, eq, isNull, ne, sql } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { media, sessions, users } from "../database/schema.sqlite.js";
-import type { ChangeResult, UserStore } from "./store.js";
+import { removesActiveAdmin, toColumns, type ChangeResult, type UserStore } from "./store.js";
 
 // Keep in step with store.postgres.ts.
 export function createSqliteUserStore(db: BetterSQLite3Database): UserStore {
@@ -10,17 +10,20 @@ export function createSqliteUserStore(db: BetterSQLite3Database): UserStore {
     findUserById: (id) => Promise.resolve(db.select().from(users).where(eq(users.id, id)).get()),
     insertUser: (user) =>
       Promise.resolve(
-        db.insert(users).values(user).onConflictDoNothing().returning({ id: users.id }).all()
-          .length > 0,
+        db
+          .insert(users)
+          .values(user)
+          .onConflictDoNothing({ target: users.username })
+          .returning({ id: users.id })
+          .all().length > 0,
       ),
     // better-sqlite3 is synchronous, so nothing else runs between the check and the update.
-    applyUserChange: (id, change, { revokeSessions, keepAnAdmin }) =>
+    applyUserChange: (id, change, { revokeSessions, now }) =>
       Promise.resolve(
         db.transaction((tx): ChangeResult => {
-          if (tx.select({ id: users.id }).from(users).where(eq(users.id, id)).get() === undefined) {
-            return "missing";
-          }
-          if (keepAnAdmin) {
+          const row = tx.select().from(users).where(eq(users.id, id)).get();
+          if (row === undefined) return "missing";
+          if (removesActiveAdmin(row, change)) {
             const others = tx
               .select({ total: count() })
               .from(users)
@@ -28,9 +31,8 @@ export function createSqliteUserStore(db: BetterSQLite3Database): UserStore {
               .get();
             if ((others?.total ?? 0) === 0) return "last_admin";
           }
-          if (Object.keys(change).length > 0) {
-            tx.update(users).set(change).where(eq(users.id, id)).run();
-          }
+          const columns = toColumns(row, change, now);
+          if (columns !== undefined) tx.update(users).set(columns).where(eq(users.id, id)).run();
           if (revokeSessions) tx.delete(sessions).where(eq(sessions.userId, id)).run();
           return "applied";
         }),

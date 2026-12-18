@@ -95,10 +95,10 @@ describe("updating users", () => {
     const ownRoute = (accessToken: string) =>
       app.inject({
         method: "GET",
-        url: "/api/v1/me/storage",
+        url: "/api/v1/presets",
         headers: { authorization: `Bearer ${accessToken}` },
       });
-    expect((await ownRoute(tokens.accessToken)).statusCode).toBe(501);
+    expect((await ownRoute(tokens.accessToken)).statusCode).toBe(200);
 
     const disabled = await request("PATCH", `/admin/users/${user.id}`, { disabled: true });
     expect((await ownRoute(tokens.accessToken)).statusCode).toBe(401);
@@ -131,7 +131,7 @@ describe("updating users", () => {
     expect(reset.statusCode).toBe(200);
     const oldToken = await app.inject({
       method: "GET",
-      url: "/api/v1/me/storage",
+      url: "/api/v1/presets",
       headers: { authorization: `Bearer ${accessToken}` },
     });
     expect(oldToken.statusCode).toBe(401);
