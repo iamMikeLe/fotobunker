@@ -1,5 +1,6 @@
 package app.fotobunker.upload
 
+import app.fotobunker.optimise.OptimisedFiles
 import app.fotobunker.optimise.Optimiser
 import app.fotobunker.optimise.OptimiserInput
 import app.fotobunker.optimise.OptimiserOutput
@@ -10,6 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.io.File
 import java.io.InputStream
 import java.time.Instant
 
@@ -57,6 +59,8 @@ class UploadProcessorTest {
             lookup = { lookupFailure?.let { throw it } ?: existing },
             photoOptimiser = photoOptimiser,
             videoOptimiser = PassThroughOptimiser(),
+            files = OptimisedFiles(File("build/unused-optimise")),
+            presetName = { "balanced" },
             send = { _, _, _, preset ->
                 sentPreset = preset
                 uploadOutcome()
@@ -151,7 +155,7 @@ class UploadProcessorTest {
             queued("content://good")
 
             while (true) {
-                val next = dao.next(includeVideos = true) ?: break
+                val next = dao.next(includeVideos = true, excludedIds = emptyList()) ?: break
                 assertEquals(ProcessOutcome.Finished, processor().process(next))
             }
 

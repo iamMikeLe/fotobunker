@@ -1,5 +1,6 @@
 package app.fotobunker.upload
 
+import app.fotobunker.optimise.OptimisedFiles
 import app.fotobunker.optimise.PassThroughOptimiser
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -8,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.io.InputStream
 
 class UploadProcessorCancelTest {
@@ -58,7 +60,15 @@ class UploadProcessorCancelTest {
                     ),
                 )
             val processor =
-                UploadProcessor(dao, media, { null }, PassThroughOptimiser(), PassThroughOptimiser()) { _, _, _, _ -> error("not used") }
+                UploadProcessor(
+                    dao,
+                    media,
+                    { null },
+                    PassThroughOptimiser(),
+                    PassThroughOptimiser(),
+                    OptimisedFiles(File("build/unused-optimise")),
+                    { "balanced" },
+                ) { _, _, _, _ -> error("not used") }
             job = launch(start = CoroutineStart.LAZY) { processor.process(checkNotNull(dao.get(id))) }
 
             job.start()

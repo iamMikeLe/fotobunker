@@ -47,9 +47,18 @@ class UploadDaoTest {
             dao.insert(item("first.jpg"))
             dao.insert(item("second.jpg"))
 
-            assertEquals("first.jpg", dao.next(includeVideos = true)?.displayName)
+            assertEquals("first.jpg", dao.next(includeVideos = true, excludedIds = emptyList())?.displayName)
             assertEquals(3, dao.observeVisible(50).first().size)
             assertEquals(2, dao.waitingCount())
+        }
+
+    @Test
+    fun theNextWaitingItemSkipsTheOnesLeftOut() =
+        runBlocking {
+            val first = dao.insert(item("first.jpg"))
+            dao.insert(item("second.jpg"))
+
+            assertEquals("second.jpg", dao.next(includeVideos = true, excludedIds = listOf(first))?.displayName)
         }
 
     @Test
@@ -64,20 +73,20 @@ class UploadDaoTest {
     fun videosAreSkippedWhenTheyMayNotRun() =
         runBlocking {
             dao.insert(item("clip.mp4", kind = MediaKind.VIDEO))
-            assertNull(dao.next(includeVideos = false))
+            assertNull(dao.next(includeVideos = false, excludedIds = emptyList()))
             assertEquals(0, dao.waitingPhotoCount())
-            assertEquals("clip.mp4", dao.next(includeVideos = true)?.displayName)
+            assertEquals("clip.mp4", dao.next(includeVideos = true, excludedIds = emptyList())?.displayName)
         }
 
     @Test
     fun failedItemsAreNotPickedUpUntilTheyAreRetried() =
         runBlocking {
             dao.insert(item("bad.jpg", status = UploadStatus.FAILED))
-            assertNull(dao.next(includeVideos = true))
+            assertNull(dao.next(includeVideos = true, excludedIds = emptyList()))
 
             dao.retryAllFailed()
 
-            assertEquals(UploadStatus.QUEUED, dao.next(includeVideos = true)?.status)
+            assertEquals(UploadStatus.QUEUED, dao.next(includeVideos = true, excludedIds = emptyList())?.status)
         }
 
     @Test
@@ -130,7 +139,7 @@ class UploadDaoTest {
 
             dao.retryAllFailed()
 
-            val retried = dao.next(includeVideos = true)
+            val retried = dao.next(includeVideos = true, excludedIds = emptyList())
             assertNull(retried?.sha256)
             assertNull(retried?.uploadSha256)
             assertNull(retried?.optimisedBytes)
