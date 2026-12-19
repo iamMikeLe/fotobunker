@@ -74,15 +74,13 @@ class UploadWorker
                 UploadQueueLoop(
                     queue,
                     videosAllowed = { !settings.current().chargingOnlyForVideos || conditions.isCharging() },
+                    // What is left are videos waiting for the charger: ask for a worker that runs only while charging.
+                    whenEmpty = { scheduler.schedule() },
                 ) { item, countAttempt -> UploadItemRun(sessions, guard, processor::process).run(account, item, countAttempt) }
             return when (loop.run()) {
                 QueueEnd.AccountGone -> Result.success() // another account, or none: this worker's account is gone
                 QueueEnd.RetryLater -> Result.retry()
-                QueueEnd.Finished -> {
-                    // What is left are videos waiting for the charger: ask for a worker that runs only while charging.
-                    scheduler.schedule()
-                    Result.success()
-                }
+                QueueEnd.Finished -> Result.success()
             }
         }
 

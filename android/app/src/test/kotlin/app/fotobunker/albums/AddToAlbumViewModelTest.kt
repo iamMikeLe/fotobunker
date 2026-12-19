@@ -8,8 +8,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -80,6 +82,29 @@ class AddToAlbumViewModelTest {
             listOf("POST /api/v1/albums", "POST /api/v1/albums/$ALBUM_ID/media", "POST /api/v1/albums/$ALBUM_ID/media"),
             requests(),
         )
+    }
+
+    @Test
+    fun `a list that already holds the new album does not make the create reply add it twice`() {
+        // The calls can reach the server in either order, so the answers are chosen by request, not queued.
+        server.dispatcher =
+            object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) =
+                    when {
+                        request.method == "GET" ->
+                            MockResponse().setBody(
+                                """{"albums":[{"id":"$ALBUM_ID","name":"Summer","coverMediaId":null,"mediaCount":0,"createdAt":"2025-04-01T00:00:00Z"}]}""",
+                            )
+                        request.path.orEmpty().endsWith("/media") -> MockResponse().setResponseCode(204)
+                        else -> albumResponse(code = 201).setHeadersDelay(500, TimeUnit.MILLISECONDS)
+                    }
+            }
+
+        viewModel.createAndAdd("Summer", listOf(MEDIA_A))
+        viewModel.load()
+        val done = viewModel.state.await { it.added }
+
+        assertEquals(listOf(ALBUM_ID), done.albums?.map { it.id })
     }
 
     @Test

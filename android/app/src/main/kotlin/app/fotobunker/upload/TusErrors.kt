@@ -32,6 +32,8 @@ class UploadUnavailable(
     val connectionLost: Boolean get() = cause is IOException
 }
 
+private const val HTTP_REDIRECT_FIRST = 300
+private const val HTTP_REDIRECT_LAST = 399
 private const val HTTP_UNAUTHORIZED = 401
 private const val HTTP_REQUEST_TIMEOUT = 408
 private const val HTTP_TOO_LARGE = 413
@@ -46,7 +48,11 @@ internal fun failureFor(
 ): Exception {
     val message = fieldOf(body, "message") ?: "The server answered $status"
     val code = fieldOf(body, "code")
-    val retryable = status >= HTTP_SERVER_ERROR || status in setOf(HTTP_UNAUTHORIZED, HTTP_REQUEST_TIMEOUT, HTTP_TOO_MANY_REQUESTS)
+    // A redirect is not the server's answer about the file (a Wi-Fi sign-in page, say): try again later.
+    val retryable =
+        status in HTTP_REDIRECT_FIRST..HTTP_REDIRECT_LAST ||
+            status >= HTTP_SERVER_ERROR ||
+            status in setOf(HTTP_UNAUTHORIZED, HTTP_REQUEST_TIMEOUT, HTTP_TOO_MANY_REQUESTS)
     return when {
         retryable -> UploadUnavailable(message, null, status)
         status == HTTP_TOO_LARGE -> UploadRefused(status, FailureReason.TOO_LARGE, message, code)

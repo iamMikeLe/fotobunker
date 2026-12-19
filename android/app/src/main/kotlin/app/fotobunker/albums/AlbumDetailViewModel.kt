@@ -8,6 +8,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import androidx.paging.filter
+import app.fotobunker.library.LibraryRefresh
 import app.fotobunker.library.ThumbnailImages
 import app.fotobunker.library.TimelineItem
 import app.fotobunker.library.TimelineRow
@@ -47,6 +48,7 @@ class AlbumDetailViewModel
     constructor(
         savedStateHandle: SavedStateHandle,
         private val repository: AlbumsRepository,
+        private val libraryRefresh: LibraryRefresh,
         @ThumbnailImages private val thumbnailLoader: Lazy<ImageLoader>,
     ) : ViewModel() {
         val imageLoader: ImageLoader get() = thumbnailLoader.get()
@@ -87,9 +89,11 @@ class AlbumDetailViewModel
 
         val rows: Flow<PagingData<TimelineRow>> = items.map { it.withMonthHeaders() }.cachedIn(viewModelScope)
 
-        /** An item was moved to the trash from the viewer: the grid drops it at once and the count and cover are read again. */
+        /** An item was moved to the trash from the viewer: the grid drops it at once, the count and cover are read again, and the library is told. */
         fun itemDeleted(id: String) {
             removedIds.update { it + id }
+            selection.remove(id)
+            libraryRefresh.itemDeleted(id)
             refresh()
         }
 

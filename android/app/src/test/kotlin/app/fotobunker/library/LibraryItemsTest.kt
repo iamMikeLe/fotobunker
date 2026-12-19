@@ -68,15 +68,21 @@ class LibraryItemsTest {
         runTest {
             val session = Session(server.url("/").toString(), "access", "refresh", UUID.randomUUID(), Role.USER)
             val repository = TimelineRepository(ApiClientFactory(OkHttpClient(), ApiModule.provideJson()), InMemorySessionStore(session))
+            val refresh = LibraryRefresh()
             val viewModel =
                 LibraryViewModel(
                     repository,
-                    LibraryRefresh(),
+                    refresh,
                     ImageLoader.Builder(RuntimeEnvironment.getApplication()).build(),
                     SavedStateHandle(),
                 )
             assertEquals(listOf(first, second), viewModel.items.asSnapshot().map { it.id })
-            viewModel.itemDeleted(first)
+            viewModel.selection.toggle(first)
+            viewModel.selection.toggle(second)
+            // Deleted from an album: the library hides it and drops it from the selection, without a reload.
+            refresh.itemDeleted(first)
+            assertEquals(setOf(second), viewModel.selection.ids.value)
+            assertEquals(0, refresh.version.value)
             assertEquals(listOf(second), viewModel.items.asSnapshot().map { it.id })
         }
 }
