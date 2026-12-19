@@ -1,5 +1,6 @@
 import { Writable } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
+import { users } from "../src/database/schema.sqlite.js";
 import { createTestApp, type TestApp } from "./helpers/app.js";
 
 let testApp: TestApp | undefined;
@@ -58,16 +59,25 @@ describe("logging", () => {
 
   it("keeps the values of a failed query out of the log", async () => {
     const { app, entries, lines } = await start();
-    await app.ready();
     app.get("/api/v1/bad-insert", () => {
-      // The users table has required columns, so this fails and the failed query holds the marker
-      app.database.db.$client
-        .prepare("INSERT INTO users (id, username) VALUES (?, ?)")
-        .run("id-marker", "name-marker");
+      // "admin" exists already, so the unique username fails and the failed query holds the markers
+      if (app.database.dialect !== "sqlite") throw new Error("SQLite only");
+      app.database.db
+        .insert(users)
+        .values({
+          id: "id-marker",
+          username: "admin",
+          passwordHash: "hash-marker",
+          role: "user",
+          createdAt: new Date(),
+        })
+        .run();
     });
     const response = await app.inject({ method: "GET", url: "/api/v1/bad-insert" });
     expect(response.statusCode).toBe(500);
-    expect(entries().some((entry) => entry.level >= errorLevel)).toBe(true);
+    expect(entries().find((entry) => entry.level >= errorLevel)?.err).toMatchObject({
+      message: expect.stringContaining("UNIQUE") as unknown,
+    });
     expect(lines.join("")).not.toContain("-marker");
   });
 

@@ -7,6 +7,8 @@ services:
   fotobunker:
     image: ghcr.io/iammikele/fotobunker-server:latest
     restart: unless-stopped
+    # A tiny init process passes the stop signal on to the server and cleans up its child processes
+    init: true
     depends_on:
       postgres:
         condition: service_healthy
@@ -15,6 +17,7 @@ services:
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
       TRUST_PROXY: ${TRUST_PROXY:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: postgres://fotobunker:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/fotobunker
     volumes:
       - ${DATA_PATH:-./data}:/data

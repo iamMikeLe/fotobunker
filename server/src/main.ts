@@ -1,5 +1,6 @@
 import { buildApp } from "./app.js";
 import { ConfigError, loadConfig } from "./config/config.js";
+import { handleShutdownSignals } from "./shutdown.js";
 
 function describeFailure(error: unknown, dataDirectory: string | undefined): string {
   if (error instanceof ConfigError) return `Configuration error: ${error.message}`;
@@ -22,6 +23,21 @@ try {
   dataDirectory = config.dataDirectory;
   app = buildApp(config);
   await app.listen({ port: config.port, host: config.host });
+  const runningApp = app;
+  handleShutdownSignals({
+    signals: process,
+    close: () => runningApp.close(),
+    exit: (code) => process.exit(code),
+    timeoutMs: 8000,
+    log: {
+      info: (message) => {
+        console.log(message);
+      },
+      error: (message) => {
+        console.error(message);
+      },
+    },
+  });
   console.log(`Fotobunker server listening on ${config.host}:${String(config.port)}`);
 } catch (error) {
   console.error(describeFailure(error, dataDirectory));

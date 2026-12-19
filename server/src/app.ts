@@ -1,11 +1,13 @@
 import { TypeBoxValidatorCompiler, type TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
-import Fastify from "fastify";
+import Fastify, { LogController } from "fastify";
 import { mkdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
+import type { Writable } from "node:stream";
 import { albumRoutes } from "./albums/routes.js";
 import { registerApiComponents } from "./api/register-components.js";
 import { registerErrorHandling } from "./api/errors.js";
+import { loggerOptions } from "./api/logging.js";
 import { openapiRoutes, registerOpenapi } from "./api/openapi.js";
 import { registerSecurityHeaders } from "./api/security-headers.js";
 import { authenticateRequest } from "./auth/hooks.js";
@@ -48,9 +50,13 @@ declare module "fastify" {
  * Builds the app. The data folder and its `library/` and `cache/` folders are created now; the
  * database migrations run when the app becomes ready, followed by the first admin and the job queue, and the database closes with the app.
  */
-export function buildApp(config: Config) {
+export function buildApp(config: Config, logStream?: Writable) {
   const app = Fastify({
-    logger: false,
+    logger: loggerOptions(config.logLevel, logStream),
+    // Request logs would carry URLs; errors are logged where they happen.
+    logController: new LogController({ disableRequestLogging: true }),
+    // Idle and streaming connections must not hold up the close; uploads resume and streams restart.
+    forceCloseConnections: true,
     trustProxy: config.trustProxy,
   }).withTypeProvider<TypeBoxTypeProvider>();
   mkdirSync(join(config.dataDirectory, "library"), { recursive: true });
@@ -72,6 +78,8 @@ export function buildApp(config: Config) {
   app.decorate("storage", storage);
   const jobQueue = createJobQueue({
     database,
+    // Below the 10 seconds Docker waits before it kills the container
+    shutdownGraceMs: 5000,
     onError: (error) => {
       app.log.error({ err: error }, "removing old jobs failed");
     },

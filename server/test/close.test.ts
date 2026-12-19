@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTestApp, type TestApp } from "./helpers/app.js";
 
@@ -18,6 +19,8 @@ describe("closing the app", () => {
     await app.close();
 
     expect(stop).toHaveBeenCalledTimes(1);
-    expect(() => app.database.db.$client.prepare("SELECT 1")).toThrow(/not open/);
+    const { database } = app;
+    if (database.dialect !== "sqlite") throw new Error("SQLite only");
+    expect(() => database.db.all(sql`select 1`)).toThrow(/not open/);
   });
 });
