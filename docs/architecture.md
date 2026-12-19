@@ -16,7 +16,7 @@ it. The reasons behind these choices are in [decisions.md](decisions.md); the fu
   - a job worker, run from a job table in the database, that makes thumbnails, previews and video poster
     frames (`sharp` for photos, `ffmpeg` for videos);
   - a storage layer over the local disk.
-- **Database**: SQLite (default) or PostgreSQL. Holds users, sessions, media records, albums and jobs.
+- **Database**: SQLite (default) or PostgreSQL. Holds users, sessions, media records, albums, jobs and server settings.
 - **Data folder** `/data`: `library/` with the media files, `cache/` with thumbnails and previews, and
   the SQLite file.
 
@@ -62,8 +62,8 @@ hours after they were created.
 - **Sign-in** takes a username and password (hashed with Argon2id) and returns an access token and a
   refresh token. The access token lasts 15 minutes. The refresh token lasts 90 days, is stored hashed,
   and changes on every use. Logging out, or an admin disabling a user, ends the session.
-- **Rate limits** apply to sign-in, per address and per username. Behind a proxy, set `TRUST_PROXY` so
-  they see each visitor; see [configuration.md](configuration.md#trust_proxy).
+- **Rate limits** apply to sign-in, per network, per username, and per network and username together.
+  Behind a proxy, set `TRUST_PROXY` so they see each visitor; see [configuration.md](configuration.md#trust_proxy).
 - **Every file goes through an authenticated route** that checks the owner. Nothing in the library is a
   public static file, so a leaked link to a file does not work without a token.
 - **Roles**: `admin` (manage users, set the default preset, see storage) and `user` (their own

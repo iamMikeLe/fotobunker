@@ -30,7 +30,7 @@ TypeBox schemas into `openapi/api.yaml`, and the Android API client is generated
 
 ```text
 fotobunker/
-├── README.md                 what it is, screenshots, 3-line quick start
+├── README.md                 what it is, screenshots, quick start
 ├── LICENSE                   AGPL-3.0
 ├── CONTRIBUTING.md
 ├── SECURITY.md               how to report a vulnerability privately
@@ -39,50 +39,66 @@ fotobunker/
 ├── docker-compose.postgres.yml
 ├── .env.example
 ├── .github/
-│   ├── workflows/            server-ci, android-ci, release-images, release-apk
+│   ├── workflows/            check, release-images, release-apk
 │   ├── ISSUE_TEMPLATE/
+│   ├── dependabot.yml
 │   └── pull_request_template.md
 ├── openapi/
 │   └── api.yaml              API contract v1, generated from the server, committed
 ├── server/
 │   ├── Dockerfile
 │   ├── package.json
+│   ├── scripts/              dev server, seed data, OpenAPI generation
 │   ├── src/
 │   │   ├── main.ts           start-up
 │   │   ├── config/           environment variables, validated at start
 │   │   ├── database/         schema and migrations (SQLite and Postgres)
+│   │   ├── api/              OpenAPI document, error shape, security headers
 │   │   ├── auth/             sign-in, sessions, rate limits, first-run admin setup
-│   │   ├── users/            admin user management
+│   │   ├── users/            admin user management, removal and final deletion
 │   │   ├── uploads/          tus resumable uploads, duplicate check
-│   │   ├── media/            timeline listing, metadata, delete
+│   │   ├── media/            timeline listing, metadata, trash
 │   │   ├── albums/
-│   │   ├── presets/          optimisation presets the apps download
-│   │   ├── processing/       job queue: thumbnails and video posters
-│   │   ├── storage/          storage interface + local disk driver
-│   │   └── streaming/        authenticated file serving with range requests
-│   └── test/                 tests against a temporary SQLite file and folder
+│   │   ├── presets/          optimisation presets the apps download, admin-set default
+│   │   ├── settings/         server-wide settings store
+│   │   ├── processing/       job queue: thumbnails, previews and video posters
+│   │   ├── storage/          storage interface, local disk driver, storage reports
+│   │   ├── streaming/        authenticated file serving with range requests
+│   │   └── health/
+│   └── test/                 integration tests against a temporary SQLite file and folder
 ├── android/
 │   ├── build.gradle.kts
 │   └── app/src/main/kotlin/app/fotobunker/
-│       ├── api/              client generated from openapi/api.yaml
-│       ├── signin/           server address, sign-in, secure token storage
-│       ├── library/          timeline grid
+│       ├── api/              client generated from openapi/api.yaml (into build/)
+│       ├── signin/           server address, sign-in
+│       ├── session/          tokens, secure storage, refresh
+│       ├── navigation/       screens and bottom bar
+│       ├── theme/            light, dark and sand
+│       ├── database/         Room: the upload queue
+│       ├── library/          timeline grid, storage card
 │       ├── viewer/           photo zoom, video player (Media3)
 │       ├── albums/
-│       ├── upload/           picker, queue, background uploads (WorkManager)
+│       ├── trash/
+│       ├── upload/           picker, queue, background uploads (WorkManager), free up space
 │       ├── optimise/         photo (WebP, Ultra HDR) and video (Media3 Transformer)
-│       └── settings/         presets, backup rules, admin screens
+│       ├── settings/         presets, upload rules, camera backup
+│       └── admin/            users, quotas, default preset
+├── samples/                  test photos and videos (Git LFS)
 ├── docs/
+│   ├── decisions.md, technical-plan.md, backlog.md
 │   ├── install.md            Docker, reverse proxy examples (Caddy, nginx, Traefik)
 │   ├── configuration.md
 │   ├── backups.md
 │   ├── optimisation.md       what each preset does and why
-│   └── architecture.md
-└── scripts/                  development helpers: seed data, regenerate API client
+│   ├── architecture.md
+│   ├── seed.md, releasing.md
+│   └── design/, screenshots/
+└── scripts/                  development helpers: check, seed data, release notes, sample media
 ```
 
-**Files on disk** follow `library/<user>/<year>/<month>/<file>`, for example
-`library/anna/2026/12/IMG_20261212_1410.webp`. Thumbnails sit in a separate `cache/` folder that the
+**Files on disk** follow `library/<user>/<yyyy>/<mm>/<yyyymmdd>_<hhmmss>_<media id>.<ext>`, for example
+`library/anna/2026/12/20261212_141000_3f2b8c1e-5a47-4d0e-9c1b-7e6a2d4f8b90.webp`. Thumbnails sit in a
+separate `cache/` folder that the
 server can rebuild, so backups only need `library/` and the database.
 
 ## Backlog
