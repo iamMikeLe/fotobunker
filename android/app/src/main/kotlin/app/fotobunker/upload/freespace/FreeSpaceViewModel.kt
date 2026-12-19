@@ -191,6 +191,8 @@ class FreeSpaceViewModel
             if (!restored && !progress.promptOpen) return
             progress.promptOpen = false
             if (restored) {
+                // Answered: the wait must not count the files a second time.
+                restoreTimer?.cancel()
                 finishRestored()
                 return
             }
