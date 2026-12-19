@@ -66,29 +66,27 @@ class AdminViewModel
 
         private suspend fun load() {
             mutableState.update { it.copy(isLoading = true) }
-            run {
-                try {
-                    val users = repository.users()
-                    val currentUserId = repository.currentUserId()
-                    val (removed, active) = users.partition { it.isRemoved }
-                    mutableState.update {
-                        it.copy(
-                            users = active,
-                            removedUsers = removed,
-                            problem = null,
-                            unreachable = false,
-                            currentUserId = currentUserId,
-                        )
-                    }
-                    // The storage and the default are extras: a failure there leaves the users on screen.
-                    val storage = runCatchingIo { repository.storage() }
-                    val preset = runCatchingIo { repository.defaultPreset() }
-                    mutableState.update { it.copy(storage = storage ?: it.storage, defaultPreset = preset ?: it.defaultPreset) }
-                } catch (error: IOException) {
-                    fail(error)
+            try {
+                val users = repository.users()
+                val currentUserId = repository.currentUserId()
+                val (removed, active) = users.partition { it.isRemoved }
+                mutableState.update {
+                    it.copy(
+                        users = active,
+                        removedUsers = removed,
+                        problem = null,
+                        unreachable = false,
+                        currentUserId = currentUserId,
+                    )
                 }
-                mutableState.update { it.copy(isLoading = false) }
+                // The storage and the default are extras: a failure there leaves the users on screen.
+                val storage = runCatchingIo { repository.storage() }
+                val preset = runCatchingIo { repository.defaultPreset() }
+                mutableState.update { it.copy(storage = storage ?: it.storage, defaultPreset = preset ?: it.defaultPreset) }
+            } catch (error: IOException) {
+                fail(error)
             }
+            mutableState.update { it.copy(isLoading = false) }
         }
 
         /** Adds the user; [onDone] runs only when the server accepted it. */

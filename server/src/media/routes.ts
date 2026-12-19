@@ -2,9 +2,9 @@ import { authenticatedErrors, ErrorResponse, HttpError } from "../api/errors.js"
 import type { RoutePlugin } from "../api/plugin.js";
 import { signedInUser } from "../api/signed-in-user.js";
 import { NoContent } from "../api/shared-schemas.js";
-import type { Media } from "../database/types.js";
-import { decodeCursor, encodeCursor } from "./cursor.js";
+import { decodeCursor } from "./cursor.js";
 import { toMediaItem } from "./item.js";
+import { toPage } from "./page.js";
 import { createLibraryStore } from "./library-store.js";
 import { retainedSince } from "./trash.js";
 import { createMediaStore } from "./store.js";
@@ -18,19 +18,6 @@ import {
 } from "./schemas.js";
 
 const defaultPageSize = 50;
-
-/** `rows` holds one more than `limit` when there is a next page; the cursor points at the last item shown. */
-function toPage(rows: Media[], limit: number, timeOf: (row: Media) => Date) {
-  const items = rows.slice(0, limit);
-  const last = items.at(-1);
-  return {
-    items: items.map(toMediaItem),
-    nextCursor:
-      rows.length > limit && last !== undefined
-        ? encodeCursor({ time: timeOf(last), id: last.id })
-        : null,
-  };
-}
 
 export const mediaRoutes: RoutePlugin = (app, _options, done) => {
   const store = createMediaStore(app.database);
