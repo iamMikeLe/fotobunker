@@ -234,8 +234,10 @@ describe("media jobs", { timeout: 60_000 }, () => {
   it("refuses an image with more pixels than the limit", async () => {
     const testApp = await startApp();
     await mkdir(join(testApp.dataDirectory, "library/alice"), { recursive: true });
-    const huge = await sharp({
-      create: { width: 16383, height: 16384, channels: 3, background: "#000000" },
+    // A flat grey PNG of 16383 x 16384, one pixel row over what is allowed; a few hundred KB.
+    const huge = await sharp(Buffer.alloc(16383 * 16384), {
+      raw: { width: 16383, height: 16384, channels: 1 },
+      limitInputPixels: false,
     })
       .png({ compressionLevel: 9 })
       .toBuffer();
