@@ -179,7 +179,7 @@ class AdminViewModelTest {
                 }
 
             viewModel.restoreUser(UUID.fromString(userId))
-            val state = viewModel.await { it.restoreFailedId != null }
+            val state = viewModel.await { it.restoreFailedId != null && it.busyUserIds.isEmpty() }
 
             assertEquals(UUID.fromString(userId), state.restoreFailedId)
             assertNull(state.problem)
