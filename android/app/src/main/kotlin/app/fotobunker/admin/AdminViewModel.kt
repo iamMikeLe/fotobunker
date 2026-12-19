@@ -22,13 +22,28 @@ import javax.inject.Singleton
 
 data class AdminUiState(
     val isLoading: Boolean = true,
+    /** The users who can sign in or are disabled. */
     val users: List<AdminUser> = emptyList(),
+    /** The users in the bin, with the days left before they are deleted. */
+    val removedUsers: List<AdminUser> = emptyList(),
     val storage: ServerStorage? = null,
     val defaultPreset: String? = null,
     /** Why the last request failed; null when it worked. [AdminProblem.ADMINS_ONLY] hides everything else. */
     val problem: AdminProblem? = null,
     /** The request did not reach the server. */
     val unreachable: Boolean = false,
+    /** Users with a remove or restore request on its way; their buttons wait. */
+    val busyUserIds: Set<UUID> = emptySet(),
+    /** The removed user whose last restore failed, so the message sits at their card. */
+    val restoreFailure: RestoreFailure? = null,
+    /** The signed-in admin, who cannot remove their own account. */
+    val currentUserId: UUID? = null,
+)
+
+/** A restore that did not work: [overdue] when the server refused it (the 30 days may be over), else the request did not get through. */
+data class RestoreFailure(
+    val id: UUID,
+    val overdue: Boolean,
 )
 
 @HiltViewModel
@@ -46,10 +61,25 @@ class AdminViewModel
 
         fun refresh() {
             mutableState.update { it.copy(isLoading = true) }
-            viewModelScope.launch {
+            viewModelScope.launch { load() }
+        }
+
+        private suspend fun load() {
+            mutableState.update { it.copy(isLoading = true) }
+            run {
                 try {
                     val users = repository.users()
-                    mutableState.update { it.copy(users = users, problem = null, unreachable = false) }
+                    val currentUserId = repository.currentUserId()
+                    val (removed, active) = users.partition { it.isRemoved }
+                    mutableState.update {
+                        it.copy(
+                            users = active,
+                            removedUsers = removed,
+                            problem = null,
+                            unreachable = false,
+                            currentUserId = currentUserId,
+                        )
+                    }
                     // The storage and the default are extras: a failure there leaves the users on screen.
                     val storage = runCatchingIo { repository.storage() }
                     val preset = runCatchingIo { repository.defaultPreset() }
@@ -86,6 +116,14 @@ class AdminViewModel
             onDone: () -> Unit,
         ) = change(onDone) { repository.setQuota(id, quotaBytes) }
 
+        /** Moves the user to the bin; [onDone] runs only when the server accepted it. */
+        fun removeUser(
+            id: UUID,
+            onDone: () -> Unit,
+        ) = changeUser(id, onDone) { repository.removeUser(id) }
+
+        fun restoreUser(id: UUID) = changeUser(id, restore = true) { repository.restoreUser(id) }
+
         fun setDefaultPreset(name: String) {
             viewModelScope.launch {
                 try {
@@ -98,7 +136,7 @@ class AdminViewModel
         }
 
         fun dismissProblem() {
-            mutableState.update { it.copy(problem = null, unreachable = false) }
+            mutableState.update { it.copy(problem = null, unreachable = false, restoreFailure = null) }
         }
 
         private fun change(
@@ -112,6 +150,37 @@ class AdminViewModel
                     refresh()
                 } catch (error: IOException) {
                     fail(error)
+                }
+            }
+        }
+
+        /** A request for one user; a second tap while it runs sends nothing. */
+        private fun changeUser(
+            id: UUID,
+            onDone: () -> Unit = {},
+            restore: Boolean = false,
+            request: suspend () -> Unit,
+        ) {
+            if (id in mutableState.value.busyUserIds) return
+            mutableState.update { it.copy(busyUserIds = it.busyUserIds + id, restoreFailure = null) }
+            viewModelScope.launch {
+                try {
+                    request()
+                    onDone()
+                    // The user stays busy until the list is current, so a tap on a stale card sends nothing.
+                    load()
+                } catch (error: IOException) {
+                    val request = error as? AdminRequestException
+                    if (restore && request?.problem != AdminProblem.ADMINS_ONLY) {
+                        // The message sits at the user's card; a lost connection is also told at the top.
+                        val overdue = request?.problem == AdminProblem.CONFLICT
+                        mutableState.update { it.copy(restoreFailure = RestoreFailure(id, overdue)) }
+                        if (!overdue) fail(error)
+                    } else {
+                        fail(error)
+                    }
+                } finally {
+                    mutableState.update { it.copy(busyUserIds = it.busyUserIds - id) }
                 }
             }
         }

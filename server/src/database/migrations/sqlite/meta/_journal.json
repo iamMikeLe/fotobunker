@@ -36,6 +36,13 @@
       "when": 1797574960336,
       "tag": "0004_tough_yellow_claw",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797691098974,
+      "tag": "0005_living_big_bertha",
+      "breakpoints": true
     }
   ]
 }

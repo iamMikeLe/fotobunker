@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { User } from "../database/types.js";
+import { canAct } from "../users/removal.js";
 import type { SettingsStore } from "../settings/store.js";
 import { prepareDecoyHash, verifyPassword } from "./passwords.js";
 import type { AuthStore } from "./store.js";
@@ -82,7 +83,7 @@ export function createAuthService({
     async login(username, password, deviceName) {
       const user = await store.findUserByUsername(username.trim().toLowerCase());
       const passwordMatches = await verifyPassword(user?.passwordHash, password);
-      if (user === undefined || !passwordMatches || user.disabledAt !== null) return undefined;
+      if (user === undefined || !passwordMatches || !canAct(user)) return undefined;
       const sessionId = randomUUID();
       const refresh = createRefreshToken(sessionId);
       const current = now();
@@ -105,7 +106,7 @@ export function createAuthService({
       const current = now();
       const reused = !sameHash(session.refreshTokenHash, presented.hash);
       const user = reused ? undefined : await store.findUserById(session.userId);
-      if (user === undefined || session.expiresAt <= current || user.disabledAt !== null) {
+      if (user === undefined || session.expiresAt <= current || !canAct(user)) {
         await store.deleteSession(session.id);
         return undefined;
       }
@@ -135,7 +136,7 @@ export function createAuthService({
       const session = await store.findSession(claims.sessionId);
       if (session?.userId !== claims.userId) return undefined;
       const user = await store.findUserById(claims.userId);
-      if (user === undefined || user.disabledAt !== null) return undefined;
+      if (user === undefined || !canAct(user)) return undefined;
       return { user, sessionId: session.id };
     },
   };

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { link, lstat, mkdir, realpath, rename, unlink } from "node:fs/promises";
+import { link, lstat, mkdir, readdir, realpath, rename, rmdir, unlink } from "node:fs/promises";
 import { dirname, sep } from "node:path";
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -84,6 +84,25 @@ export function createLocalDiskStorage(dataDirectory: string): Storage {
       const info = await lstat(path);
       if (!info.isFile()) throw new StoragePathError("Storage path is not a regular file");
       return path;
+    },
+
+    async listFolders(key) {
+      try {
+        const entries = await readdir(await locate(key), { withFileTypes: true });
+        return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+      } catch (error) {
+        if (isMissing(error)) return [];
+        throw error;
+      }
+    },
+
+    async removeEmptyFolder(key) {
+      try {
+        await rmdir(await locate(key));
+      } catch (error) {
+        const code = error instanceof Error && "code" in error ? error.code : undefined;
+        if (!isMissing(error) && code !== "ENOTEMPTY" && code !== "EEXIST") throw error;
+      }
     },
 
     async delete(key) {
