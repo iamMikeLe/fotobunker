@@ -8,6 +8,9 @@ import java.io.InputStream
 
 private const val XMP_HEADER = "http://ns.adobe.com/xap/1.0/\u0000"
 private const val EXTENDED_XMP_HEADER = "http://ns.adobe.com/xmp/extension/\u0000"
+
+// An extended XMP segment continues with a 32-byte GUID, the full length and this chunk's offset, then the data.
+private const val EXTENDED_XMP_DATA_START = 35 + 32 + 4 + 4
 private const val HEAD_BYTES = 1024 * 1024
 
 private const val MARKER_PREFIX = 0xFF
@@ -25,9 +28,10 @@ private const val TEMPORARY = 0x01
  *
  * - The file's structure, which always wins: Samsung's trailer directory lists an embedded video (see
  *   [samsungTrailerHasVideo]), or a HEIC or AVIF has a video box (see [isoBoxesHaveVideo]).
- * - The XMP markers `GCamera:MotionPhoto`, `GCamera:MicroVideo`, `Camera:MotionPhoto` (value 1) or an item with the
- *   semantic `MotionPhoto`. In a JPEG they are read from the XMP segments of the header, the extended ones included;
- *   in a HEIC or AVIF the first megabyte is searched. XMP that says 0 and a file with no video is a still photo.
+ * - The XMP markers `GCamera:MotionPhoto`, `GCamera:MicroVideo`, `Camera:MotionPhoto` (value 1), an item with the
+ *   semantic `MotionPhoto` or a non-zero `MicroVideoOffset` (see [xmpSaysMotion]). In a JPEG they are read from the XMP
+ *   segments of the header, the extended ones included; in a HEIC or AVIF the first megabyte is searched. An
+ *   indicator of 0 is a still photo only when there is no item, offset or embedded video.
  *
  * Only headers, boxes and the directory are read, never the whole file. A file that cannot be read (other than being
  * cut short) counts as a motion photo, because uploading it unchanged is the safe side.
@@ -78,7 +82,12 @@ private fun collectXmp(
         if (length < 0) return
         if (marker == XMP_SEGMENT) {
             val text = String(ByteArray(length).also { input.readFully(it) }, Charsets.ISO_8859_1)
-            if (text.startsWith(XMP_HEADER) || text.startsWith(EXTENDED_XMP_HEADER)) xmp.append(text)
+            // Only the data is kept, so a marker split across two extended segments is found.
+            if (text.startsWith(XMP_HEADER)) {
+                xmp.append(text, XMP_HEADER.length, text.length)
+            } else if (text.startsWith(EXTENDED_XMP_HEADER) && text.length >= EXTENDED_XMP_DATA_START) {
+                xmp.append(text, EXTENDED_XMP_DATA_START, text.length)
+            }
         } else {
             input.skipFully(length)
         }

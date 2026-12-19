@@ -14,11 +14,12 @@ These rules hold for every preset:
 - **Motion photos are uploaded unchanged.** A motion photo is a JPEG, HEIC or AVIF with a short video inside;
   re-encoding would drop the video, and freeing space would then delete the only copy of it. The app finds
   the video from the file's structure: Samsung's trailer directory (read from the end of the file, or from
-  the `sefd` box of a HEIC) lists an embedded video, or a HEIC or AVIF has an `mpvd` or top-level `moov`
-  box (found by walking the top-level boxes; the image data is never read). It also reads the XMP markers
-  (`GCamera:MotionPhoto`, `GCamera:MicroVideo`, `Camera:MotionPhoto` set to 1, or a `MotionPhoto` item). A video
-  in the structure always wins; XMP that says 0 in a file with no video is a still photo and is optimised.
-  A file whose structure cannot be read is uploaded unchanged.
+  the `sefd` box of a HEIC) lists a video block, or a HEIC or AVIF has an `mpvd` or top-level `moov` box (the
+  box walk skips the image data). It also reads the XMP: `GCamera:MotionPhoto`, `GCamera:MicroVideo` or
+  `Camera:MotionPhoto` set to 1, a `MotionPhoto` container item, or a non-zero `MicroVideoOffset`; a HEIC or AVIF
+  has its first megabyte searched for them. A video in the structure, an item or an offset always wins over an
+  indicator of 0, which can be left in a file with a video appended. An indicator of 0 with no item, offset or
+  embedded video is a still photo and is optimised. A file whose structure cannot be read is uploaded unchanged.
 
 The target is a Galaxy S24 Ultra: 3120 x 1440 pixels at its highest setting, 2340 x 1080 as shipped.
 Bigger screens may look softer; that is accepted. Keep your originals somewhere else: Fotobunker holds

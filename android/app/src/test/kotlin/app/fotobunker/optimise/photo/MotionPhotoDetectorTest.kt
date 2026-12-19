@@ -133,8 +133,19 @@ class MotionPhotoDetectorTest {
     }
 
     @Test
-    fun `a MotionPhoto item with the indicator at 0 is not a motion photo`() {
-        assertFalse(detect(jpegWithXmp("GCamera:MotionPhoto=\"0\"><Item:Semantic>MotionPhoto</Item:Semantic></rdf:Description>")))
+    fun `a MotionPhoto item counts even when the indicator is 0 and a video is appended`() {
+        val itemXmp = "GCamera:MotionPhoto=\"0\"><Item:Semantic>MotionPhoto</Item:Semantic></rdf:Description>"
+        assertTrue(detect(jpeg(xmpSegment(xmp(itemXmp)), after = box("ftyp", "mp42".toByteArray()) + video)))
+    }
+
+    @Test
+    fun `a non-zero MicroVideoOffset counts even when MicroVideo is 0`() {
+        assertTrue(detect(jpeg(xmpSegment(xmp("GCamera:MicroVideo=\"0\" GCamera:MicroVideoOffset=\"123456\"/>")), after = video)))
+    }
+
+    @Test
+    fun `a zero MicroVideoOffset with MicroVideo at 0 is a still photo`() {
+        assertFalse(detect(jpegWithXmp("GCamera:MicroVideo=\"0\" GCamera:MicroVideoOffset=\"0\"/>")))
     }
 
     @Test
@@ -143,6 +154,38 @@ class MotionPhotoDetectorTest {
         val packet = "<rdf:Description GCamera:MotionPhoto=\"1\"/>".toByteArray()
         val extended = segment(0xE1, "http://ns.adobe.com/xmp/extension/\u0000".toByteArray() + guid + packet)
         assertTrue(detect(jpeg(xmpSegment(xmp("GCamera:Other=\"1\"/>")), extended)))
+    }
+
+    @Test
+    fun `a marker split across two extended XMP segments is detected`() {
+        fun extended(data: String) =
+            segment(
+                0xE1,
+                "http://ns.adobe.com/xmp/extension/\u0000".toByteArray() + ByteArray(40) + data.toByteArray(),
+            )
+        assertTrue(detect(jpeg(extended("<rdf:Description GCamera:MotionPh"), extended("oto=\"1\"/>"))))
+    }
+
+    @Test
+    fun `an XMP segment shorter than its header is skipped`() {
+        assertFalse(
+            detect(
+                jpeg(
+                    segment(0xE1, "http://ns.adobe.com/xmp/extension/\u0000".toByteArray() + ByteArray(10)),
+                    segment(0xE1, "http://ns".toByteArray()),
+                ),
+            ),
+        )
+    }
+
+    @Test(timeout = 20_000)
+    fun `a megabyte of word characters is searched in linear time`() {
+        val letters = ByteArray(1_048_000) { 'a'.code.toByte() }
+        assertFalse(detect(heicStart + box("mdat", letters), "image/heic"))
+        assertFalse(detect(jpeg(segment(0xE1, "http://ns.adobe.com/xap/1.0/\u0000".toByteArray() + letters.copyOf(60_000)))))
+        assertFalse(
+            detect(heicStart + box("mdat", ByteArray(1_000_000) { ' '.code.toByte() } + ":MotionPhoto".toByteArray()), "image/heic"),
+        )
     }
 
     @Test
@@ -190,6 +233,12 @@ class MotionPhotoDetectorTest {
     @Test
     fun `a Samsung trailer with only other blocks is not a motion photo`() {
         assertFalse(detect(jpeg(after = samsungTrailer(ByteArray(500), 0x0a01))))
+    }
+
+    @Test
+    fun `the auto play and surround shot video blocks are detected`() {
+        assertTrue(detect(jpeg(after = samsungTrailer(video, 0x0a33))))
+        assertTrue(detect(jpeg(after = samsungTrailer(video, 0x0201))))
     }
 
     @Test
