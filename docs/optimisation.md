@@ -45,8 +45,9 @@ The admin chooses which preset is the default the app offers; the server returns
 
 ## Why the phone does the work
 
-Transcoding runs on the phone, with its hardware HEVC encoder. The server needs no GPU and a Raspberry Pi
-or a small VPS is enough. The server's job worker makes small WebP thumbnails and previews with `sharp`,
+Transcoding runs on the phone, with its hardware HEVC encoder. The server needs no GPU. A Raspberry Pi
+or a small VPS is enough for videos and ordinary photos; HEIC and AVIF photos need more memory (see
+[HEIC and AVIF photos](#heic-and-avif-photos)). The server's job worker makes small WebP thumbnails and previews with `sharp`,
 and a poster frame for each video with `ffmpeg`; these sit in `cache/`. The server makes them again whenever one is missing, so `cache/` can be left out of
 backups.
 
@@ -67,9 +68,14 @@ other formats. The stored file is never changed.
   checked on what the file states and on what ffmpeg decodes, 2 minutes, one job at a time, one decoder thread
   per tile. `ffmpeg` shrinks the picture to the preview size before the server reads it, and the temporary
   file is removed in every case.
+- The server also makes stricter checks on the file's layout: at most 512 tiles in a grid, at most 640 items in
+  the file, one crop, one turn and one mirror per picture, and lists whose sizes must fit in the boxes that
+  hold them. HEVC tiles use the decoder settings in the file's header, which are checked against the pixel
+  limit; settings repeated inside the picture data are ignored.
 - Memory is the cost of decoding all tiles at once: measured with 512 px tiles, a 12 MP photo needs about
-  0.2 GB, a 50 MP photo 0.7 GB and a 108 MP photo 1.5 GB; 900 tiles of 320 px (92 MP) took 2.1 GB. Allow 3 GB for
-  a server that keeps photos near the limit. A larger photo fails and the library shows "No preview".
+  0.2 GB, a 50 MP photo 0.7 GB and a 108 MP photo 1.5 GB (ffmpeg reading a file with 640 items needs about
+  1 GB, too). Allow 2 GB of free memory for the server if your photos come near the limit; a small server can
+  still run it, as one job runs at a time. A larger photo fails and the library shows "No preview".
 - When the tiles, the orientation, the crop or the sizes can't be established, or the file is damaged, the job
   fails and the library shows "No preview" rather than a wrong picture.
 - AVIF photos are accepted by the server, so the app can upload them unchanged.
