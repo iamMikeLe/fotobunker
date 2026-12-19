@@ -22,4 +22,14 @@ describe("serializeError", () => {
       message: "bad input",
     });
   });
+
+  it("adds the cause of an error, to a limited depth", () => {
+    const root = Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
+    const failure = new Error("pool failed", { cause: new Error("middle", { cause: root }) });
+    expect(JSON.stringify(serializeError(failure))).toContain("ECONNREFUSED");
+    let deep: Error = new Error("bottom-marker");
+    for (let level = 0; level < 10; level += 1)
+      deep = new Error(`level ${String(level)}`, { cause: deep });
+    expect(JSON.stringify(serializeError(deep))).not.toContain("bottom-marker");
+  });
 });

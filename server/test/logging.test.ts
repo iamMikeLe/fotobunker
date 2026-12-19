@@ -1,7 +1,13 @@
-import { Writable } from "node:stream";
+import { readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { Readable, Writable } from "node:stream";
+import { fileURLToPath } from "node:url";
+import { DrizzleQueryError } from "drizzle-orm/errors";
 import { afterEach, describe, expect, it } from "vitest";
-import { users } from "../src/database/schema.sqlite.js";
 import { createTestApp, type TestApp } from "./helpers/app.js";
+import { startPhotoUpload } from "./helpers/tus.js";
+
+const sample = join(dirname(fileURLToPath(import.meta.url)), "../../samples/photo-sdr.jpg");
 
 let testApp: TestApp | undefined;
 
@@ -60,25 +66,47 @@ describe("logging", () => {
   it("keeps the values of a failed query out of the log", async () => {
     const { app, entries, lines } = await start();
     app.get("/api/v1/bad-insert", () => {
-      // "admin" exists already, so the unique username fails and the failed query holds the markers
-      if (app.database.dialect !== "sqlite") throw new Error("SQLite only");
-      app.database.db
-        .insert(users)
-        .values({
-          id: "id-marker",
-          username: "admin",
-          passwordHash: "hash-marker",
-          role: "user",
-          createdAt: new Date(),
-        })
-        .run();
+      throw new DrizzleQueryError("insert into users", ["param-marker"], new Error("it failed"));
     });
     const response = await app.inject({ method: "GET", url: "/api/v1/bad-insert" });
     expect(response.statusCode).toBe(500);
     expect(entries().find((entry) => entry.level >= errorLevel)?.err).toMatchObject({
-      message: expect.stringContaining("UNIQUE") as unknown,
+      message: "it failed",
     });
-    expect(lines.join("")).not.toContain("-marker");
+    expect(lines.join("")).not.toContain("marker");
+  });
+
+  it("logs a failure of the upload storage as an error", async () => {
+    const { app, entries } = await start();
+    app.storage.write = () => Promise.reject(new Error("disk full"));
+    const upload = await startPhotoUpload(
+      app,
+      await testApp!.adminAuthorization(),
+      await readFile(sample),
+    );
+    expect((await upload.finish()).statusCode).toBe(500);
+    expect(
+      entries().find((entry) => entry.level >= errorLevel && entry.msg === "upload request failed")
+        ?.err,
+    ).toMatchObject({ message: "disk full" });
+  });
+
+  it("logs a file stream that fails after the answer began, as a warning", async () => {
+    const { app, entries } = await start();
+    app.get("/api/v1/broken-stream", (_request, reply) =>
+      reply.send(
+        Readable.from(
+          (async function* () {
+            yield "first chunk";
+            await Promise.resolve();
+            throw new Error("read failed");
+          })(),
+        ),
+      ),
+    );
+    await app.inject({ method: "GET", url: "/api/v1/broken-stream" });
+    const warning = entries().find((entry) => entry.level === 40);
+    expect(warning?.err).toMatchObject({ message: "read failed" });
   });
 
   it("does not log 4xx answers as errors and logs no requests by default", async () => {

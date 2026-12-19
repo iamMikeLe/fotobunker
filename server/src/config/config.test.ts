@@ -100,4 +100,17 @@ describe("the admin account", () => {
     expect(loadConfig({ ...valid, LOG_LEVEL: "debug" }).logLevel).toBe("debug");
     expect(() => loadConfig({ ...valid, LOG_LEVEL: "loud" })).toThrow(/LOG_LEVEL/);
   });
+
+  it("does not repeat a bad PUBLIC_URL, which may hold a password", () => {
+    const thrown = (value: string) => {
+      try {
+        loadConfig({ PUBLIC_URL: value });
+      } catch (error) {
+        return String(error);
+      }
+      return "";
+    };
+    expect(thrown("https://user:secret-marker@photos.example.com")).not.toContain("secret-marker");
+    expect(thrown("secret-marker")).not.toContain("secret-marker");
+  });
 });
