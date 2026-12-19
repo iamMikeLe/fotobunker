@@ -8,9 +8,13 @@
 |---|---|
 | `feat/` | new user-visible behaviour |
 | `fix/` | bug fixes |
-| `chore/` | tooling, dependencies, refactors, test-only changes |
+| `chore/` | tooling and other maintenance |
 | `docs/` | documentation only |
 | `ci/` | pipeline and workflow changes |
+| `perf/` | performance improvements |
+| `refactor/` | restructuring with no change in behaviour |
+| `test/` | tests only |
+| `build/` | build system and dependency changes |
 
 - Lowercase kebab-case, about 50 characters at most.
 - Issue IDs are the backlog's `FB-<number>`, lowercase in branch names: `feat/fb-10-tus-uploads`.
