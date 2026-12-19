@@ -98,7 +98,7 @@ fun AdminScreen(
                     state.storage?.usedByUser?.get(user.id),
                     Instant.now(),
                     busy = user.id in state.busyUserIds,
-                    restoreFailed = user.id == state.restoreFailedId,
+                    restoreFailure = state.restoreFailure?.takeIf { it.id == user.id },
                     onRestore = onRestore,
                 )
             }

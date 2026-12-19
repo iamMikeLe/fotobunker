@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -25,6 +27,16 @@ import app.fotobunker.R
 import app.fotobunker.theme.FotobunkerTheme
 import java.time.Instant
 
+/** A text button in [color] that turns to the theme's disabled grey while it waits. */
+@Composable
+private fun actionColors(color: Color) =
+    ButtonDefaults.textButtonColors(
+        contentColor = color,
+        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA),
+    )
+
+private const val DISABLED_ALPHA = 0.38f
+
 /** The "Removed users" list: who is in the bin, how many days are left, and a way back. */
 @Composable
 internal fun RemovedUserCard(
@@ -32,7 +44,7 @@ internal fun RemovedUserCard(
     usedBytes: Long?,
     now: Instant,
     busy: Boolean,
-    restoreFailed: Boolean,
+    restoreFailure: RestoreFailure?,
     onRestore: (AdminUser) -> Unit,
 ) {
     val context = LocalContext.current
@@ -59,16 +71,21 @@ internal fun RemovedUserCard(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (restoreFailed) {
+        if (restoreFailure != null) {
             Text(
-                stringResource(R.string.admin_restore_failed),
+                stringResource(if (restoreFailure.overdue) R.string.admin_restore_failed else R.string.admin_restore_failed_offline),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
         }
         if (days > 0) {
-            TextButton(onClick = { onRestore(user) }, Modifier.heightIn(min = 48.dp), enabled = !busy) {
-                Text(stringResource(R.string.admin_restore), color = FotobunkerTheme.colors.accent)
+            TextButton(
+                onClick = { onRestore(user) },
+                Modifier.heightIn(min = 48.dp),
+                enabled = !busy,
+                colors = actionColors(FotobunkerTheme.colors.accent),
+            ) {
+                Text(stringResource(R.string.admin_restore))
             }
         } else {
             Text(
@@ -91,7 +108,7 @@ fun RemoveUserDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.admin_remove_user_title, username)) },
+        title = { Text(stringResource(R.string.admin_remove_user_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.admin_remove_user_body, username))
@@ -99,8 +116,13 @@ fun RemoveUserDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm, Modifier.heightIn(min = 48.dp), enabled = !busy) {
-                Text(stringResource(R.string.admin_remove_user), color = MaterialTheme.colorScheme.error)
+            TextButton(
+                onClick = onConfirm,
+                Modifier.heightIn(min = 48.dp),
+                enabled = !busy,
+                colors = actionColors(MaterialTheme.colorScheme.error),
+            ) {
+                Text(stringResource(R.string.admin_remove_user))
             }
         },
         dismissButton = {

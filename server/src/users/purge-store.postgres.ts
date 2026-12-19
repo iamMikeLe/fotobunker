@@ -14,11 +14,10 @@ export function createPostgresPurgeStore(db: NodePgDatabase): PurgeStore {
 
   return {
     listDue: async (cutoff) => {
-      const rows = await db
-        .select({ id: users.id })
+      return db
+        .select({ id: users.id, username: users.username })
         .from(users)
         .where(and(isNotNull(users.removedAt), lte(users.removedAt, cutoff)));
-      return rows.map((row) => row.id);
     },
     claim: async (id, cutoff, now) => {
       const claimedRows = await db

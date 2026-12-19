@@ -1,4 +1,3 @@
-import { dirname } from "node:path/posix";
 import { cacheKeys } from "../processing/media-jobs.js";
 import type { Storage } from "../storage/storage.js";
 import { binCutoff } from "./removal.js";
@@ -31,17 +30,48 @@ async function deleteFiles(storage: Storage, item: { id: string; path: string })
   await storage.delete(keys.preview);
 }
 
+const maximumFolderDepth = 6;
+
+/**
+ * Removes the empty folders below `key`, deepest first, and `key` itself if it ends up empty. Only
+ * `rmdir`: a file keeps its folder, a symlink is not followed, and nothing outside the tree is
+ * touched. Resolves to false when `shouldStop` ended it.
+ */
+async function removeEmptyTree(
+  storage: Storage,
+  key: string,
+  report: (error: unknown) => void,
+  shouldStop: (() => boolean) | undefined,
+  depth = 0,
+): Promise<boolean> {
+  if (shouldStop?.()) return false;
+  if (depth < maximumFolderDepth) {
+    for (const name of (await storage.listFolders?.(key).catch(() => [])) ?? []) {
+      if (!(await removeEmptyTree(storage, `${key}/${name}`, report, shouldStop, depth + 1))) {
+        return false;
+      }
+    }
+  }
+  if (shouldStop?.()) return false;
+  await storage.removeEmptyFolder?.(key).catch(report);
+  return true;
+}
+
 /**
  * Deletes one user whose 30 days are over, in steps that can be repeated after any failure. The
  * files of a batch go before its rows, so a crash leaves a row without its file and never a file
  * without its row; deleting a file that is already gone is not an error. A file that cannot be
  * deleted keeps its row and the user row, and the other files go on. After the rows, the cache
  * files are deleted once more: a thumbnail job that was writing meanwhile may have put them back.
- * The empty folders go last, before the user row, so a new user with the same name cannot appear
- * while they are removed. The user row goes last, and only when no media row is left. Paths come
+ * Each item's cache folder goes with its files; the person's library folders go last, found on
+ * disk, before the user row, so a new user with the same name cannot appear while they are
+ * removed. The user row goes last, and only when no media row is left. Paths come
  * from the rows and ids, never from a name. Resolves to false when it stopped or something is left.
  */
-async function purgeUser(options: PurgeOptions, id: string): Promise<boolean> {
+async function purgeUser(
+  options: PurgeOptions,
+  { id, username }: { id: string; username: string },
+): Promise<boolean> {
   const { store, storage, removeUploads, now, onFailed, shouldStop } = options;
   if (!(await store.claim(id, binCutoff(now), now))) return false;
   await store.deleteSessions(id);
@@ -50,7 +80,6 @@ async function purgeUser(options: PurgeOptions, id: string): Promise<boolean> {
     onFailed(id, codeOf(error));
   };
   const failed = new Set<string>();
-  const folders = new Set<string>();
   let firstCode: string | undefined;
   for (;;) {
     if (shouldStop?.()) return false;
@@ -78,12 +107,7 @@ async function purgeUser(options: PurgeOptions, id: string): Promise<boolean> {
         const keys = cacheKeys(item.id);
         await storage.delete(keys.thumbnail).catch(report);
         await storage.delete(keys.preview).catch(report);
-        folders.add(`cache/${item.id}`);
-        // Month, year and the person's own folder, all taken from the path stored for the item.
-        for (let folder = dirname(item.path), depth = 0; depth < 3; depth += 1) {
-          folders.add(folder);
-          folder = dirname(folder);
-        }
+        await storage.removeEmptyFolder?.(`cache/${item.id}`).catch(report);
       }
     }
   }
@@ -92,11 +116,8 @@ async function purgeUser(options: PurgeOptions, id: string): Promise<boolean> {
     return false;
   }
   await store.deleteAlbums(id);
-  // Deepest first: a folder can only be removed once the ones inside it are.
-  const ordered = [...folders].sort((first, second) => second.length - first.length);
-  for (const folder of ordered) {
-    await storage.removeEmptyFolder?.(folder).catch(report);
-  }
+  // The person's own folders, from what is on disk, so those of an interrupted run go too.
+  if (!(await removeEmptyTree(storage, `library/${username}`, report, shouldStop))) return false;
   return store.deleteUser(id);
 }
 
@@ -106,12 +127,12 @@ async function purgeUser(options: PurgeOptions, id: string): Promise<boolean> {
  */
 export async function purgeRemovedUsers(options: PurgeOptions): Promise<number> {
   let deleted = 0;
-  for (const id of await options.store.listDue(binCutoff(options.now))) {
+  for (const user of await options.store.listDue(binCutoff(options.now))) {
     if (options.shouldStop?.()) break;
     try {
-      if (await purgeUser(options, id)) deleted += 1;
+      if (await purgeUser(options, user)) deleted += 1;
     } catch (error) {
-      options.onFailed(id, codeOf(error));
+      options.onFailed(user.id, codeOf(error));
     }
   }
   return deleted;
@@ -119,8 +140,8 @@ export async function purgeRemovedUsers(options: PurgeOptions): Promise<number> 
 
 /**
  * Runs `purgeRemovedUsers` now and then every hour; a run that is still going is not started
- * twice. Returns a function that stops it: a run in progress ends at its next item, and the next
- * start continues.
+ * twice. Returns a function that stops it: a run in progress ends at its next item or folder, and
+ * the next start continues.
  */
 export function startPurgeSweep(
   options: Omit<PurgeOptions, "now" | "shouldStop">,

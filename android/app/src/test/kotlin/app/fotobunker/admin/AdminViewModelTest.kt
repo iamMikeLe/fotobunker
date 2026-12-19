@@ -20,6 +20,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -179,12 +180,58 @@ class AdminViewModelTest {
                 }
 
             viewModel.restoreUser(UUID.fromString(userId))
-            val state = viewModel.await { it.restoreFailedId != null && it.busyUserIds.isEmpty() }
+            val state = viewModel.await { it.restoreFailure != null && it.busyUserIds.isEmpty() }
 
-            assertEquals(UUID.fromString(userId), state.restoreFailedId)
+            assertEquals(RestoreFailure(UUID.fromString(userId), overdue = true), state.restoreFailure)
             assertNull(state.problem)
             assertEquals(1, state.removedUsers.size)
             assertTrue(state.busyUserIds.isEmpty())
+        }
+
+    @Test
+    fun `a restore that does not get through is told at the card and at the top`() =
+        runTest {
+            removed += "sam"
+            val viewModel = AdminViewModel(repository)
+            viewModel.await { it.removedUsers.size == 1 && !it.isLoading }
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest) = MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START)
+                }
+
+            viewModel.restoreUser(UUID.fromString(userId))
+            val state = viewModel.await { it.restoreFailure != null && it.busyUserIds.isEmpty() }
+
+            assertEquals(false, state.restoreFailure?.overdue)
+            assertTrue(state.unreachable)
+        }
+
+    @Test
+    fun `the user stays busy until the list has been read again`() =
+        runTest {
+            val viewModel = AdminViewModel(repository)
+            viewModel.await { !it.isLoading }
+            val listings = AtomicInteger()
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse =
+                        when {
+                            request.method == "DELETE" -> MockResponse().setBody(userJson("sam"))
+                            request.path == "/api/v1/admin/users" ->
+                                MockResponse()
+                                    .setBody("""{"users":[]}""")
+                                    .setBodyDelay(400, TimeUnit.MILLISECONDS)
+                                    .also { listings.incrementAndGet() }
+                            else -> MockResponse().setBody("""{"totalUsedBytes":1,"freeBytes":9,"users":[]}""")
+                        }
+                }
+
+            viewModel.removeUser(UUID.fromString(userId)) {}
+            viewModel.await { listings.get() == 1 }
+
+            // The removal has been answered and the list is still on its way: the user is still busy.
+            assertTrue(UUID.fromString(userId) in viewModel.state.value.busyUserIds)
+            viewModel.await { it.busyUserIds.isEmpty() }
         }
 
     @Test

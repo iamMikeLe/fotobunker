@@ -1,4 +1,5 @@
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
@@ -156,6 +157,69 @@ describeOnEachDatabase("the final deletion in detail", (open) => {
     expect(await exists(join(root, "cache", bos.id))).toBe(true);
   });
 
+  it("skips more than a batch of undeletable files and still deletes every other one", async () => {
+    const { app, ana, remove } = await setup(open);
+    const items = [];
+    for (let index = 0; index < 130; index += 1) items.push(await seedMedia(app, ana));
+    await remove(ana);
+    const stuck = new Set(items.slice(0, 105).map((item) => item.path));
+    const original = app.storage.delete.bind(app.storage);
+    app.storage.delete = (key) =>
+      stuck.has(key)
+        ? Promise.reject(Object.assign(new Error("no"), { code: "EIO" }))
+        : original(key);
+    const rows = createLibraryStore(app.database);
+
+    expect(await purgeAt(app, after(31))).toBe(0);
+
+    const left = (await rows.listTimeline(ana.id, { limit: 500 })).map((row) => row.path);
+    expect(left.sort()).toEqual([...stuck].sort());
+    app.storage.delete = original;
+    expect(await purgeAt(app, after(31))).toBe(1);
+    expect(await rows.listTimeline(ana.id, { limit: 500 })).toEqual([]);
+  });
+
+  it("stops while removing the folders, keeps the user, and the next run finishes", async () => {
+    const { app, ana, remove } = await setup(open);
+    const library = await fillLibrary(app, ana, "a".repeat(32));
+    await remove(ana);
+    const root = app.config.dataDirectory;
+    let stopNow = false;
+    const original = app.storage.removeEmptyFolder?.bind(app.storage);
+    app.storage.removeEmptyFolder = async (key) => {
+      await original?.(key);
+      // The first library folder is where the run is told to stop.
+      if (key.startsWith("library/")) stopNow = true;
+    };
+
+    expect(await purgeAt(app, after(31), { shouldStop: () => stopNow })).toBe(0);
+
+    expect((await whatIsLeft(app, ana, library)).userExists).toBe(true);
+    app.storage.removeEmptyFolder = original;
+    expect(await purgeAt(app, after(31))).toBe(1);
+    expect(await whatIsLeft(app, ana, library)).toMatchObject({ files: [], userExists: false });
+    expect(await exists(join(root, "library", "ana"))).toBe(false);
+    for (const item of library.items)
+      expect(await exists(join(root, "cache", item.id))).toBe(false);
+  });
+
+  it("removes folders left by an earlier run, and never follows a link out of the person's folder", async () => {
+    const { app, ana, remove } = await setup(open);
+    await remove(ana);
+    const root = app.config.dataDirectory;
+    await mkdir(join(root, "library", "ana", "2019", "07"), { recursive: true });
+    const outside = await mkdtemp(join(tmpdir(), "fotobunker-outside-"));
+    await mkdir(join(outside, "empty"));
+    await symlink(outside, join(root, "library", "ana", "link"));
+
+    await purgeAt(app, after(31));
+
+    expect(await exists(join(root, "library", "ana", "2019"))).toBe(false);
+    expect(await exists(join(outside, "empty"))).toBe(true);
+    expect(await exists(outside)).toBe(true);
+    await rm(outside, { recursive: true, force: true });
+  });
+
   it("ends in the same state when two runs overlap", async () => {
     const { app, ana, bo, remove } = await setup(open);
     const anas = await fillLibrary(app, ana, "a".repeat(32));
@@ -262,10 +326,16 @@ describeOnEachDatabase("restoring a user in detail", (open) => {
 describe("the sweep and the jobs", () => {
   it("stops a long run when the server shuts down", async () => {
     const store: PurgeStore = {
-      listDue: () => Promise.resolve(["user"]),
+      listDue: () => Promise.resolve([{ id: "user", username: "user" }]),
       claim: () => Promise.resolve(true),
       deleteSessions: () => Promise.resolve(),
-      listMedia: () => Promise.resolve([{ id: "item", path: "library/user/2026/01/item.bin" }]),
+      // Yields to the event loop, so a missing stop flag makes the test fail on its timer instead of hanging.
+      listMedia: () =>
+        new Promise((resolve) => {
+          setImmediate(() => {
+            resolve([{ id: "item", path: "library/user/2026/01/item.bin" }]);
+          });
+        }),
       deleteMedia: () => Promise.resolve(),
       deleteAlbums: () => Promise.resolve(),
       deleteUser: () => Promise.resolve(true),

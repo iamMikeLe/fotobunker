@@ -8,8 +8,8 @@ import { createSqlitePurgeStore } from "./purge-store.sqlite.js";
  * removed and claimed, so a restored user or another user can never lose anything through them.
  */
 export interface PurgeStore {
-  /** The ids of the users removed at or before `cutoff`, whether or not their deletion has started. */
-  listDue: (cutoff: Date) => Promise<string[]>;
+  /** The users removed at or before `cutoff`, whether or not their deletion has started. */
+  listDue: (cutoff: Date) => Promise<{ id: string; username: string }[]>;
   /**
    * Starts (or confirms) the user's final deletion. From then on the user cannot be restored. False
    * when the user was restored, is gone, or was removed after `cutoff`.

@@ -35,9 +35,15 @@ data class AdminUiState(
     /** Users with a remove or restore request on its way; their buttons wait. */
     val busyUserIds: Set<UUID> = emptySet(),
     /** The removed user whose last restore failed, so the message sits at their card. */
-    val restoreFailedId: UUID? = null,
+    val restoreFailure: RestoreFailure? = null,
     /** The signed-in admin, who cannot remove their own account. */
     val currentUserId: UUID? = null,
+)
+
+/** A restore that did not work: [overdue] when the server refused it (the 30 days may be over), else the request did not get through. */
+data class RestoreFailure(
+    val id: UUID,
+    val overdue: Boolean,
 )
 
 @HiltViewModel
@@ -55,7 +61,12 @@ class AdminViewModel
 
         fun refresh() {
             mutableState.update { it.copy(isLoading = true) }
-            viewModelScope.launch {
+            viewModelScope.launch { load() }
+        }
+
+        private suspend fun load() {
+            mutableState.update { it.copy(isLoading = true) }
+            run {
                 try {
                     val users = repository.users()
                     val currentUserId = repository.currentUserId()
@@ -125,7 +136,7 @@ class AdminViewModel
         }
 
         fun dismissProblem() {
-            mutableState.update { it.copy(problem = null, unreachable = false, restoreFailedId = null) }
+            mutableState.update { it.copy(problem = null, unreachable = false, restoreFailure = null) }
         }
 
         private fun change(
@@ -151,16 +162,20 @@ class AdminViewModel
             request: suspend () -> Unit,
         ) {
             if (id in mutableState.value.busyUserIds) return
-            mutableState.update { it.copy(busyUserIds = it.busyUserIds + id, restoreFailedId = null) }
+            mutableState.update { it.copy(busyUserIds = it.busyUserIds + id, restoreFailure = null) }
             viewModelScope.launch {
                 try {
                     request()
                     onDone()
-                    refresh()
+                    // The user stays busy until the list is current, so a tap on a stale card sends nothing.
+                    load()
                 } catch (error: IOException) {
-                    // A refused restore is told at the user's card; anything else at the top.
-                    if (restore && (error as? AdminRequestException)?.problem == AdminProblem.CONFLICT) {
-                        mutableState.update { it.copy(restoreFailedId = id) }
+                    val request = error as? AdminRequestException
+                    if (restore && request?.problem != AdminProblem.ADMINS_ONLY) {
+                        // The message sits at the user's card; a lost connection is also told at the top.
+                        val overdue = request?.problem == AdminProblem.CONFLICT
+                        mutableState.update { it.copy(restoreFailure = RestoreFailure(id, overdue)) }
+                        if (!overdue) fail(error)
                     } else {
                         fail(error)
                     }

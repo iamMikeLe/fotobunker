@@ -16,11 +16,10 @@ export function createSqlitePurgeStore(db: BetterSQLite3Database): PurgeStore {
     listDue: (cutoff) =>
       Promise.resolve(
         db
-          .select({ id: users.id })
+          .select({ id: users.id, username: users.username })
           .from(users)
           .where(and(isNotNull(users.removedAt), lte(users.removedAt, cutoff)))
-          .all()
-          .map((row) => row.id),
+          .all(),
       ),
     claim: (id, cutoff, now) =>
       Promise.resolve(

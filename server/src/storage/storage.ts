@@ -34,6 +34,8 @@ export interface Storage {
    * folder that is missing or not empty is left alone without an error.
    */
   removeEmptyFolder?(key: string): Promise<void>;
+  /** The names of the folders directly inside the folder at the key; symlinks are not folders here, and a missing folder has none. */
+  listFolders?(key: string): Promise<string[]>;
   /**
    * Drivers whose files are on a local disk: the absolute path of an existing file, for tools that
    * need a seekable file (ffmpeg). Read it, never write it. Rejects when the key is not a file.
