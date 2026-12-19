@@ -137,13 +137,13 @@ class AdminViewModelTest {
             viewModel.removeUser(UUID.fromString(userId)) { done.complete(Unit) }
             withContext(Dispatchers.Default) { withTimeout(TIMEOUT_MILLIS) { done.await() } }
 
-            val inBin = viewModel.await { it.removedUsers.size == 1 && !it.isLoading }
+            val inBin = viewModel.await { it.removedUsers.size == 1 && !it.isLoading && it.busyUserIds.isEmpty() }
             assertTrue(inBin.users.isEmpty())
             assertEquals("sam", inBin.removedUsers.single().username)
 
             viewModel.restoreUser(UUID.fromString(userId))
 
-            val back = viewModel.await { it.users.size == 1 && !it.isLoading }
+            val back = viewModel.await { it.users.size == 1 && !it.isLoading && it.busyUserIds.isEmpty() }
             assertTrue(back.removedUsers.isEmpty())
         }
 
