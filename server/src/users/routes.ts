@@ -1,7 +1,9 @@
 import { adminErrors, ErrorResponse } from "../api/errors.js";
 import type { RoutePlugin } from "../api/plugin.js";
 import { IdParameters } from "../api/shared-schemas.js";
+import { signedInUser } from "../api/signed-in-user.js";
 import type { User as UserRow } from "../database/types.js";
+import { binRetentionMs } from "./removal.js";
 import { createUserService } from "./service.js";
 import { CreateUserBody, UpdateUserBody, User, UserList } from "./schemas.js";
 import { createUserStore } from "./store.js";
@@ -14,6 +16,10 @@ function toResponse(user: UserRow) {
     quotaBytes: user.quotaBytes,
     createdAt: user.createdAt.toISOString(),
     disabledAt: user.disabledAt?.toISOString() ?? null,
+    removedAt: user.removedAt?.toISOString() ?? null,
+    deletesAt: user.removedAt
+      ? new Date(user.removedAt.getTime() + binRetentionMs).toISOString()
+      : null,
   };
 }
 
@@ -66,6 +72,41 @@ export const userRoutes: RoutePlugin = (app, _options, done) => {
       },
     },
     async (request) => toResponse(await service.update(request.params.id, request.body)),
+  );
+
+  app.delete(
+    "/admin/users/:id",
+    {
+      config: { auth: "admin" },
+      schema: {
+        tags: ["users"],
+        operationId: "removeUser",
+        summary: "Remove a user (admin only)",
+        description:
+          "Signs the user out everywhere and moves them to the bin for 30 days; nothing is deleted yet. After that the user, their media, albums and uploads are deleted for good. You cannot remove yourself or the last active admin.",
+        params: IdParameters,
+        response: { 200: User, 404: ErrorResponse, 409: ErrorResponse, ...adminErrors },
+      },
+    },
+    async (request) =>
+      toResponse(await service.remove(request.params.id, signedInUser(request).id)),
+  );
+
+  app.post(
+    "/admin/users/:id/restore",
+    {
+      config: { auth: "admin" },
+      schema: {
+        tags: ["users"],
+        operationId: "restoreUser",
+        summary: "Restore a removed user (admin only)",
+        description:
+          "Within 30 days of the removal. Their media, albums and trash come back as they were; a user who was disabled before stays disabled.",
+        params: IdParameters,
+        response: { 200: User, 404: ErrorResponse, 409: ErrorResponse, ...adminErrors },
+      },
+    },
+    async (request) => toResponse(await service.restore(request.params.id)),
   );
   done();
 };

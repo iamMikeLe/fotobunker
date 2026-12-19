@@ -24,6 +24,10 @@ export const users = pgTable("users", {
   quotaBytes: bigint("quota_bytes", { mode: "number" }),
   createdAt: timestamp("created_at").notNull(),
   disabledAt: timestamp("disabled_at"),
+  /** When an admin removed the user; they are deleted for good 30 days later unless restored. */
+  removedAt: timestamp("removed_at"),
+  /** Set when the final deletion starts; from then on the user can no longer be restored. */
+  purgeStartedAt: timestamp("purge_started_at"),
 });
 
 export const sessions = pgTable(

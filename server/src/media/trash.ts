@@ -26,6 +26,9 @@ export async function purgeItem(
   await storage.delete(keys.thumbnail);
   await storage.delete(keys.preview);
   await library.purge(item.id, cutoff);
+  // A thumbnail job that was writing while the files went can have put them back: the row it checks is gone now.
+  await storage.delete(keys.thumbnail).catch(() => undefined);
+  await storage.delete(keys.preview).catch(() => undefined);
 }
 
 export interface PurgeOptions {

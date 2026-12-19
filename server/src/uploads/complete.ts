@@ -9,6 +9,7 @@ import type { MediaStore } from "../media/store.js";
 import { purgeItem, retainedSince } from "../media/trash.js";
 import { StoragePathError, buildMediaPath } from "../storage/paths.js";
 import type { Storage } from "../storage/storage.js";
+import { canAct } from "../users/removal.js";
 import type { UserStore } from "../users/store.js";
 import { detectFileType, fileTypeHeaderBytes } from "./file-type.js";
 import { photoLimitBytes as defaultPhotoLimitBytes } from "./limits.js";
@@ -99,7 +100,7 @@ async function fileUpload(dependencies: CompletionDependencies, upload: Upload):
   try {
     const raw = upload.metadata ?? {};
     const user = await userStore.findUserById(raw["user_id"] ?? "");
-    if (user === undefined || user.disabledAt !== null) {
+    if (user === undefined || !canAct(user)) {
       throw new UploadRejection(403, "forbidden", "This account cannot upload");
     }
     const metadata = parseUploadMetadata(raw);

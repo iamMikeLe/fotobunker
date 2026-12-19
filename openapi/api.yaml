@@ -75,6 +75,8 @@ components:
         - quotaBytes
         - createdAt
         - disabledAt
+        - removedAt
+        - deletesAt
       properties:
         id:
           type: string
@@ -99,6 +101,19 @@ components:
             - type: string
               format: date-time
             - type: "null"
+        removedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: When an admin removed the user; null for a user who is not in the bin
+        deletesAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: "null"
+          description: When the user and their files are deleted for good unless restored
+            first; null for a user who is not in the bin
     PresetName:
       anyOf:
         - type: string
@@ -694,6 +709,113 @@ paths:
                       format: int64
                     - type: "null"
               title: UpdateUserRequest
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: id
+          required: true
+          description: Identifier
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: removeUser
+      summary: Remove a user (admin only)
+      tags:
+        - users
+      description: Signs the user out everywhere and moves them to the bin for 30
+        days; nothing is deleted yet. After that the user, their media, albums
+        and uploads are deleted for good. You cannot remove yourself or the last
+        active admin.
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: id
+          required: true
+          description: Identifier
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/admin/users/{id}/restore:
+    post:
+      operationId: restoreUser
+      summary: Restore a removed user (admin only)
+      tags:
+        - users
+      description: Within 30 days of the removal. Their media, albums and trash come
+        back as they were; a user who was disabled before stays disabled.
       parameters:
         - schema:
             type: string
