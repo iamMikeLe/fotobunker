@@ -214,6 +214,17 @@ describe("tus uploads", { timeout: 60_000 }, () => {
     expect(await files("uploads")).toEqual([]);
   });
 
+  it("refuses JPEG bytes declared as a video with 415 and keeps nothing", async () => {
+    const { createUser, upload, metadataFor, rows, files } = await start();
+    const bytes = await readFile(sample);
+    const ana = await createUser("ana");
+    const { last } = await upload(ana, bytes, metadataFor(bytes, { kind: "video" }));
+    expect(last.statusCode).toBe(415);
+    expect(rows()).toHaveLength(0);
+    expect(await files("library")).toEqual([]);
+    expect(await files("uploads")).toEqual([]);
+  });
+
   it("refuses a declared size over the quota before taking data, and allows exactly the quota", async () => {
     const { createUser, create, metadataFor, upload, rows } = await start();
     const bytes = await readFile(sample);

@@ -62,6 +62,25 @@ async function runSample(sample: string, kind: "photo" | "video") {
   };
 }
 
+function runPhotoJob(
+  handlers: ReturnType<typeof createMediaHandlers>,
+  mediaId: string,
+  sourceKey: string,
+) {
+  return handlers["photo-derivatives"]?.(
+    {
+      id: mediaId,
+      type: "photo-derivatives",
+      payload: { mediaId, sourceKey },
+      status: "running",
+      attempts: 1,
+      runAfter: new Date(),
+      error: null,
+    },
+    new AbortController().signal,
+  );
+}
+
 // Tone mapping a 4K clip on a slow CI machine takes a few seconds
 describe("media jobs", { timeout: 60_000 }, () => {
   it("makes a thumbnail and a preview of a photo", async () => {
@@ -189,6 +208,80 @@ describe("media jobs", { timeout: 60_000 }, () => {
     await expect(run("good", "library/alice/good.jpg")).resolves.toBeUndefined();
     expect(await storage.stat("cache/garbage/thumb.webp")).toBeUndefined();
     expect(await storage.stat("cache/good/thumb.webp")).toBeDefined();
+  });
+
+  it("fails an image with an AVIF or HEIF structure, and the next job still works", async () => {
+    const testApp = await startApp();
+    await mkdir(join(testApp.dataDirectory, "library/alice"), { recursive: true });
+    const avif = await sharp({
+      create: { width: 16, height: 16, channels: 3, background: "#336699" },
+    })
+      .avif()
+      .toBuffer();
+    avif.write("mif1", 8, "latin1"); // the brand the type check lets through as a photo
+    await writeFile(join(testApp.dataDirectory, "library/alice/odd.heic"), avif);
+    await copyFile(
+      join(samples, "photo-sdr.jpg"),
+      join(testApp.dataDirectory, "library/alice/ok.jpg"),
+    );
+    const storage = createLocalDiskStorage(testApp.dataDirectory);
+    const handlers = createMediaHandlers(storage, join(testApp.dataDirectory, "cache/.tmp"));
+    await expect(runPhotoJob(handlers, "odd", "library/alice/odd.heic")).rejects.toThrow();
+    await expect(runPhotoJob(handlers, "ok", "library/alice/ok.jpg")).resolves.toBeUndefined();
+    expect(await storage.stat("cache/odd/thumb.webp")).toBeUndefined();
+  });
+
+  it("refuses an image with more pixels than the limit", async () => {
+    const testApp = await startApp();
+    await mkdir(join(testApp.dataDirectory, "library/alice"), { recursive: true });
+    const huge = await sharp({
+      create: { width: 16383, height: 16384, channels: 3, background: "#000000" },
+    })
+      .png({ compressionLevel: 9 })
+      .toBuffer();
+    await writeFile(join(testApp.dataDirectory, "library/alice/huge.png"), huge);
+    const storage = createLocalDiskStorage(testApp.dataDirectory);
+    const handlers = createMediaHandlers(storage, join(testApp.dataDirectory, "cache/.tmp"));
+    await expect(runPhotoJob(handlers, "huge", "library/alice/huge.png")).rejects.toThrow(/pixel/i);
+  });
+
+  it("makes a photo thumbnail from the local path without reading the stream", async () => {
+    const testApp = await startApp();
+    await mkdir(join(testApp.dataDirectory, "library/alice"), { recursive: true });
+    await copyFile(
+      join(samples, "photo-sdr.jpg"),
+      join(testApp.dataDirectory, "library/alice/p.jpg"),
+    );
+    const disk = createLocalDiskStorage(testApp.dataDirectory);
+    const storage: Storage = {
+      ...disk,
+      write: (key, content) => disk.write(key, content),
+      read: () => Promise.reject(new Error("read must not be used")),
+      localPath: (key) => disk.localPath?.(key) ?? Promise.reject(new Error("no local path")),
+    };
+    const handlers = createMediaHandlers(storage, join(testApp.dataDirectory, "cache/.tmp"));
+    await expect(runPhotoJob(handlers, "p1", "library/alice/p.jpg")).resolves.toBeUndefined();
+    expect(await disk.stat("cache/p1/thumb.webp")).toBeDefined();
+  });
+
+  it("copies a photo below cache/.tmp when the storage has no local path, and cleans up", async () => {
+    const testApp = await startApp();
+    await mkdir(join(testApp.dataDirectory, "library/alice"), { recursive: true });
+    await copyFile(
+      join(samples, "photo-sdr.jpg"),
+      join(testApp.dataDirectory, "library/alice/p.jpg"),
+    );
+    const disk = createLocalDiskStorage(testApp.dataDirectory);
+    const storage: Storage = {
+      write: (key, content) => disk.write(key, content),
+      read: (key, range) => disk.read(key, range),
+      stat: (key) => disk.stat(key),
+      delete: (key) => disk.delete(key),
+    };
+    const handlers = createMediaHandlers(storage, join(testApp.dataDirectory, "cache/.tmp"));
+    await expect(runPhotoJob(handlers, "p2", "library/alice/p.jpg")).resolves.toBeUndefined();
+    expect(await disk.stat("cache/p2/thumb.webp")).toBeDefined();
+    expect(await readdir(join(testApp.dataDirectory, "cache/.tmp"))).toEqual([]);
   });
 
   it("copies a video below cache/.tmp when the storage has no local path", async () => {
