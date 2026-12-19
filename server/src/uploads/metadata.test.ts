@@ -78,6 +78,26 @@ describe("parseUploadMetadata", () => {
     expect(() => parseUploadMetadata({ ...valid, timezone })).toThrow(HttpError);
   });
 
+  it("keeps the largest numbers the database columns hold", () => {
+    expect(
+      parseUploadMetadata({
+        ...valid,
+        width: "2147483647",
+        height: "2147483647",
+        duration_ms: "2147483647",
+        original_bytes: "999999999999999",
+        latitude: "-90",
+        longitude: "180",
+      }),
+    ).toMatchObject({
+      width: 2147483647,
+      height: 2147483647,
+      durationMs: 2147483647,
+      originalBytes: 999999999999999,
+      gps: { latitude: -90, longitude: 180 },
+    });
+  });
+
   it.each([
     ["a time without an offset", { taken_at: "2024-06-15T10:30:00" }],
     ["a bad checksum", { sha256: "xyz" }],
@@ -87,6 +107,11 @@ describe("parseUploadMetadata", () => {
     ["a missing width", { width: undefined }],
     ["only one GPS coordinate", { latitude: "1" }],
     ["a latitude out of range", { latitude: "91", longitude: "0" }],
+    ["a longitude out of range", { latitude: "0", longitude: "180.5" }],
+    ["a width larger than its column", { width: "2147483648" }],
+    ["a height larger than its column", { height: "2147483648" }],
+    ["a duration larger than its column", { duration_ms: "2147483648" }],
+    ["an original size with too many digits", { original_bytes: "1000000000000000" }],
   ])("refuses %s with a 400", (_name, change) => {
     const raw: Record<string, string | null | undefined> = { ...valid, ...change };
     const clean = Object.fromEntries(
