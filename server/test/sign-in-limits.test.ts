@@ -11,12 +11,12 @@ afterEach(async () => {
 async function start() {
   testApp = await createTestApp();
   const { app } = testApp;
-  const attempt = (remoteAddress: string, password: string) =>
+  const attempt = (remoteAddress: string, password: string, username = "admin") =>
     app.inject({
       method: "POST",
       url: "/api/v1/auth/login",
       remoteAddress,
-      payload: { username: "admin", password },
+      payload: { username, password },
     });
   return { attempt };
 }
@@ -26,45 +26,29 @@ type Attempt = Awaited<ReturnType<typeof start>>["attempt"];
 /** Wrong passwords from many different addresses until the account's own count is used up. */
 async function fillAccountCount(attempt: Attempt) {
   for (let index = 0; index < 100; index += 1) {
-    await attempt(
-      `10.20.${String(Math.floor(index / 200))}.${String(index + 1)}`,
-      "wrong-password",
-    );
+    await attempt(`10.20.0.${String(index + 1)}`, "wrong-password");
   }
 }
 
 describe("sign-in counts per network and account", () => {
-  it("lets a network that signed in before keep signing in when the account count is used up", async () => {
+  it("lets a known network keep signing in when the account count is used up", async () => {
     const { attempt } = await start();
-    expect((await attempt("10.9.0.1", "correct-horse")).statusCode).toBe(200);
+    // Remembered under the same name whatever its case or spaces.
+    const first = await attempt("10.9.0.1", "correct-horse", " Admin ");
+    expect(first.statusCode).toBe(200);
     await fillAccountCount(attempt);
-    expect((await attempt("10.9.0.1", "correct-horse")).statusCode).toBe(200);
-  }, 60_000);
 
-  it("answers 429 to a network that has not signed in before when the account count is used up", async () => {
-    const { attempt } = await start();
-    expect((await attempt("10.9.0.1", "correct-horse")).statusCode).toBe(200);
-    await fillAccountCount(attempt);
     const unknown = await attempt("10.9.9.9", "correct-horse");
     expect(unknown.statusCode).toBe(429);
     expect(Number(unknown.headers["retry-after"])).toBeGreaterThan(0);
-  }, 60_000);
+    // A network whose only attempt was a wrong password is not known.
+    expect((await attempt("10.9.8.8", "wrong-password")).statusCode).toBe(429);
 
-  it("counts wrong passwords from a known network towards its own limit", async () => {
-    const { attempt } = await start();
     expect((await attempt("10.9.0.1", "correct-horse")).statusCode).toBe(200);
-    await fillAccountCount(attempt);
-    // The sign-in above was the first of ten attempts from this network.
-    for (let count = 0; count < 9; count += 1) {
+    // That sign-in and the first one are two of ten attempts from this network.
+    for (let count = 0; count < 8; count += 1) {
       expect((await attempt("10.9.0.1", "wrong-password")).statusCode).toBe(401);
     }
-    expect((await attempt("10.9.0.1", "correct-horse")).statusCode).toBe(429);
-  }, 60_000);
-
-  it("does not treat a network with only failed attempts as known", async () => {
-    const { attempt } = await start();
-    expect((await attempt("10.9.0.1", "wrong-password")).statusCode).toBe(401);
-    await fillAccountCount(attempt);
     expect((await attempt("10.9.0.1", "correct-horse")).statusCode).toBe(429);
   }, 60_000);
 

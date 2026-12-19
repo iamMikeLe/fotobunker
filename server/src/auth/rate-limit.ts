@@ -1,7 +1,7 @@
-import rateLimit from "@fastify/rate-limit";
+import rateLimit, { normalizeIP } from "@fastify/rate-limit";
 import type { FastifyInstance, FastifyRequest, preHandlerAsyncHookHandler } from "fastify";
 import { HttpError } from "../api/errors.js";
-import { createKnownNetworks, networkOf } from "./known-networks.js";
+import { createKnownNetworks } from "./known-networks.js";
 
 const timeWindow = "15 minutes";
 // The strict limit counts one account from one network; the looser ones stop guessing spread
@@ -28,7 +28,7 @@ function usernameOf(request: FastifyRequest): string {
 
 /**
  * Sets up rate limiting. `check` runs before the password is checked, so a correct password never
- * gets through while a limit is reached. Past a limit it answers 429 with `Retry-After`.
+ * gets through while a limit that applies to it is reached. Past a limit it answers 429 with `Retry-After`.
  * The known networks are kept in memory like the counts, so a restart clears both.
  */
 export async function loginRateLimit(app: FastifyInstance): Promise<LoginRateLimit> {
@@ -36,14 +36,14 @@ export async function loginRateLimit(app: FastifyInstance): Promise<LoginRateLim
   await app.register(rateLimit, { global: false, cache: 100_000 });
   const knownNetworks = createKnownNetworks();
   const isKnown = (request: FastifyRequest) =>
-    knownNetworks.has(usernameOf(request), networkOf(request.ip));
+    knownNetworks.has(usernameOf(request), normalizeIP(request.ip));
   const always = [
     // No key generator: the plugin's default key groups IPv6 addresses by subnet.
     app.createRateLimit({ max: attemptsPerAddress, timeWindow }),
     app.createRateLimit({
       max: attemptsPerUsernameAndAddress,
       timeWindow,
-      keyGenerator: (request) => `pair:${usernameOf(request)}:${networkOf(request.ip)}`,
+      keyGenerator: (request) => `pair:${usernameOf(request)}:${normalizeIP(request.ip)}`,
     }),
   ];
   const accountWide = app.createRateLimit({
@@ -70,7 +70,7 @@ export async function loginRateLimit(app: FastifyInstance): Promise<LoginRateLim
       for (const limiter of limiters) await limiter(request);
     },
     remember: (request) => {
-      knownNetworks.remember(usernameOf(request), networkOf(request.ip));
+      knownNetworks.remember(usernameOf(request), normalizeIP(request.ip));
     },
   };
 }

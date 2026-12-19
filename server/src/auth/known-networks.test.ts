@@ -1,24 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createKnownNetworks, networkOf } from "./known-networks.js";
-
-describe("networkOf", () => {
-  it("keeps IPv4 addresses as they are", () => {
-    expect(networkOf("203.0.113.7")).toBe("203.0.113.7");
-  });
-
-  it("groups IPv6 addresses by their /64 network", () => {
-    expect(networkOf("2001:db8:1:2::1")).toBe(networkOf("2001:db8:1:2:ffff::9"));
-    expect(networkOf("2001:db8:1:2::1")).not.toBe(networkOf("2001:db8:1:3::1"));
-  });
-
-  it("reads an IPv4-mapped IPv6 address as IPv4", () => {
-    expect(networkOf("::ffff:203.0.113.7")).toBe("203.0.113.7");
-  });
-});
+import { createKnownNetworks } from "./known-networks.js";
 
 describe("createKnownNetworks", () => {
   it("remembers a network for one account only", () => {
-    const known = createKnownNetworks({ limit: 10, lifetimeMs: 1000, now: () => 0 });
+    const known = createKnownNetworks({ now: () => 0 });
     known.remember("alice", "203.0.113.7");
     expect(known.has("alice", "203.0.113.7")).toBe(true);
     expect(known.has("bob", "203.0.113.7")).toBe(false);
@@ -27,7 +12,7 @@ describe("createKnownNetworks", () => {
 
   it("forgets a network after its lifetime, and renewing it extends the lifetime", () => {
     let time = 0;
-    const known = createKnownNetworks({ limit: 10, lifetimeMs: 1000, now: () => time });
+    const known = createKnownNetworks({ lifetimeMs: 1000, now: () => time });
     known.remember("alice", "a");
     known.remember("bob", "b");
     time = 600;
@@ -37,8 +22,25 @@ describe("createKnownNetworks", () => {
     expect(known.has("bob", "b")).toBe(true);
   });
 
-  it("drops the oldest entries past its size limit", () => {
-    const known = createKnownNetworks({ limit: 2, lifetimeMs: 1000, now: () => 0 });
+  it("remembers up to a set number of networks per account, oldest first out", () => {
+    const known = createKnownNetworks({ perAccount: 2, now: () => 0 });
+    known.remember("alice", "1");
+    known.remember("alice", "2");
+    known.remember("alice", "3");
+    expect(known.has("alice", "1")).toBe(false);
+    expect(known.has("alice", "2")).toBe(true);
+    expect(known.has("alice", "3")).toBe(true);
+  });
+
+  it("keeps another account's network when one account fills its share", () => {
+    const known = createKnownNetworks({ perAccount: 3, now: () => 0 });
+    known.remember("bob", "home");
+    for (let index = 0; index < 50; index += 1) known.remember("alice", `network-${String(index)}`);
+    expect(known.has("bob", "home")).toBe(true);
+  });
+
+  it("keeps to its total size", () => {
+    const known = createKnownNetworks({ limit: 2, now: () => 0 });
     known.remember("a", "1");
     known.remember("b", "1");
     known.remember("c", "1");
