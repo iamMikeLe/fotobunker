@@ -8,6 +8,7 @@ import { Value } from "typebox/value";
 import type { Job } from "../database/types.js";
 import { mediaIdPattern } from "../storage/paths.js";
 import type { Storage } from "../storage/storage.js";
+import { decodeHeif, isHeifFamily } from "./heic.js";
 import { makeDerivatives } from "./images.js";
 import type { JobHandler, JobQueue } from "./queue.js";
 import { grabPoster } from "./video.js";
@@ -70,9 +71,7 @@ export function createMediaHandlers(
       const { mediaId, sourceKey } = readPayload(job);
       if (!(await mediaExists(mediaId))) return;
       const { thumbnail, preview } = await withLocalFile(sourceKey, signal, async (path) =>
-        makeDerivatives(
-          kind === "photo" ? path : await grabPoster(path, temporaryDirectory, signal),
-        ),
+        makeDerivatives(await readPicture(kind, path, signal)),
       );
       const keys = cacheKeys(mediaId);
       await storage.write(keys.preview, Readable.from([preview]));
@@ -83,6 +82,11 @@ export function createMediaHandlers(
         await storage.delete(keys.thumbnail);
       }
     };
+  /** What sharp reads: the photo itself, or for a HEIC or AVIF photo or a video, a picture ffmpeg made of it. */
+  async function readPicture(kind: MediaKind, path: string, signal: AbortSignal) {
+    if (kind === "video") return grabPoster(path, temporaryDirectory, signal);
+    return (await isHeifFamily(path)) ? decodeHeif(path, temporaryDirectory, signal) : path;
+  }
   async function withLocalFile<Result>(
     sourceKey: string,
     signal: AbortSignal,

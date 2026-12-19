@@ -5,7 +5,9 @@ app needs an `https://` address in the release build, so set up the proxy before
 phone.
 
 You need Docker with the compose plugin, a domain name (the examples use `photos.example.com`) pointing
-at your server, and ports 80 and 443 open for the proxy.
+at your server, and ports 80 and 443 open for the proxy. Give the server at least 2 GB of free memory:
+large HEIC and AVIF photos need up to about 1.5 GB to make their thumbnails
+(see [optimisation.md](optimisation.md#heic-and-avif-photos)).
 
 ## 1. Get the files
 

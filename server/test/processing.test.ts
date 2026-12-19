@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { afterEach, describe, expect, it } from "vitest";
+import { makeDerivatives } from "../src/processing/images.js";
 import { createJobQueue } from "../src/processing/queue.js";
 import {
   createMediaHandlers,
@@ -210,7 +211,7 @@ describe("media jobs", { timeout: 60_000 }, () => {
     expect(await storage.stat("cache/good/thumb.webp")).toBeDefined();
   });
 
-  it("fails an image with an AVIF or HEIF structure, and the next job still works", async () => {
+  it("fails a cut-off AVIF or HEIF file, and the next job still works", async () => {
     const testApp = await startApp();
     await mkdir(join(testApp.dataDirectory, "library/alice"), { recursive: true });
     const avif = await sharp({
@@ -219,7 +220,8 @@ describe("media jobs", { timeout: 60_000 }, () => {
       .avif()
       .toBuffer();
     avif.write("mif1", 8, "latin1"); // the brand the type check lets through as a photo
-    await writeFile(join(testApp.dataDirectory, "library/alice/odd.heic"), avif);
+    // Whole files of these types are decoded by ffmpeg (test/heic.test.ts); this one is cut off.
+    await writeFile(join(testApp.dataDirectory, "library/alice/odd.heic"), avif.subarray(0, 100));
     await copyFile(
       join(samples, "photo-sdr.jpg"),
       join(testApp.dataDirectory, "library/alice/ok.jpg"),
@@ -229,6 +231,15 @@ describe("media jobs", { timeout: 60_000 }, () => {
     await expect(runPhotoJob(handlers, "odd", "library/alice/odd.heic")).rejects.toThrow();
     await expect(runPhotoJob(handlers, "ok", "library/alice/ok.jpg")).resolves.toBeUndefined();
     expect(await storage.stat("cache/odd/thumb.webp")).toBeUndefined();
+  });
+
+  it("does not let sharp decode a whole AVIF itself: only ffmpeg reads these formats", async () => {
+    const avif = await sharp({
+      create: { width: 16, height: 16, channels: 3, background: "#336699" },
+    })
+      .avif()
+      .toBuffer();
+    await expect(makeDerivatives(avif)).rejects.toThrow();
   });
 
   it("refuses an image with more pixels than the limit", async () => {
