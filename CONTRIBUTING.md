@@ -3,7 +3,9 @@
 ## Setup
 
 - Node 24 (`.nvmrc`), then `npm --prefix server ci`. `npm --prefix server run dev` starts a server on
-  `127.0.0.1:3000` with temporary data; sign in as `admin` with the password `development-password`.
+  `127.0.0.1:3000` with temporary data; sign in as `admin` with the password `development-password`
+  (only in the temporary folder; with your own `DATA_DIR` or `DATABASE_URL`, set `ADMIN_USERNAME` and
+  `ADMIN_PASSWORD` yourself).
 - JDK 21 and the Android SDK (platform 37.2) for the app. Open `android/` in Android Studio, or use
   `./gradlew -p android assembleDebug` (set `ANDROID_HOME` or add a `local.properties`, which is not
   committed).

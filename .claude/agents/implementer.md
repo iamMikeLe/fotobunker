@@ -25,8 +25,7 @@ quality gate is clean.
 
 - **Smallest diff that solves the issue.** No refactors or renames in passing.
 - **No speculative abstractions.** A helper stays inline until it has a second caller.
-- **Tests first for logic.** Write the failing test, then the code. Tests go where `CLAUDE.md` puts them (server unit tests next to the file, integration tests in
-  `server/test/`, Android tests under `src/test/`) and cover
+- **Tests first for logic.** Write the failing test, then the code. Tests go where the Tests section of `CLAUDE.md` puts them and cover
   the main path and at least one edge or failure case.
 - **Files under 300 lines of code.** Blank lines, comments and imports don't count. Split a source file by
   responsibility before it passes 300 (test and style files are exempt). If it

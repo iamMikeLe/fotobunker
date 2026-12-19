@@ -7,7 +7,7 @@ argument-hint: [version] (empty: proposed from the changes)
 
 Version: $ARGUMENTS (empty: propose one).
 
-Release scheme: semver, tags `vX.Y.Z`. The version lives in `server/package.json` (bumped with
+Release scheme: semver, tags `vX.Y.Z`. The version lives in `server/package.json` and `server/package-lock.json` (bumped together with
 `npm --prefix server version <new> --no-git-tag-version`). The Android version is not edited: the build
 takes `versionName` and `versionCode` from the tag. Breaking changes only on a
 major version.
@@ -52,7 +52,7 @@ Show the version, the notes and the "To check" list. Wait for `ok` or my edits.
 
 On `ok`:
 
-1. On a branch `chore/release-<version>` from `develop`, bump `server/package.json`, commit it in the repo's commit format, push, and open a PR against
+1. On a branch `chore/release-<version>` from `develop`, bump `server/package.json` and `server/package-lock.json`, commit it in the repo's commit format, push, and open a PR against
    `develop`. In the same commit, `CHANGELOG.md` moves the `## [Unreleased]` entries under
    `## [X.Y.Z] - YYYY-MM-DD` (the approved notes) and starts an empty `## [Unreleased]`; the release
    workflows publish that section. Wait for `Bumped` (my merge), then pull.

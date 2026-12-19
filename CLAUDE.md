@@ -9,9 +9,10 @@ architecture in `docs/technical-plan.md`; the version 1 task list in `docs/backl
 
 - `npm --prefix server ci` - install the server's dependencies (npm, Node 24)
 - `npm --prefix server run dev` - run the server locally on `127.0.0.1:3000` against a temporary data
-  folder (removed on exit); sign in as `admin` with the password `development-password`. Anything you set
-  in the environment (`PORT`, `HOST`, `DATA_DIR`, `PUBLIC_URL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`) wins;
-  with a `PUBLIC_URL` or `HOST` that is not local, no development admin is created
+  folder (removed on exit, so data is lost at each restart); sign in as `admin` with the password
+  `development-password`, an account that exists only in that temporary folder. Anything you set in the
+  environment (`PORT`, `HOST`, `PUBLIC_URL`) wins. To keep data, set your own `DATA_DIR` or
+  `DATABASE_URL` together with your own `ADMIN_USERNAME` and `ADMIN_PASSWORD` for the first start
 - `npm --prefix server run openapi:generate` - regenerate `openapi/api.yaml` from the TypeBox schemas
 - Server checks: `npm --prefix server run typecheck`, `run lint`, `run format:check`, `run openapi:check`
   (regenerates the spec and fails if `openapi/api.yaml` differs), `test`

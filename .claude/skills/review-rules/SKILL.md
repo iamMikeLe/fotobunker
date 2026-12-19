@@ -46,7 +46,7 @@ line. No general advice.
 
 ## Tests
 
-- **`test.new-code-tested`** - New source files with logic have a test where `CLAUDE.md` puts it (next to the file, in `server/test/` or under Android's `src/test/`) covering the main
+- **`test.new-code-tested`** - New source files with logic have a test where the Tests section of `CLAUDE.md` puts it, covering the main
   path and one edge or failure case. Barrel files and type-only files are exempt.
 - **`test.behaviour`** - Tests go through the public interface, not implementation details.
 - **`test.existing-not-broken`** - The change doesn't quietly invalidate existing tests (a removed test
