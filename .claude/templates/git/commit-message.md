@@ -4,7 +4,7 @@
 <type>: <description> [<ISSUE-ID>]
 ```
 
-- **Type**: `feat`, `fix`, `docs`, `chore` or `ci` (see `branch-naming.md`).
+- **Type**: `feat`, `fix`, `docs`, `chore`, `ci`, `perf`, `refactor`, `test` or `build` (see `branch-naming.md`).
 - **Description**: lowercase first word, no trailing period, at most 72 characters, describing the change at
   the feature level rather than listing files.
 - **Issue ID**: the backlog's `FB-<number>` in square brackets when there is one; left out otherwise.
