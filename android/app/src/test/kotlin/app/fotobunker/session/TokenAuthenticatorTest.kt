@@ -182,6 +182,7 @@ class TokenAuthenticatorTest {
                 "a proxy 401 with empty body" to MockResponse().setResponseCode(401),
                 "a 401 with another JSON shape" to MockResponse().setResponseCode(401).setBody("""{"error":"denied"}"""),
                 "a 401 with another code" to MockResponse().setResponseCode(401).setBody("""{"code":"denied","message":"No"}"""),
+                "a 401 with the code but no message" to MockResponse().setResponseCode(401).setBody("""{"code":"unauthorized"}"""),
                 "a 401 with a JSON array" to MockResponse().setResponseCode(401).setBody("[]"),
                 "a proxy 403" to MockResponse().setResponseCode(403).setBody("<html>blocked</html>"),
                 "a 403 with the error shape" to MockResponse().setResponseCode(403).setBody(SERVER_REFUSAL),

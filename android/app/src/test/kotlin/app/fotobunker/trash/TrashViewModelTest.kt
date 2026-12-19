@@ -99,4 +99,16 @@ class TrashViewModelTest {
             await { id in it.restoredIds }
             assertFalse(viewModel.state.value.restoreFailed)
         }
+
+    @Test
+    fun `a restore answered with something that is not Fotobunker JSON says the restore failed`() =
+        runTest {
+            server.enqueue(MockResponse().setBody("<html>sign in to the network</html>"))
+
+            viewModel.restore(id)
+            await { it.restoreFailed }
+
+            assertEquals(emptySet<String>(), viewModel.state.value.restoredIds)
+            assertEquals(0, refresh.version.value)
+        }
 }

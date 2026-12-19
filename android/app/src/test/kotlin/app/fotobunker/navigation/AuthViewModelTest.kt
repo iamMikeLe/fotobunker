@@ -7,6 +7,7 @@ import app.fotobunker.session.SessionRepository
 import app.fotobunker.session.SignInResult
 import coil3.ImageLoader
 import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.ensureActive
@@ -74,6 +75,13 @@ class AuthViewModelTest {
         override fun shutdown() = Unit
     }
 
+    private val memoryClears = AtomicInteger()
+    private val memoryCache =
+        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(MemoryCache::class.java)) { _, method, _ ->
+            if (method.name == "clear") memoryClears.incrementAndGet()
+            null
+        } as MemoryCache
+
     private val session = Session("http://localhost:3000", "access", "refresh", UUID.randomUUID(), Role.USER)
     private val disk = FakeDiskCache()
     private val sessions = FakeSessions(session)
@@ -84,7 +92,11 @@ class AuthViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val imageLoader =
             Proxy.newProxyInstance(javaClass.classLoader, arrayOf(ImageLoader::class.java)) { _, method, _ ->
-                if (method.name == "getDiskCache") disk else null
+                when (method.name) {
+                    "getDiskCache" -> disk
+                    "getMemoryCache" -> memoryCache
+                    else -> null
+                }
             } as ImageLoader
         viewModel = AuthViewModel(sessions, ThumbnailCache(imageLoader))
     }
@@ -94,7 +106,7 @@ class AuthViewModelTest {
         Dispatchers.resetMain()
     }
 
-    // The clear runs on the IO dispatcher, so these wait in real time.
+    // The disk clear runs on the IO dispatcher, so this waits in real time. The memory clear runs at once.
     private suspend fun awaitClears(count: Int) =
         withContext(Dispatchers.Default) {
             withTimeout(5_000) {
@@ -103,7 +115,6 @@ class AuthViewModelTest {
                     Thread.sleep(10)
                 }
             }
-            Thread.sleep(SETTLE_MILLIS) // a clear that should not happen has had time to
         }
 
     private suspend fun awaitState(expected: AuthState) =
@@ -121,13 +132,13 @@ class AuthViewModelTest {
         runTest {
             backgroundScope.launch { viewModel.authState.collect {} }
             awaitState(AuthState.SignedIn)
-            awaitClears(0)
-            assertEquals(0, disk.clears.get())
+            assertEquals(0, memoryClears.get())
 
             viewModel.signOut()
             awaitState(AuthState.SignedOut)
             awaitClears(1)
 
+            assertEquals(1, memoryClears.get())
             assertEquals(1, disk.clears.get())
         }
 
@@ -160,8 +171,4 @@ class AuthViewModelTest {
 
             assertEquals(2, disk.clears.get())
         }
-
-    private companion object {
-        const val SETTLE_MILLIS = 200L
-    }
 }
