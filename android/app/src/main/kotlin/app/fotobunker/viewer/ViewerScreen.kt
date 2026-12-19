@@ -10,14 +10,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,7 +69,7 @@ fun ViewerScreen(
             var shownIndex by rememberSaveable { mutableStateOf<Int?>(null) }
             val placement = rememberPlacement(shownId, shownIndex, items, onClose)
             if (placement is Placement.Failed) {
-                ErrorState(items::retry, Modifier.align(Alignment.Center), R.string.viewer_unavailable)
+                ErrorState(items::retry, Modifier.align(Alignment.Center), R.string.library_error_title)
             } else if (placement !is Placement.Found || state.serverAddress == null) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center), color = colors.accentOnDark)
             } else {
@@ -110,17 +109,20 @@ private fun ViewerContent(
     onDelete: (String) -> Unit,
     onDismissDeleteFailure: () -> Unit,
     onClose: () -> Unit,
-) = key(startIndex) {
-    // a different start position builds a new pager, so a stale saved page is not restored over it
-    val pagerState = rememberPagerState(initialPage = startIndex) { items.itemCount }
+) {
+    // Not saved: the place comes back from the id and position the screen saves (see ViewerScreen), so a rotation cannot restore a stale page.
+    val pagerState = remember { PagerState(startIndex) { items.itemCount } }
     val scope = rememberCoroutineScope()
     var zoomed by remember { mutableStateOf(false) }
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    // The photo the delete dialog was opened for; the dialog is only there while that photo is the one on screen.
+    var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     // The page index can briefly be past the end right after a delete, so read it without throwing.
     val current = items.itemSnapshotList.getOrNull(pagerState.currentPage)
     LaunchedEffect(current?.id, pagerState.currentPage) { current?.let { onShown(it.id, pagerState.currentPage) } }
+    val confirmId = deleteId?.takeIf { it == current?.id }
+    LaunchedEffect(confirmId, deleteId) { if (deleteId != null && confirmId == null) deleteId = null }
     val failedMessage = stringResource(R.string.viewer_delete_failed)
     LaunchedEffect(state.deleteFailed) {
         if (state.deleteFailed != null) {
@@ -160,32 +162,25 @@ private fun ViewerContent(
                     }
                 }
             }
-            // A page that did not load: the photo on screen stays, with the error and a retry over its bottom edge.
-            if (loadFailed(items.loadState.refresh, items.loadState.append)) {
-                ErrorState(
-                    items::retry,
-                    Modifier.align(Alignment.BottomCenter).background(FotobunkerTheme.colors.scrim),
-                    R.string.viewer_unavailable,
-                    compact = true,
-                )
-            }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
+        // A page that did not load: the photo on screen stays, with the error and a retry between it and the buttons.
+        if (loadFailed(items.loadState.refresh, items.loadState.append)) LoadErrorBar(items::retry)
         if (showInfo && info != null) InfoPanel(info, Modifier.padding(horizontal = 16.dp).padding(top = 12.dp))
         ActionBar(
             showInfo = showInfo,
             canDelete = current != null && !state.deleting,
             onToggleInfo = { showInfo = !showInfo },
-            onDelete = { confirmDelete = true },
+            onDelete = { deleteId = current?.id },
         )
     }
-    if (confirmDelete && current != null) {
+    if (confirmId != null) {
         ConfirmDelete(
             onConfirm = {
-                confirmDelete = false
-                onDelete(current.id)
+                deleteId = null
+                onDelete(confirmId)
             },
-            onCancel = { confirmDelete = false },
+            onCancel = { deleteId = null },
         )
     }
 }

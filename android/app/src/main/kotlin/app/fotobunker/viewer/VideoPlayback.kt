@@ -73,8 +73,8 @@ class VideoPlayback(
         positionMillis = millis
     }
 
-    /** Where the video is and whether it should be playing, for rebuilding the screen; an ended video resumes paused. */
-    fun resume() = VideoResume(player.currentPosition, player.playWhenReady && player.playbackState != Player.STATE_ENDED)
+    /** Where the video is and whether it should be playing, for rebuilding the screen. */
+    fun resume() = videoResumeOf(player.currentPosition, player.playWhenReady, player.playbackState == Player.STATE_ENDED)
 
     fun retry() {
         failed = false
@@ -83,7 +83,7 @@ class VideoPlayback(
 }
 
 @androidx.annotation.OptIn(UnstableApi::class) // DefaultMediaSourceFactory is Media3's unstable API
-private fun newPlayer(
+internal fun newPlayer(
     context: Context,
     url: String,
     dataSourceFactory: DataSource.Factory,
@@ -95,10 +95,7 @@ private fun newPlayer(
         .build()
         .apply {
             setMediaItem(MediaItem.fromUri(url))
-            if (resume != null) {
-                seekTo(resume.positionMillis)
-                playWhenReady = resume.playing
-            }
+            restore(resume)
             prepare()
         }
 
@@ -121,13 +118,13 @@ fun rememberVideoPlayback(
         playback.player.addListener(playback.listener)
         onDispose {
             // Only a rotation keeps the place; swiping away or closing starts the video from the beginning next time.
-            onResume(if (activity?.isChangingConfigurations == true) playback.resume() else null)
+            onResume(resumeToKeep(activity?.isChangingConfigurations == true, playback.resume()))
             playback.player.removeListener(playback.listener)
             playback.player.release()
         }
     }
     // A rotation stops the activity too, and the new one picks the video up where it was; going to the background pauses it.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (activity?.isChangingConfigurations != true) playback.player.pause() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (pausesOnStop(activity?.isChangingConfigurations == true)) playback.player.pause() }
     LaunchedEffect(playback, playback.isPlaying) {
         while (playback.isPlaying) {
             playback.positionMillis = playback.player.currentPosition

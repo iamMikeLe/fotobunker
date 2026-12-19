@@ -19,12 +19,6 @@ data class ViewerUiState(
     val deleteFailed: String? = null,
 )
 
-/** Where a video was when the screen was rebuilt, and whether it was playing. */
-data class VideoResume(
-    val positionMillis: Long,
-    val playing: Boolean,
-)
-
 @HiltViewModel
 class ViewerViewModel
     @Inject
