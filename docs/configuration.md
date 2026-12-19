@@ -14,7 +14,7 @@ the port mapping and the proxy.
 | --- | --- | --- | --- |
 | `PUBLIC_URL` | Yes | none | The address people and the app use to reach the server, for example `https://photos.example.com`. Must start with `http://` or `https://` and has no username, password, query or fragment. A trailing slash is removed. |
 | `ADMIN_USERNAME` | With `ADMIN_PASSWORD`, on every start | `admin` in the compose files | Name of the first admin. The server lowercases it. Lowercase letters, digits, dots, underscores and hyphens, starting with a letter or digit, at most 64 characters. |
-| `ADMIN_PASSWORD` | With `ADMIN_USERNAME`, on every start | none | Password of the first admin. Kept exactly as written, spaces included. The 12-character minimum and the refusal of `change-me` are checked on the first start only. |
+| `ADMIN_PASSWORD` | With `ADMIN_USERNAME`, on every start | none | Password of the first admin. Kept exactly as written, spaces included. The length (12 to 1024 characters) and the refusal of `change-me` are checked on the first start only. |
 | `TRUST_PROXY` | No | not set (nobody is trusted) | Which proxies' `X-Forwarded-For` header to believe. See below. |
 | `DATA_DIR` | No | `/data` | Folder for the library, the cache and the SQLite file. The Docker image sets `/data`. |
 | `DATABASE_URL` | No | `<DATA_DIR>/fotobunker.db` | A `postgres://` URL for PostgreSQL, or the path of the SQLite file. |
@@ -67,6 +67,12 @@ SQLite is the default and needs nothing: the file is `fotobunker.db` in the data
 set `DATABASE_URL=postgres://user:password@host:5432/database` (or use `docker-compose.postgres.yml`,
 see [install.md](install.md)). The server runs its database migrations on every start. Switching an
 existing install between SQLite and PostgreSQL is not supported.
+
+The PostgreSQL connection pool has fixed limits, so a database that hangs does not hang the server too:
+
+- A request waits at most 10 seconds for a connection to the database, then fails.
+- A statement may run for at most 60 seconds, then PostgreSQL cancels it. Migrations are the exception:
+  they run on their own connection with no limit, because they can take long on a large library.
 
 ## The data folder
 

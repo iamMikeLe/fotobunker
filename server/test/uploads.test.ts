@@ -337,7 +337,9 @@ describe("tus uploads", { timeout: 60_000 }, () => {
       metadataFor(bytes, { width: largest, height: largest, duration_ms: largest }),
     );
     expect(last.statusCode).toBe(204);
-    expect(rows()).toMatchObject([{ width: 2147483647, height: 2147483647, durationMs: 2147483647 }]);
+    expect(rows()).toMatchObject([
+      { width: 2147483647, height: 2147483647, durationMs: 2147483647 },
+    ]);
   });
 
   it("answers the duplicate check with null for a file the user does not have", async () => {

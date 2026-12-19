@@ -1,4 +1,4 @@
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, lte } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { sessions, users } from "../database/schema.postgres.js";
 import type { AuthStore } from "./store.js";
@@ -44,6 +44,13 @@ export function createPostgresStore(db: NodePgDatabase): AuthStore {
             ? eq(sessions.id, id)
             : and(eq(sessions.id, id), eq(sessions.userId, userId)),
         );
+    },
+    deleteExpiredSessions: async (now) => {
+      const deleted = await db
+        .delete(sessions)
+        .where(lte(sessions.expiresAt, now))
+        .returning({ id: sessions.id });
+      return deleted.length;
     },
   };
 }

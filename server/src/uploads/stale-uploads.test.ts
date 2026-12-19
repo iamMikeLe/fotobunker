@@ -27,12 +27,23 @@ function ago(hours: number): Date {
 /** An upload as tus keeps it: the bytes and `<id>.json`, with the given creation and arrival times. */
 async function addUpload(
   id: string,
-  { size, received, created, arrived }: { size: number; received: number; created: number; arrived: number },
+  {
+    size,
+    received,
+    created,
+    arrived,
+  }: { size: number; received: number; created: number; arrived: number },
 ) {
   await writeFile(join(directory, id), Buffer.alloc(received));
   await writeFile(
     join(directory, `${id}.json`),
-    JSON.stringify({ id, size, offset: 0, creation_date: ago(created).toISOString(), metadata: {} }),
+    JSON.stringify({
+      id,
+      size,
+      offset: 0,
+      creation_date: ago(created).toISOString(),
+      metadata: {},
+    }),
   );
   await utimes(join(directory, id), ago(arrived), ago(arrived));
 }
@@ -59,7 +70,12 @@ describe("removeStaleUploads", () => {
     await addUpload(idOf("a"), { size: 10, received: 10, created: 40, arrived: 2 });
     await addUpload(idOf("b"), { size: 10, received: 10, created: 3, arrived: 1 });
     expect(await run()).toBe(0);
-    expect(await stored()).toEqual([idOf("a"), `${idOf("a")}.json`, idOf("b"), `${idOf("b")}.json`]);
+    expect(await stored()).toEqual([
+      idOf("a"),
+      `${idOf("a")}.json`,
+      idOf("b"),
+      `${idOf("b")}.json`,
+    ]);
   });
 
   it("leaves an unfinished upload to tus", async () => {
@@ -76,7 +92,8 @@ describe("removeStaleUploads", () => {
     expect(await run()).toBe(1);
     expect(await stored()).toEqual([idOf("a"), `${idOf("a")}.json`]);
     release?.();
-    expect(claimUpload(idOf("a"))).toBeDefined();
+    // Given back: the id can be claimed again.
+    claimUpload(idOf("a"))?.();
   });
 
   it("cleans an info file without bytes and bytes without an info file once they are old", async () => {

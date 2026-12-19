@@ -11,6 +11,7 @@ import { createUserStore } from "../users/store.js";
 import { completeUpload } from "./complete.js";
 import { uploadMetadataKeys } from "./metadata.js";
 import { errorBody, UploadRejection } from "./rejection.js";
+import { removeStaleUploads } from "./stale-uploads.js";
 
 /** Who is creating an upload, by request: set by the route, read when tus creates the upload. */
 export const uploadOwners = new WeakMap<object, string>();
@@ -23,7 +24,10 @@ export const checkedUploadIds = new WeakMap<object, string>();
 
 export const uploadsPath = "/api/v1/uploads";
 
-/** Unfinished uploads are removed after this long, counted from their creation. */
+/**
+ * Unfinished uploads are removed after this long, counted from their creation. One received in
+ * full but never completed is removed after this long too, counted from the arrival of its last byte.
+ */
 export const uploadExpirationMs = 24 * 60 * 60 * 1000;
 
 /**
@@ -36,6 +40,8 @@ export interface TusUploads {
   server: Server;
   /** Declared bytes of the user's unfinished uploads, which count towards the quota. */
   unfinishedBytes: (userId: string) => Promise<number>;
+  /** Removes the uploads tus does not expire (received in full, never completed; stray files). */
+  removeStaleUploads: (onFailed: (id: string, code: string | undefined) => void) => Promise<number>;
 }
 
 /** The tus server over the app's storage, database and job queue. */
@@ -120,6 +126,8 @@ export function createTusServer(app: FastifyInstance): TusUploads {
 
   return {
     server,
+    removeStaleUploads: (onFailed) =>
+      removeStaleUploads({ datastore, directory, now: new Date(), onFailed }),
     unfinishedBytes: async (userId) => {
       const now = Date.now();
       let total = 0;

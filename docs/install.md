@@ -18,7 +18,7 @@ cp .env.example .env
 Edit `.env`:
 
 - `PUBLIC_URL` - your public address, for example `https://photos.example.com`
-- `ADMIN_USERNAME` and `ADMIN_PASSWORD` - the first admin. The password needs at least 12 characters, and
+- `ADMIN_USERNAME` and `ADMIN_PASSWORD` - the first admin. The password needs 12 to 1024 characters, and
   `change-me` is refused.
 - `TRUST_PROXY` - see [configuration.md](configuration.md#trust_proxy) once the proxy runs.
 

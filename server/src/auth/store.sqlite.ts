@@ -1,4 +1,4 @@
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, lte } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { sessions, users } from "../database/schema.sqlite.js";
 import type { AuthStore } from "./store.js";
@@ -39,5 +39,7 @@ export function createSqliteStore(db: BetterSQLite3Database): AuthStore {
         .run();
       return Promise.resolve();
     },
+    deleteExpiredSessions: (now) =>
+      Promise.resolve(db.delete(sessions).where(lte(sessions.expiresAt, now)).run().changes),
   };
 }

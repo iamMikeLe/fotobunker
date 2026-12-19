@@ -17,7 +17,11 @@ describe("startSessionSweep", () => {
   it("removes the expired sessions when it starts, as of the clock's time", async () => {
     const { store, cutoffs } = storeThatRecords(() => Promise.resolve(3));
     const at = new Date("2026-05-05T10:00:00Z");
-    const stop = startSessionSweep(store, () => undefined, () => at);
+    const stop = startSessionSweep(
+      store,
+      () => undefined,
+      () => at,
+    );
     await stop();
     expect(cutoffs).toEqual([at]);
   });

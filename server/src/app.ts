@@ -11,6 +11,7 @@ import { logController, loggerOptions } from "./api/logging.js";
 import { openapiRoutes, registerOpenapi } from "./api/openapi.js";
 import { registerSecurityHeaders } from "./api/security-headers.js";
 import { authenticateRequest } from "./auth/hooks.js";
+import { startSessionSweep } from "./auth/expired-sessions.js";
 import { createFirstAdmin } from "./auth/first-run.js";
 import { createAuthService, type AuthService } from "./auth/service.js";
 import { createAuthStore } from "./auth/store.js";
@@ -117,9 +118,16 @@ export function buildApp(config: Config, logStream?: Writable) {
       },
     );
   });
+  let stopSessionSweep: (() => Promise<void>) | undefined;
+  app.addHook("onReady", () => {
+    stopSessionSweep = startSessionSweep(authStore, (error) => {
+      app.log.error({ err: error }, "removing expired sessions failed");
+    });
+  });
   // Closing runs the hooks in reverse order: the queue stops before the database closes.
   app.addHook("onClose", () => database.close());
   app.addHook("onClose", () => stopTrashSweep?.());
+  app.addHook("onClose", () => stopSessionSweep?.());
   app.addHook("onClose", () => jobQueue.stop());
   app.setValidatorCompiler(TypeBoxValidatorCompiler);
 

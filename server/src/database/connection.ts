@@ -5,11 +5,16 @@ import pg from "pg";
 
 export type Database =
   | { dialect: "sqlite"; db: BetterSQLite3Database; close: () => Promise<void> }
-  | { dialect: "postgres"; db: NodePgDatabase; close: () => Promise<void> };
+  | { dialect: "postgres"; db: NodePgDatabase; pool: pg.Pool; close: () => Promise<void> };
 
 export function isPostgresUrl(target: string): boolean {
   return target.startsWith("postgres://") || target.startsWith("postgresql://");
 }
+
+/** How long a query waits for a free connection, or a new one to open, before it fails. */
+const connectionTimeoutMs = 10_000;
+/** How long one statement may run. Migrations lift it; see `migrateDatabase`. */
+const statementTimeoutMs = 60_000;
 
 function reportPoolError(error: Error): void {
   console.error("database: idle connection failed:", error.message);
@@ -25,10 +30,14 @@ export function openDatabase(
   onError: (error: Error) => void = reportPoolError,
 ): Database {
   if (isPostgresUrl(target)) {
-    const pool = new pg.Pool({ connectionString: target });
+    const pool = new pg.Pool({
+      connectionString: target,
+      connectionTimeoutMillis: connectionTimeoutMs,
+      statement_timeout: statementTimeoutMs,
+    });
     // An idle connection the server drops emits "error"; without a listener Node would crash.
     pool.on("error", onError);
-    return { dialect: "postgres", db: drizzlePostgres(pool), close: () => pool.end() };
+    return { dialect: "postgres", db: drizzlePostgres(pool), pool, close: () => pool.end() };
   }
   const sqlite = new BetterSqlite3(target);
   sqlite.pragma("journal_mode = WAL");
