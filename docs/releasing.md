@@ -34,7 +34,7 @@ its visibility to public so people can pull it without signing in.
 
 ## Cutting a release
 
-1. Run `/release`. It drafts the notes, bumps the versions, moves `CHANGELOG.md`'s Unreleased entries
+1. Run `/release`. It drafts the notes, bumps the server version in `server/package.json` (the Android version comes from the tag), moves `CHANGELOG.md`'s Unreleased entries
    under `## [X.Y.Z] - date` and opens the release PR.
 2. Merge the release PR to `main` with a merge commit, then say `Released`. `/release` creates the tag
    `vX.Y.Z` and the GitHub release from that changelog section.

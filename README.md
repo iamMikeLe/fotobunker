@@ -72,12 +72,15 @@ server/     Node server, Dockerfile
 android/    Android app
 openapi/    api.yaml, generated from the server's schemas
 docs/       self-hosting docs, design, screenshots
-scripts/    check.sh, seed.sh, sample media
+scripts/    check.sh, seed.sh, release-notes.sh, sample media
 ```
 
 - `npm --prefix server ci` - install the server's dependencies
-- `npm --prefix server run dev` - run the server on port 3000 against a temporary data folder
-  (`curl localhost:3000/api/v1/health`)
+- `npm --prefix server run dev` - run the server on `127.0.0.1:3000` against a temporary data folder
+  that is removed when it stops, so data is lost at each restart (`curl localhost:3000/api/v1/health`).
+  Sign in as `admin` with the password `development-password`; that account exists only in the
+  temporary folder. To keep data, set your own `DATA_DIR` (or `DATABASE_URL`) together with your own
+  `ADMIN_USERNAME` and `ADMIN_PASSWORD` for the first start. `PORT`, `HOST` and `PUBLIC_URL` can be set too
 - `npm --prefix server run typecheck`, `run lint`, `run format:check`, `run openapi:check`, `test` -
   server checks
 - `./gradlew -p android assembleDebug` - build the Android app; checks:
