@@ -19,8 +19,8 @@ class UploadScenarioTest {
 
     private val dao = FakeUploadDao()
     private val bytes = "abc".toByteArray()
-    private var lookupFailure: UploadUnavailable? = null
-    private var uploadFailure: (UploadItem) -> UploadUnavailable? = { null }
+    private var lookupFailure: Exception? = null
+    private var uploading: suspend (UploadItem, UploadProgress) -> Unit = { _, _ -> }
 
     private val media =
         object : MediaAccess {
@@ -48,7 +48,10 @@ class UploadScenarioTest {
             videoOptimiser = PassThroughOptimiser(),
             files = OptimisedFiles(folder.newFolder("optimise")),
             presetName = { "balanced" },
-            send = { item, _, _, _ -> uploadFailure(item)?.let { throw it } ?: UploadResult.Stored("id-${item.id}") },
+            send = { item, _, progress, _ ->
+                uploading(item, progress)
+                UploadResult.Stored("id-${item.id}")
+            },
         )
     }
 
@@ -61,29 +64,48 @@ class UploadScenarioTest {
 
     private suspend fun run() = UploadQueueLoop(dao, { true }) { item, count -> processor.process(item, count) }.run()
 
-    private fun status(name: String) = dao.items.first { it.displayName == name }.status
+    private fun item(name: String) = dao.items.first { it.displayName == name }
 
-    private fun server(status: Int) = UploadUnavailable("The server answered $status", null, status)
+    private fun answered(status: Int) = UploadUnavailable("The server answered $status", null, status)
+
+    private fun dropped() = UploadUnavailable("The server could not be reached", IOException("reset"))
+
+    private fun allDone() = dao.items.all { it.status == UploadStatus.DONE }
 
     @Test
     fun `a lookup that answers 503 for ten runs fails nothing and everything uploads when it recovers`() =
         runTest {
             queue("a", "b", "c")
-            lookupFailure = server(503)
+            lookupFailure = answered(503)
 
             repeat(10) { assertEquals(QueueEnd.RetryLater, run()) }
             assertEquals(listOf(0, 0, 0), dao.items.map { it.attempts })
 
             lookupFailure = null
             assertEquals(QueueEnd.Finished, run())
-            assertTrue(dao.items.all { it.status == UploadStatus.DONE })
+            assertTrue(allDone())
+        }
+
+    @Test
+    fun `a lookup that answers 404, 403 or 302 for twenty runs fails nothing and everything uploads after it`() =
+        runTest {
+            queue("a", "b", "c")
+            for (status in listOf(404, 403, 302)) {
+                lookupFailure = UploadRefused(status, FailureReason.REJECTED, "no route")
+                repeat(20) { run() }
+                assertTrue(dao.items.all { it.status == UploadStatus.QUEUED && it.attempts == 0 })
+            }
+
+            lookupFailure = null
+            run()
+            assertTrue(allDone())
         }
 
     @Test
     fun `no connection for twenty runs fails nothing`() =
         runTest {
             queue("a", "b", "c")
-            lookupFailure = UploadUnavailable("The server could not be reached", IOException("offline"))
+            lookupFailure = dropped()
 
             repeat(20) { run() }
 
@@ -91,55 +113,115 @@ class UploadScenarioTest {
         }
 
     @Test
-    fun `a gateway error from the upload fails nothing either`() =
+    fun `a 504 on one item with healthy items behind it fails that item within eight charged runs`() =
         runTest {
-            queue("a", "b")
-            uploadFailure = { server(502) }
+            queue("bad", "good-1", "good-2")
+            uploading = { item, _ -> if (item.displayName == "bad") throw answered(504) }
 
-            repeat(20) { run() }
+            run()
+            assertEquals(UploadStatus.DONE, item("good-1").status)
+            assertEquals(UploadStatus.DONE, item("good-2").status)
 
-            assertTrue(dao.items.all { it.status == UploadStatus.QUEUED && it.attempts == 0 })
+            repeat(UploadProcessor.MAX_ATTEMPTS - 1) { run() }
+            assertEquals(UploadStatus.FAILED, item("bad").status)
+            assertEquals(FailureReason.TOO_MANY_RETRIES, item("bad").failure)
         }
 
     @Test
-    fun `an upload that answers 500 to everything for a few runs loses little and recovers`() =
+    fun `three items at the front that answer 504 fail one after the other and the healthy ones behind upload`() =
+        runTest {
+            queue("bad-1", "bad-2", "bad-3", "good-1", "good-2")
+            uploading = { item, _ -> if (item.displayName.startsWith("bad")) throw answered(504) }
+
+            repeat(UploadProcessor.MAX_ATTEMPTS * 4) { run() }
+
+            assertEquals(UploadStatus.DONE, item("good-1").status)
+            assertEquals(UploadStatus.DONE, item("good-2").status)
+            assertTrue(listOf("bad-1", "bad-2", "bad-3").all { item(it).status == UploadStatus.FAILED })
+        }
+
+    @Test
+    fun `504 on every upload fails at most one item per eight runs and everything left uploads after recovery`() =
         runTest {
             queue("a", "b", "c", "d")
-            uploadFailure = { server(500) }
+            uploading = { _, _ -> throw answered(504) }
+
+            repeat(UploadProcessor.MAX_ATTEMPTS) { run() }
+            assertEquals(1, dao.items.count { it.status == UploadStatus.FAILED })
+
+            uploading = { _, _ -> }
+            run()
+            assertEquals(3, dao.items.count { it.status == UploadStatus.DONE })
+        }
+
+    @Test
+    fun `an upload that answers 500 for a few runs loses little and recovers`() =
+        runTest {
+            queue("a", "b", "c", "d")
+            uploading = { _, _ -> throw answered(500) }
 
             repeat(5) { assertEquals(QueueEnd.RetryLater, run()) }
             assertEquals(listOf(5, 0, 0, 0), dao.items.map { it.attempts })
 
-            uploadFailure = { null }
+            uploading = { _, _ -> }
             assertEquals(QueueEnd.Finished, run())
-            assertTrue(dao.items.all { it.status == UploadStatus.DONE })
+            assertTrue(allDone())
         }
 
     @Test
-    fun `one bad item at the front fails at its limit while the healthy ones behind upload at once`() =
+    fun `an outage that starts in the middle of an upload costs one attempt on one item`() =
         runTest {
-            queue("bad", "good-1", "good-2")
-            uploadFailure = { if (it.displayName == "bad") server(500) else null }
+            queue("a", "b", "c")
+            uploading = { item, _ ->
+                if (item.displayName == "a") {
+                    lookupFailure = dropped() // the network goes away while this item is uploading
+                    throw dropped()
+                }
+            }
 
+            repeat(20) { run() }
+
+            assertEquals(listOf(1, 0, 0), dao.items.map { it.attempts })
+            lookupFailure = null
+            uploading = { _, _ -> }
             run()
-            assertEquals(UploadStatus.DONE, status("good-1"))
-            assertEquals(UploadStatus.DONE, status("good-2"))
-
-            repeat(UploadProcessor.MAX_ATTEMPTS - 1) { run() }
-            assertEquals(UploadStatus.FAILED, status("bad"))
-            assertEquals(FailureReason.TOO_MANY_RETRIES, dao.items.first { it.displayName == "bad" }.failure)
+            assertTrue(allDone())
         }
 
     @Test
-    fun `three bad items at the front do not keep the healthy ones behind from uploading`() =
+    fun `a drop with progress at the front does not keep the items behind it from uploading in the same run`() =
         runTest {
-            queue("bad-1", "bad-2", "bad-3", "good-1", "good-2")
-            uploadFailure = { if (it.displayName.startsWith("bad")) server(500) else null }
+            queue("front", "behind-1", "behind-2")
+            uploading = { item, progress ->
+                if (item.displayName == "front") {
+                    progress.onConfirmed(100)
+                    throw dropped()
+                }
+            }
 
-            repeat(UploadProcessor.MAX_ATTEMPTS * 4) { run() }
+            assertEquals(QueueEnd.RetryLater, run())
 
-            assertEquals(UploadStatus.DONE, status("good-1"))
-            assertEquals(UploadStatus.DONE, status("good-2"))
-            assertTrue(listOf("bad-1", "bad-2", "bad-3").all { status(it) == UploadStatus.FAILED })
+            assertEquals(UploadStatus.DONE, item("behind-1").status)
+            assertEquals(UploadStatus.DONE, item("behind-2").status)
+            assertEquals(0, item("front").attempts)
+        }
+
+    @Test
+    fun `an upload that the server loses and starts again every time ends failed`() =
+        runTest {
+            queue("lost", "good")
+            var number = 0
+            uploading = { item, progress ->
+                if (item.displayName == "lost") {
+                    progress.onUrl("http://localhost/api/v1/uploads/${"%032x".format(++number)}")
+                    progress.onConfirmed(50)
+                    throw dropped()
+                }
+            }
+
+            repeat(UploadProcessor.MAX_ATTEMPTS + 1) { run() }
+
+            assertEquals(UploadStatus.FAILED, item("lost").status)
+            assertEquals(UploadStatus.DONE, item("good").status)
         }
 }

@@ -19,10 +19,21 @@ sealed interface UploadResult {
     ) : UploadResult
 }
 
-/** Asks the server whether this user already has a file (`GET /media/check`). */
+/**
+ * Asks the server whether this user already has a file (`GET /media/check`). Throws [UploadUnavailable] when the
+ * server gives no usable answer, and never [UploadRefused]: a lookup cannot refuse a file.
+ */
 fun interface MediaLookup {
     suspend fun existingMediaId(sha256: String): String?
 }
+
+/** Asks the lookup, and turns a refusal into "unusable": a refusal here means the server in front of it is not answering properly. */
+internal suspend fun MediaLookup.lookUp(sha256: String): String? =
+    try {
+        existingMediaId(sha256)
+    } catch (error: UploadRefused) {
+        throw UploadUnavailable("The check on the server was refused", error, error.status)
+    }
 
 /**
  * Sends one file with tus, continuing from the server's offset. It resumes an upload it started before
@@ -51,7 +62,7 @@ class TusUploader(
         val savedId = savedUrl?.trimEnd('/')?.substringAfterLast('/')
         var url = savedId?.takeIf(::isUploadId)?.let { "${request.serverUrl}$UPLOADS_PATH/$it" }
         // A saved address that is not an upload id is treated like one the server lost.
-        if (savedId != null && url == null) lookup.existingMediaId(request.sha256)?.let { return UploadResult.AlreadyOnServer(it) }
+        if (savedId != null && url == null) lookup.lookUp(request.sha256)?.let { return UploadResult.AlreadyOnServer(it) }
         repeat(MAX_STARTS) {
             // A new upload starts at 0; one from an earlier attempt asks the server where it stands.
             val created = if (url == null) client.create(request.serverUrl, source.length, request.metadata).also { onUrl(it) } else null
@@ -59,7 +70,7 @@ class TusUploader(
             when (val transfer = transfer(current, source, startOffset = if (created != null) 0L else null, onProgress, onConfirmed)) {
                 is Transfer.Complete -> return UploadResult.Stored(transfer.mediaId ?: confirmedStored(request))
                 Transfer.Gone -> {
-                    lookup.existingMediaId(request.sha256)?.let { return UploadResult.AlreadyOnServer(it) }
+                    lookup.lookUp(request.sha256)?.let { return UploadResult.AlreadyOnServer(it) }
                     url = null
                 }
             }
@@ -69,7 +80,7 @@ class TusUploader(
 
     // The last chunk was accepted but the answer has no Media-Id: only the server's own word says the file is stored.
     private suspend fun confirmedStored(request: UploadRequest): String =
-        lookup.existingMediaId(request.sha256) ?: throw UploadUnavailable("The server did not confirm that it stored the file", null)
+        lookup.lookUp(request.sha256) ?: throw UploadUnavailable("The server did not confirm that it stored the file", null)
 
     private sealed interface Transfer {
         data class Complete(

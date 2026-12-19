@@ -52,9 +52,9 @@ class UploadQueueLoopTest {
         }
 
     @Test
-    fun `a dropped connection and an unavailable server stop the run`() =
+    fun `an unavailable server stops the run`() =
         runTest {
-            for (outcome in listOf(ProcessOutcome.ConnectionDropped, ProcessOutcome.ServerUnavailable)) {
+            for (outcome in listOf(ProcessOutcome.ServerUnavailable)) {
                 processed.clear()
                 dao.deleteAll()
                 queue("first", "second", "third")
@@ -76,6 +76,18 @@ class UploadQueueLoopTest {
 
             assertEquals(listOf("a", "b", "c"), processed)
             assertEquals(listOf(true, false, false), counted)
+        }
+
+    @Test
+    fun `a failure that cost nothing leaves the charge for the next failure of the row`() =
+        runTest {
+            queue("progressed", "bad", "bad-too", "bad-three")
+            outcomeFor = { if (it.displayName == "progressed") ProcessOutcome.ItemFailedFree else ProcessOutcome.ItemFailed }
+
+            loop().run()
+
+            assertEquals(listOf("progressed", "bad", "bad-too"), processed)
+            assertEquals(listOf(true, true, false), counted)
         }
 
     @Test

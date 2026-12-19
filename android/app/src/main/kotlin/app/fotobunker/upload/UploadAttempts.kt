@@ -1,64 +1,63 @@
 package app.fotobunker.upload
 
 /**
- * What an attempt that did not finish says about the item, and so what the queue does next. Whether the server can be
- * used at all is told from the answer to the check on the server (the lookup) of the same attempt:
+ * What a failed attempt says about the item. The lookup (`GET /media/check`, asked at the start of every attempt) is
+ * the only health check of the server:
  *
- * - [SERVER_UNAVAILABLE]: the server cannot be used now. Any failure of the lookup (no connection, a 5xx, a 401 after the
- *   token refresh, 408, 429, an answer that cannot be read), and from the upload 401, 408, 429, 502, 503 and 504.
- *   The run stops and no item loses an attempt, so an outage never fails the queue.
- * - [CONNECTION_DROPPED]: the lookup worked and the connection dropped during the upload. The run stops. The attempt
- *   counts, unless the server's confirmed offset is further than at any earlier attempt ([UploadItem.furthestOffset]):
- *   then the count starts again at 1, so a long upload over a flaky connection that really advances never fails.
- * - [ITEM_FAILED]: the lookup worked and the upload failed in another way (another 5xx, an answer that cannot be read) or
- *   the kept file disappeared. The attempt counts and the run goes on with the next item.
+ * 1. [SERVER_UNAVAILABLE]: the lookup gives no usable answer, for any reason (no answer, any status that is not a valid
+ *    answer, including every 3xx and 4xx, or an unreadable body). The run stops with `Result.retry()` and nobody
+ *    loses an attempt. A lookup never refuses an item.
+ * 2. [ITEM_FAILED]: the lookup worked and the upload then failed for any reason that is not a real refusal of the
+ *    file: any 5xx (502, 503 and 504 too), 401, 408, 429, an answer that cannot be read, a dropped connection, a
+ *    kept file that disappeared. The run goes on with the next item, also after a dropped connection: when the
+ *    server or the network is really gone, the next item's lookup says so and rule 1 stops the run there.
  *
- * In a run only the first failure of a row of failures counts (see [UploadQueueLoop]): an item at the front that
- * keeps failing reaches [UploadProcessor.MAX_ATTEMPTS], and items behind it are not charged for a fault that is
- * probably the server's, a full disk for instance. Nothing blocks for good.
+ * Charging an attempt (see [UploadQueueLoop]): in a row of failures with no success in between, the first
+ * chargeable failure loses one attempt, and three failures in a row stop the run. A dropped connection whose
+ * confirmed offset is further than at any earlier attempt ([UploadItem.furthestOffset]) is not chargeable and
+ * restarts the count (an item has at most 1 attempt then), but it counts towards the three in a row.
+ *
+ * Progress restarts the count on the first upload address only. [UploadItem.furthestOffset] is kept when a new
+ * address replaces a lost one, so an upload that the server loses every time ends at the limit instead of
+ * restarting for ever. The price is an upload that is legitimately started again (the server forgets uploads after a
+ * day): until it passes the offset it had reached, its drops are charged, so a very flaky connection can fail it
+ * earlier than it would have failed before the expiry. The count is the only thing that always ends, so it wins.
  */
-internal enum class Setback(
-    val outcome: ProcessOutcome,
-) {
-    SERVER_UNAVAILABLE(ProcessOutcome.ServerUnavailable),
-    CONNECTION_DROPPED(ProcessOutcome.ConnectionDropped),
-    ITEM_FAILED(ProcessOutcome.ItemFailed),
-    ;
-
-    companion object {
-        /** What an error from the upload says; [lookupWorked] is false when the error came from the check on the server. */
-        fun of(
-            error: UploadUnavailable,
-            lookupWorked: Boolean,
-        ): Setback =
-            when {
-                !lookupWorked || error.serverBusy -> SERVER_UNAVAILABLE
-                error.connectionLost -> CONNECTION_DROPPED
-                else -> ITEM_FAILED
-            }
-    }
+internal enum class Setback {
+    SERVER_UNAVAILABLE,
+    ITEM_FAILED,
 }
 
+/** An item that goes back to the queue after a failure, and whether that cost it an attempt. */
+internal class Requeued(
+    val item: UploadItem,
+    val charged: Boolean,
+)
+
 /**
- * The item after [setback]: queued again with its attempt counted (when [countAttempt]) or failed for good after
- * [UploadProcessor.MAX_ATTEMPTS]. [confirmedOffset] is the furthest offset the server confirmed in this attempt.
+ * The item after a failed upload: queued again, or failed for good at [UploadProcessor.MAX_ATTEMPTS].
+ * [confirmedOffset] is the furthest offset the server confirmed in this attempt, [droppedConnection] whether the
+ * connection was lost, and [chargeAvailable] whether the row of failures it belongs to has not lost an attempt yet.
  */
-internal fun UploadItem.afterSetback(
-    setback: Setback,
+internal fun UploadItem.afterFailure(
     confirmedOffset: Long,
-    countAttempt: Boolean,
-): UploadItem {
-    val advanced = setback == Setback.CONNECTION_DROPPED && confirmedOffset > furthestOffset
+    droppedConnection: Boolean,
+    chargeAvailable: Boolean,
+): Requeued {
+    val advanced = droppedConnection && confirmedOffset > furthestOffset
+    val charged = chargeAvailable && !advanced
     val count =
         when {
-            setback == Setback.SERVER_UNAVAILABLE || !countAttempt -> if (advanced) minOf(attempts, 1) else attempts
-            advanced -> 1
-            else -> attempts + 1
+            advanced -> minOf(attempts, 1)
+            charged -> attempts + 1
+            else -> attempts
         }
     val kept = copy(attempts = count, furthestOffset = maxOf(furthestOffset, confirmedOffset))
-    return if (count >= UploadProcessor.MAX_ATTEMPTS) {
-        kept.copy(failure = FailureReason.TOO_MANY_RETRIES).moveTo(UploadStatus.FAILED)
-    } else {
-        kept.copy(status = UploadStatus.QUEUED, progress = 0f)
-    }
+    val next =
+        if (count >= UploadProcessor.MAX_ATTEMPTS) {
+            kept.copy(failure = FailureReason.TOO_MANY_RETRIES).moveTo(UploadStatus.FAILED)
+        } else {
+            kept.copy(status = UploadStatus.QUEUED, progress = 0f)
+        }
+    return Requeued(next, charged)
 }

@@ -57,7 +57,7 @@ class UploadProcessor(
                 settle(item.copy(failure = FailureReason.SOURCE_UNAVAILABLE).moveTo(UploadStatus.FAILED))
                 ProcessOutcome.Finished
             } catch (error: UploadUnavailable) {
-                setback(item, Setback.of(error, lookupWorked), confirmed.get(), countAttempt)
+                if (lookupWorked) failed(item, confirmed.get(), error.connectionLost, countAttempt) else serverUnavailable(item)
             } finally {
                 reporter.stop()
             }
@@ -78,7 +78,7 @@ class UploadProcessor(
             item = save(hashOriginal(item, media, reporter))
             onItem(item)
         }
-        val existing = lookup.existingMediaId(checkNotNull(item.sha256))
+        val existing = lookup.lookUp(checkNotNull(item.sha256))
         if (statusAfterCheck(existing) != UploadStatus.DUPLICATE) return item
         settle(item.moveTo(UploadStatus.DUPLICATE).copy(mediaId = existing, progress = 1f))
         return null
@@ -101,9 +101,7 @@ class UploadProcessor(
             val progress =
                 object : UploadProgress {
                     override suspend fun onUrl(url: String) {
-                        // A new address replaces one the server lost: what it confirmed for the old one does not carry over.
-                        confirmed.set(0)
-                        item = save(item.copy(uploadUrl = url, furthestOffset = 0))
+                        item = save(item.copy(uploadUrl = url))
                         onItem(item)
                     }
 
@@ -118,7 +116,7 @@ class UploadProcessor(
                     sendKeptFile(item, prepared, progress)
                 } catch (error: OptimisedFileLost) {
                     // The cache was cleared: the item is optimised again on its next turn, and it counts as a failure.
-                    return setback(optimise.drop(item), Setback.ITEM_FAILED, confirmed.get(), countAttempt)
+                    return failed(optimise.drop(item), confirmed.get(), droppedConnection = false, countAttempt)
                 }
             val mediaId =
                 when (result) {
@@ -149,20 +147,26 @@ class UploadProcessor(
             if (item.optimisedFile != null && !optimise.isIntact(item)) throw OptimisedFileLost() else throw error
         }
 
-    // The item goes back to the queue with its attempt counted as [Setback] says, or fails for good at the limit.
-    private suspend fun setback(
+    // The server cannot be used: the item waits as it was, and nobody loses an attempt (see [Setback]).
+    private suspend fun serverUnavailable(item: UploadItem): ProcessOutcome {
+        save(item.copy(status = UploadStatus.QUEUED, progress = 0f))
+        return ProcessOutcome.ServerUnavailable
+    }
+
+    // The item goes back to the queue, losing an attempt only if it is chargeable, or fails for good at the limit.
+    private suspend fun failed(
         item: UploadItem,
-        setback: Setback,
         confirmedOffset: Long,
+        droppedConnection: Boolean,
         countAttempt: Boolean,
     ): ProcessOutcome {
-        val next = item.afterSetback(setback, confirmedOffset, countAttempt)
-        if (next.status != UploadStatus.FAILED) {
-            save(next)
-            return setback.outcome
+        val requeued = item.afterFailure(confirmedOffset, droppedConnection, countAttempt)
+        if (requeued.item.status == UploadStatus.FAILED) {
+            settle(requeued.item)
+            return ProcessOutcome.Finished
         }
-        settle(next)
-        return ProcessOutcome.Finished
+        save(requeued.item)
+        return if (requeued.charged) ProcessOutcome.ItemFailed else ProcessOutcome.ItemFailedFree
     }
 
     // The item is finished or failed for good: its optimised file is no longer needed. The row is saved first.

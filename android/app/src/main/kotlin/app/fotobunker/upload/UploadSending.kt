@@ -5,13 +5,13 @@ enum class ProcessOutcome {
     /** The item is done, a duplicate or failed for good, or is queued again to be hashed once more: go on. */
     Finished,
 
-    /** The item failed (its attempt counts if it is the first of a row): leave it for a later run and go on. */
+    /** The item failed and lost an attempt: leave it for a later run and go on. */
     ItemFailed,
 
-    /** The connection dropped during the upload: stop, the next items would only fail the same way. */
-    ConnectionDropped,
+    /** The item failed but lost no attempt (its upload got further than ever before): leave it and go on. */
+    ItemFailedFree,
 
-    /** The server cannot be used now: stop, and no item loses an attempt. */
+    /** The check on the server gave no usable answer: stop, and nobody loses an attempt. */
     ServerUnavailable,
 }
 
