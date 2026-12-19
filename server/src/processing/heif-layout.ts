@@ -34,6 +34,12 @@ interface Box {
 const maxMetaBytes = 16 * 1024 * 1024;
 const maxTopLevelBoxes = 64;
 const maxProfileBytes = 512 * 1024;
+/** The most boxes in one box (and so the most items, properties and associations): real files have hundreds. */
+const maxBoxes = 16_384;
+/** The most tiles a grid may have (the grid is decoded all at once). */
+export const maxTiles = 512;
+/** The most items in a file: ffprobe and ffmpeg set up one stream for each, so this bounds their memory. */
+const maxItems = maxTiles + 128;
 
 /**
  * What the `meta` box of a HEIC or AVIF file says about its primary item: its type, the tiles of a grid, the
@@ -78,8 +84,15 @@ export async function readHeifLayout(path: string): Promise<HeifLayout> {
 
   const transforms: Transform[] = [];
   let colour: Colour = {};
+  const seen = new Set<string>();
   for (const index of associated.get(primaryId) ?? []) {
     const property = candidates[index - 1];
+    // At most one crop, one rotation and one mirror
+    if (property?.type === "clap" || property?.type === "irot" || property?.type === "imir") {
+      if (seen.has(property.type))
+        throw new Error("The picture has more than one " + property.type);
+      seen.add(property.type);
+    }
     if (property?.type === "clap") transforms.push(readAperture(meta, property.start));
     if (property?.type === "irot") {
       const turns = meta.readUInt8(property.start) & 3;
@@ -145,10 +158,16 @@ function readAperture(meta: Buffer, start: number): Transform {
 function readItemTypes(meta: Buffer, box: Box | undefined): Map<number, string> {
   const types = new Map<number, string>();
   if (!box) return types;
+  const declared =
+    meta.readUInt8(box.start) === 0
+      ? meta.readUInt16BE(box.start + 4)
+      : meta.readUInt32BE(box.start + 4);
+  if (declared > maxItems) throw new Error("The file has too many items");
   const entries = meta.readUInt8(box.start) === 0 ? 2 : 4;
   for (const entry of childBoxes(meta, box.start + 4 + entries, box.end)) {
     const version = meta.readUInt8(entry.start);
     if (entry.type !== "infe" || version < 2) continue;
+    if (types.size >= maxItems) throw new Error("The file has too many items");
     const wide = version >= 3;
     const at = entry.start + 4;
     types.set(
@@ -159,21 +178,26 @@ function readItemTypes(meta: Buffer, box: Box | undefined): Map<number, string> 
   return types;
 }
 
-/** The items a `dimg` reference of the item lists, in order. */
+/** The items the one `dimg` reference of the item lists, in order. */
 function readReferences(meta: Buffer, box: Box | undefined, itemId: number): number[] {
   if (!box) return [];
   const wide = meta.readUInt8(box.start) !== 0;
   const size = wide ? 4 : 2;
   const read = (at: number) => (wide ? meta.readUInt32BE(at) : meta.readUInt16BE(at));
-  const found: number[] = [];
+  let found: number[] | undefined;
   for (const reference of childBoxes(meta, box.start + 4, box.end)) {
     if (reference.type !== "dimg" || read(reference.start) !== itemId) continue;
+    if (found) throw new Error("The item has more than one list of tiles");
     const count = meta.readUInt16BE(reference.start + size);
-    for (let index = 0; index < count; index += 1) {
-      found.push(read(reference.start + size + 2 + index * size));
+    const first = reference.start + size + 2;
+    // The list must fit in its own box, and a grid has at most `maxTiles` tiles
+    if (count > maxTiles || first + count * size > reference.end) {
+      throw new Error("The list of tiles is not valid");
     }
+    found = [];
+    for (let index = 0; index < count; index += 1) found.push(read(first + index * size));
   }
-  return found;
+  return found ?? [];
 }
 
 /** The 1-based property indexes `ipma` lists for each item, in order. */
@@ -181,6 +205,10 @@ function readAssociations(meta: Buffer, box: Box): Map<number, number[]> {
   const version = meta.readUInt8(box.start);
   const wideIndexes = (meta.readUIntBE(box.start + 1, 3) & 1) === 1;
   const entries = meta.readUInt32BE(box.start + 4);
+  // Each entry takes at least 3 bytes
+  if (entries > maxBoxes || 8 + entries * 3 > box.end - box.start) {
+    throw new Error("The list of properties is not valid");
+  }
   const found = new Map<number, number[]>();
   let position = box.start + 8;
   for (let entry = 0; entry < entries; entry += 1) {
@@ -195,6 +223,7 @@ function readAssociations(meta: Buffer, box: Box): Map<number, number[]> {
       );
       position += wideIndexes ? 2 : 1;
     }
+    if (position > box.end) throw new Error("The list of properties is not valid");
     found.set(id, indexes);
   }
   return found;
@@ -236,7 +265,10 @@ async function readMetaBox(path: string): Promise<Buffer> {
 
 function* childBoxes(buffer: Buffer, from: number, to: number): Generator<Box> {
   let position = from;
+  let count = 0;
   while (position + 8 <= to) {
+    count += 1;
+    if (count > maxBoxes) throw new Error("The file has too many boxes");
     const size = buffer.readUInt32BE(position);
     if (size < 8 || position + size > to) throw new Error("The file's boxes are damaged");
     yield {

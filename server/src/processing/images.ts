@@ -19,7 +19,7 @@ sharp.unblock({
 });
 
 /** 268 MP, enough for a 200 MP phone photo; sharp refuses an image that claims more pixels. */
-export const maxInputPixels = 268_402_689;
+const maxInputPixels = 268_402_689;
 
 /**
  * Makes the thumbnail and the screen-size preview of a JPEG, PNG or WebP image (WebP, long side at most 400 and
