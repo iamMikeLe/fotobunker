@@ -77,13 +77,9 @@ describe("logging", () => {
   });
 
   it("logs a failure of the upload storage as an error", async () => {
-    const { app, entries } = await start();
+    const { app, entries, adminAuthorization } = await start();
     app.storage.write = () => Promise.reject(new Error("disk full"));
-    const upload = await startPhotoUpload(
-      app,
-      await testApp!.adminAuthorization(),
-      await readFile(sample),
-    );
+    const upload = await startPhotoUpload(app, await adminAuthorization(), await readFile(sample));
     expect((await upload.finish()).statusCode).toBe(500);
     expect(
       entries().find((entry) => entry.level >= errorLevel && entry.msg === "upload request failed")
@@ -104,7 +100,8 @@ describe("logging", () => {
         ),
       ),
     );
-    await app.inject({ method: "GET", url: "/api/v1/broken-stream" });
+    // The test client reports the destroyed answer as a failure; the log is what matters here.
+    await app.inject({ method: "GET", url: "/api/v1/broken-stream" }).catch(() => undefined);
     const warning = entries().find((entry) => entry.level === 40);
     expect(warning?.err).toMatchObject({ message: "read failed" });
   });

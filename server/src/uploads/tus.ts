@@ -26,6 +26,12 @@ export const uploadsPath = "/api/v1/uploads";
 /** Unfinished uploads are removed after this long, counted from their creation. */
 export const uploadExpirationMs = 24 * 60 * 60 * 1000;
 
+/**
+ * How long closing the app waits for uploads that are being completed. With the queue's 5 seconds
+ * this stays under the 8 seconds the server allows itself, which is under Docker's 10.
+ */
+const completionWaitMs = 2500;
+
 export interface TusUploads {
   server: Server;
   /** Declared bytes of the user's unfinished uploads, which count towards the quota. */
@@ -52,6 +58,17 @@ export function createTusServer(app: FastifyInstance): TusUploads {
     uploadPath: (id: string) => join(directory, id),
     discard: (id: string) => datastore.remove(id),
   };
+  // Completions running now. Closing waits for them: a connection that is cut does not stop one,
+  // and the database must not close between the file being filed and its row being written.
+  const completions = new Set<Promise<string>>();
+  app.addHook("preClose", async () => {
+    let timer: NodeJS.Timeout | undefined;
+    const limit = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, completionWaitMs);
+    });
+    await Promise.race([Promise.allSettled([...completions]), limit]);
+    clearTimeout(timer);
+  });
   const publicUrl = app.config.publicUrl.replace(/\/$/, "");
 
   const server = new Server({
@@ -75,9 +92,15 @@ export function createTusServer(app: FastifyInstance): TusUploads {
       }
       return Promise.resolve({ metadata });
     },
-    onUploadFinish: async (_request, upload) => ({
-      headers: { "Media-Id": await completeUpload(dependencies, upload) },
-    }),
+    onUploadFinish: async (_request, upload) => {
+      const completion = completeUpload(dependencies, upload);
+      completions.add(completion);
+      try {
+        return { headers: { "Media-Id": await completion } };
+      } finally {
+        completions.delete(completion);
+      }
+    },
     // Every error answers in the one error shape, as JSON, and never shows internal details.
     onResponseError: (request, error) => {
       if (error instanceof UploadRejection)

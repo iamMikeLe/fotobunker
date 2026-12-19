@@ -60,7 +60,7 @@ function readPublicUrl(environment: Environment): string {
   const value = readRequired(environment, "PUBLIC_URL");
   const parsed = URL.parse(value);
   if (parsed?.protocol !== "http:" && parsed?.protocol !== "https:") {
-    throw new ConfigError(`PUBLIC_URL must be an http:// or https:// address, got "${value}"`);
+    throw new ConfigError("PUBLIC_URL must be an http:// or https:// address");
   }
   if (
     parsed.username !== "" ||
@@ -68,9 +68,7 @@ function readPublicUrl(environment: Environment): string {
     parsed.search !== "" ||
     parsed.hash !== ""
   ) {
-    throw new ConfigError(
-      `PUBLIC_URL must not contain credentials, a query or a fragment, got "${value}"`,
-    );
+    throw new ConfigError("PUBLIC_URL must not contain credentials, a query or a fragment");
   }
   return value.replace(/\/+$/, "");
 }

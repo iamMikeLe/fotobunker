@@ -1,5 +1,5 @@
 import { TypeBoxValidatorCompiler, type TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
-import Fastify, { LogController } from "fastify";
+import Fastify from "fastify";
 import { mkdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -7,7 +7,7 @@ import type { Writable } from "node:stream";
 import { albumRoutes } from "./albums/routes.js";
 import { registerApiComponents } from "./api/register-components.js";
 import { registerErrorHandling } from "./api/errors.js";
-import { loggerOptions } from "./api/logging.js";
+import { logController, loggerOptions } from "./api/logging.js";
 import { openapiRoutes, registerOpenapi } from "./api/openapi.js";
 import { registerSecurityHeaders } from "./api/security-headers.js";
 import { authenticateRequest } from "./auth/hooks.js";
@@ -54,7 +54,7 @@ export function buildApp(config: Config, logStream?: Writable) {
   const app = Fastify({
     logger: loggerOptions(config.logLevel, logStream),
     // Request logs would carry URLs; errors are logged where they happen.
-    logController: new LogController({ disableRequestLogging: true }),
+    logController,
     // Idle and streaming connections must not hold up the close; uploads resume and streams restart.
     forceCloseConnections: true,
     trustProxy: config.trustProxy,
@@ -80,6 +80,7 @@ export function buildApp(config: Config, logStream?: Writable) {
     database,
     // Below the 10 seconds Docker waits before it kills the container
     shutdownGraceMs: 5000,
+    log: app.log,
     onError: (error) => {
       app.log.error({ err: error }, "removing old jobs failed");
     },
@@ -102,7 +103,15 @@ export function buildApp(config: Config, logStream?: Writable) {
   let stopTrashSweep: (() => Promise<void>) | undefined;
   app.addHook("onReady", () => {
     stopTrashSweep = startTrashSweep(
-      { library: createLibraryStore(database), storage },
+      {
+        library: createLibraryStore(database),
+        storage,
+        // The error code only: the message holds the path of the file
+        onItemFailed: (item, error) => {
+          const code = error instanceof Error && "code" in error ? error.code : undefined;
+          app.log.warn({ mediaId: item.id, code }, "removing the files of an expired item failed");
+        },
+      },
       (error) => {
         app.log.error({ err: error }, "removing expired trash failed");
       },

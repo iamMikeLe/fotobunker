@@ -32,6 +32,8 @@ export interface PurgeOptions {
   library: LibraryStore;
   storage: Storage;
   now: Date;
+  /** Called with an item whose files could not be deleted. The error's message can hold a path. */
+  onItemFailed?: (item: { id: string }, error: unknown) => void;
 }
 
 /**
@@ -40,7 +42,12 @@ export interface PurgeOptions {
  * deleted keeps its row, is skipped, and is tried again on the next run. Resolves to the number of
  * items removed.
  */
-export async function purgeExpiredMedia({ library, storage, now }: PurgeOptions): Promise<number> {
+export async function purgeExpiredMedia({
+  library,
+  storage,
+  now,
+  onItemFailed,
+}: PurgeOptions): Promise<number> {
   const cutoff = retainedSince(now);
   let removed = 0;
   // Items that failed stay at the front of the list, so later pages skip them instead of stopping.
@@ -51,8 +58,9 @@ export async function purgeExpiredMedia({ library, storage, now }: PurgeOptions)
       try {
         await purgeItem({ library, storage }, item, cutoff);
         removed += 1;
-      } catch {
+      } catch (error) {
         failed += 1;
+        onItemFailed?.(item, error);
       }
     }
     if (batch.length === 0) return removed;

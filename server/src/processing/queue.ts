@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Database } from "../database/connection.js";
 import type { Job, JobPayload } from "../database/types.js";
+import { describeJobFailure } from "./job-failure.js";
 import { decideRetry, defaultRetryPolicy, type RetryPolicy } from "./retry.js";
 import { createJobStore, type JobStore } from "./store.js";
 
@@ -22,6 +23,15 @@ export interface JobQueueOptions {
   doneRetentionMs?: number;
   /** Called with errors that do not stop the queue, such as a failed cleanup of old jobs. */
   onError?: (error: unknown) => void;
+  /** Where failed jobs and database errors are reported. Nothing is logged without it. */
+  log?: JobQueueLog;
+}
+
+/** The part of the app's logger the queue uses. */
+export interface JobQueueLog {
+  error: (fields: object, message: string) => void;
+  warn: (fields: object, message: string) => void;
+  info: (fields: object, message: string) => void;
 }
 
 export interface JobQueue {
@@ -51,6 +61,14 @@ export function createJobQueue(options: JobQueueOptions): JobQueue {
   let timer: NodeJS.Timeout | undefined;
   let cleanupTimer: NodeJS.Timeout | undefined;
   let filling: Promise<void> | undefined;
+  let databaseFailing = false;
+
+  // The queue polls every second: a database that is down is reported once, then again after it recovered.
+  function reportDatabaseError(error: unknown): void {
+    if (databaseFailing) return;
+    databaseFailing = true;
+    options.log?.error({ err: error }, "the job queue cannot reach the database");
+  }
 
   async function runJob(job: Job): Promise<void> {
     try {
@@ -64,16 +82,20 @@ export function createJobQueue(options: JobQueueOptions): JobQueue {
     } catch (error) {
       // Left running on purpose: the next start puts it back in the queue.
       if (abortController.signal.aborted) return;
-      await recordFailure(store, job, error, retryPolicy);
+      await recordFailure(store, job, error, retryPolicy, options.log);
     }
   }
 
   async function claimWhileThereIsRoom(): Promise<void> {
     while (started && running.size < concurrency) {
       const job = await store.claimNext(new Date());
+      if (databaseFailing) {
+        databaseFailing = false;
+        options.log?.info({}, "the job queue reaches the database again");
+      }
       if (!job) break;
       const promise = runJob(job)
-        .catch(() => undefined) // the database failed; the job stays running until the next start
+        .catch(reportDatabaseError) // the job stays running until the next start
         .finally(() => {
           running.delete(promise);
           wake();
@@ -92,7 +114,7 @@ export function createJobQueue(options: JobQueueOptions): JobQueue {
   function wake(): void {
     if (!started || filling) return;
     const current = claimWhileThereIsRoom()
-      .catch(() => undefined) // a database error here is retried at the next poll
+      .catch(reportDatabaseError) // retried at the next poll
       .finally(() => {
         filling = undefined;
       });
@@ -133,9 +155,20 @@ export function createJobQueue(options: JobQueueOptions): JobQueue {
   };
 }
 
-async function recordFailure(store: JobStore, job: Job, error: unknown, policy: RetryPolicy) {
+async function recordFailure(
+  store: JobStore,
+  job: Job,
+  error: unknown,
+  policy: RetryPolicy,
+  log: JobQueueLog | undefined,
+) {
   const message = error instanceof Error ? error.message : String(error);
   const decision = decideRetry(job.attempts, new Date(), policy);
-  if (decision.status === "failed") await store.fail(job.id, message);
-  else await store.reschedule(job.id, decision.runAfter, message);
+  if (decision.status === "failed") {
+    log?.error(describeJobFailure(job, error), "job failed for good");
+    await store.fail(job.id, message);
+  } else {
+    log?.warn(describeJobFailure(job, error), "job failed, it will be tried again");
+    await store.reschedule(job.id, decision.runAfter, message);
+  }
 }
