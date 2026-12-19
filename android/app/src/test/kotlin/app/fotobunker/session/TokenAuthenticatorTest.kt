@@ -36,7 +36,7 @@ class TokenAuthenticatorTest {
             plain
                 .newBuilder()
                 .addInterceptor(BearerInterceptor(store))
-                .authenticator(TokenAuthenticator(store, SessionRefresher(store, plain, ApiModule.provideJson())))
+                .authenticator(TokenAuthenticator(SessionRefresher(store, plain, ApiModule.provideJson())))
                 .build()
     }
 
@@ -182,6 +182,81 @@ class TokenAuthenticatorTest {
 
         assertEquals(401, response.code)
         assertEquals("refresh-old", runBlocking { store.current() }?.refreshToken)
+    }
+
+    /** Answers 401 to every API call, and runs [onApiCall] first, with the number of the call. */
+    private fun serveUnauthorized(onApiCall: (Int) -> Unit) {
+        val calls = AtomicInteger()
+        server.dispatcher =
+            object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.path == "/api/v1/auth/refresh") {
+                        refreshCount.incrementAndGet()
+                        return MockResponse().setBody(refreshBody())
+                    }
+                    seenTokens += request.getHeader("Authorization").orEmpty()
+                    onApiCall(calls.incrementAndGet())
+                    return MockResponse().setResponseCode(401)
+                }
+            }
+    }
+
+    private val seenTokens = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+    private fun switchTo(session: Session) = runBlocking { store.save(session) }
+
+    @Test
+    fun `a call retries with the tokens a parallel refresh already stored for the same account`() {
+        server.dispatcher =
+            object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.getHeader("Authorization") == "Bearer access-new") return MockResponse().setBody("ok")
+                    switchTo(Session(address, "access-new", "refresh-new", userId, Role.USER))
+                    return MockResponse().setResponseCode(401)
+                }
+            }
+
+        val response = get()
+
+        assertEquals(200, response.code)
+        assertEquals(0, refreshCount.get())
+    }
+
+    @Test
+    fun `a call is not retried and the new session is kept when another user signed in meanwhile`() {
+        val other = Session(address, "access-other", "refresh-other", UUID.randomUUID(), Role.USER)
+        serveUnauthorized { switchTo(other) }
+
+        val response = get()
+
+        assertEquals(401, response.code)
+        assertEquals(0, refreshCount.get())
+        assertEquals(listOf("Bearer access-old"), seenTokens.toList())
+        assertEquals(other, runBlocking { store.current() })
+    }
+
+    @Test
+    fun `a call is not retried and the new session is kept when another server was signed in meanwhile`() {
+        val other = Session("http://localhost:${server.port + 1}", "access-other", "refresh-other", userId, Role.USER)
+        serveUnauthorized { switchTo(other) }
+
+        val response = get()
+
+        assertEquals(401, response.code)
+        assertEquals(0, refreshCount.get())
+        assertEquals(listOf("Bearer access-old"), seenTokens.toList())
+        assertEquals(other, runBlocking { store.current() })
+    }
+
+    @Test
+    fun `a second 401 does not sign out an account that replaced the one the call was made with`() {
+        val other = Session(address, "access-other", "refresh-other", UUID.randomUUID(), Role.USER)
+        serveUnauthorized { call -> if (call == 2) switchTo(other) }
+
+        val response = get()
+
+        assertEquals(401, response.code)
+        assertEquals(other, runBlocking { store.current() })
     }
 
     private companion object {

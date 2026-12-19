@@ -1,0 +1,70 @@
+package app.fotobunker.upload
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class UploadAccountDataTest {
+    private val dao = FakeUploadDao()
+    private val settings = FakeSettings(UploadSettings(autoBackup = true))
+    private val guard = UploadItemGuard()
+    private var cancelled = 0
+    private val accountData = UploadAccountData(dao, settings, guard) { cancelled++ }
+
+    private suspend fun queueOne() {
+        dao.insert(
+            UploadItem(sourceUri = "content://one", displayName = "one.jpg", kind = MediaKind.PHOTO, mime = "image/jpeg", originalBytes = 1, createdAtMillis = 1),
+        )
+    }
+
+    @Test
+    fun `a new account empties the queue and turns camera backup off`() =
+        runTest {
+            queueOne()
+            settings.setBackupWatermark("images", 42)
+
+            accountData.clearForNewAccount()
+
+            assertEquals(emptyList<UploadItem>(), dao.items)
+            assertFalse(settings.current().autoBackup)
+            assertEquals(0L, settings.backupWatermark("images"))
+            assertTrue(cancelled > 0)
+        }
+
+    @Test
+    fun `stopping the work cancels it and leaves the queue`() =
+        runTest {
+            queueOne()
+
+            accountData.stopWork()
+
+            assertEquals(1, cancelled)
+            assertEquals(1, dao.items.size)
+        }
+
+    @Test
+    fun `clearing waits for the item that is being processed`() =
+        runTest {
+            queueOne()
+            val release = CompletableDeferred<Unit>()
+            val started = CompletableDeferred<Unit>()
+            launch { guard.hold { started.complete(Unit); release.await() } }
+            started.await()
+
+            val cleared = async { accountData.clearForNewAccount() }
+            yield()
+            assertEquals(1, dao.items.size)
+
+            release.complete(Unit)
+            cleared.await()
+            assertEquals(0, dao.items.size)
+        }
+}

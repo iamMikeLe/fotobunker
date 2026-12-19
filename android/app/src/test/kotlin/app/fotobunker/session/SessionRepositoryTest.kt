@@ -23,6 +23,9 @@ class SessionRepositoryTest {
     private val userId = UUID.randomUUID()
     private val address get() = "http://localhost:${server.port}"
 
+    private val lastAccount = InMemoryLastAccountStore()
+    private val accountData = FakeAccountData(store)
+
     private fun repository() =
         ServerSessionRepository(
             store = store,
@@ -31,6 +34,8 @@ class SessionRepositoryTest {
             refresher = SessionRefresher(store, plainClient, json),
             allowLocalHttp = true,
             deviceName = "Test phone",
+            lastAccount = lastAccount,
+            accountData = accountData,
         )
 
     private fun tokenBody() =
@@ -148,5 +153,78 @@ class SessionRepositoryTest {
             assertEquals("/api/v1/auth/logout", retry.path)
             assertEquals("Bearer access-1", retry.getHeader("Authorization"))
             assertEquals(true, retry.body.readUtf8().contains("refresh-1"))
+        }
+    @Test
+    fun `signing in again as the same account keeps the upload queue`() =
+        runTest {
+            lastAccount.account = Account(address, userId)
+            server.enqueue(MockResponse().setBody(tokenBody()))
+
+            val result = repository().signIn(address, "mike", "secret")
+
+            assertEquals(SignInResult.Success, result)
+            assertEquals(emptyList<String>(), accountData.events)
+        }
+
+    @Test
+    fun `signing in as another user clears the queue and backup before the session is saved`() =
+        runTest {
+            lastAccount.account = Account(address, UUID.randomUUID())
+            server.enqueue(MockResponse().setBody(tokenBody()))
+
+            val result = repository().signIn(address, "mike", "secret")
+
+            assertEquals(SignInResult.Success, result)
+            assertEquals(listOf("clear"), accountData.events)
+            assertNull(accountData.sessionDuringClear)
+            assertEquals(Account(address, userId), lastAccount.account)
+        }
+
+    @Test
+    fun `signing in on another server clears the queue`() =
+        runTest {
+            lastAccount.account = Account("http://localhost:1", userId)
+            server.enqueue(MockResponse().setBody(tokenBody()))
+
+            repository().signIn(address, "mike", "secret")
+
+            assertEquals(listOf("clear"), accountData.events)
+        }
+
+    @Test
+    fun `the first sign in with no known account clears what the queue holds`() =
+        runTest {
+            server.enqueue(MockResponse().setBody(tokenBody()))
+
+            repository().signIn(address, "mike", "secret")
+
+            assertEquals(listOf("clear"), accountData.events)
+        }
+
+    @Test
+    fun `a failed sign in leaves the queue and the remembered account alone`() =
+        runTest {
+            val previous = Account("http://localhost:1", userId)
+            lastAccount.account = previous
+            server.enqueue(MockResponse().setResponseCode(401).setBody("""{"code":"invalid_credentials","message":"No"}"""))
+
+            repository().signIn(address, "mike", "wrong")
+
+            assertEquals(emptyList<String>(), accountData.events)
+            assertEquals(previous, lastAccount.account)
+        }
+
+    @Test
+    fun `sign out stops the upload and backup work and keeps the remembered account`() =
+        runTest {
+            lastAccount.account = Account(address, userId)
+            store.save(Session(address, "access-1", "refresh-1", userId, Role.ADMIN))
+            server.enqueue(MockResponse().setResponseCode(204))
+
+            repository().signOut()
+
+            assertEquals(listOf("stop"), accountData.events)
+            assertNull(store.current())
+            assertEquals(Account(address, userId), lastAccount.account)
         }
 }
