@@ -5,16 +5,58 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class UploadSchedulerDecisionTest {
+    private fun request(
+        state: State,
+        needsCharger: Boolean = false,
+    ) = ExistingRequest(state, needsCharger)
+
+    private fun decide(
+        existing: List<ExistingRequest>,
+        needsCharger: Boolean = false,
+        keepEnqueued: Boolean = false,
+    ) = decideEnqueue(existing, needsCharger, keepEnqueued)
+
     @Test
     fun `waiting work is replaced, or kept at a start or sign in`() {
-        assertEquals(EnqueueDecision.Replace, decideEnqueue(listOf(State.ENQUEUED), keepEnqueued = false))
-        assertEquals(EnqueueDecision.Skip, decideEnqueue(listOf(State.ENQUEUED), keepEnqueued = true))
-        assertEquals(EnqueueDecision.Replace, decideEnqueue(emptyList(), keepEnqueued = true))
+        assertEquals(EnqueueDecision.Replace, decide(listOf(request(State.ENQUEUED))))
+        assertEquals(EnqueueDecision.Skip, decide(listOf(request(State.ENQUEUED)), keepEnqueued = true))
+        assertEquals(EnqueueDecision.Replace, decide(emptyList(), keepEnqueued = true))
     }
 
     @Test
-    fun `running work is followed by the new request, and blocked work is left`() {
-        assertEquals(EnqueueDecision.Append, decideEnqueue(listOf(State.RUNNING), keepEnqueued = true))
-        assertEquals(EnqueueDecision.Skip, decideEnqueue(listOf(State.BLOCKED, State.RUNNING), keepEnqueued = false))
+    fun `running work is followed by the new request`() {
+        assertEquals(EnqueueDecision.Append, decide(listOf(request(State.RUNNING))))
+    }
+
+    @Test
+    fun `a request behind running work is left when it does not hold photos back`() {
+        val running = request(State.RUNNING)
+        assertEquals(EnqueueDecision.Skip, decide(listOf(running, request(State.BLOCKED))))
+        assertEquals(EnqueueDecision.Skip, decide(listOf(running, request(State.BLOCKED, needsCharger = true)), needsCharger = true))
+    }
+
+    @Test
+    fun `photos added while a charger only request is blocked behind running work do not wait for the charger`() {
+        val existing = listOf(request(State.RUNNING), request(State.BLOCKED, needsCharger = true))
+
+        assertEquals(EnqueueDecision.ReplaceBlocked, decide(existing, needsCharger = false))
+        assertEquals(EnqueueDecision.ReplaceBlocked, decide(existing, needsCharger = false, keepEnqueued = true))
+    }
+
+    @Test
+    fun `photos added while a charger only request waits are not held back by it`() {
+        val waiting = listOf(request(State.ENQUEUED, needsCharger = true))
+
+        assertEquals(EnqueueDecision.Replace, decide(waiting, needsCharger = false))
+        assertEquals(EnqueueDecision.Replace, decide(waiting, needsCharger = false, keepEnqueued = true))
+        assertEquals(EnqueueDecision.Skip, decide(waiting, needsCharger = true, keepEnqueued = true))
+    }
+
+    @Test
+    fun `work that waits for a retry with a request behind it is replaced by new photos`() {
+        val retrying = listOf(request(State.ENQUEUED), request(State.BLOCKED))
+
+        assertEquals(EnqueueDecision.Replace, decide(retrying))
+        assertEquals(EnqueueDecision.Skip, decide(retrying, keepEnqueued = true))
     }
 }
