@@ -35,6 +35,7 @@ import app.fotobunker.settings.ChoiceChips
 import app.fotobunker.settings.SettingsSection
 import app.fotobunker.settings.presetOptions
 import app.fotobunker.theme.FotobunkerTheme
+import java.time.Instant
 
 /** The admin's view: server storage, the default preset and the users. State comes in, events go out. */
 @Composable
@@ -45,6 +46,8 @@ fun AdminScreen(
     onToggleDisabled: (AdminUser) -> Unit,
     onResetPassword: (AdminUser) -> Unit,
     onChangeQuota: (AdminUser) -> Unit,
+    onRemove: (AdminUser) -> Unit,
+    onRestore: (AdminUser) -> Unit,
     onDefaultPreset: (String) -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -64,7 +67,19 @@ fun AdminScreen(
         state.defaultPreset?.let { preset -> item { DefaultPresetSection(preset, onDefaultPreset) } }
         item { UsersHeader(onAddUser) }
         items(state.users, key = { it.id }) { user ->
-            UserCard(user, state.storage?.usedByUser?.get(user.id), onToggleDisabled, onResetPassword, onChangeQuota)
+            UserCard(user, state.storage?.usedByUser?.get(user.id), onToggleDisabled, onResetPassword, onChangeQuota, onRemove)
+        }
+        if (state.removedUsers.isNotEmpty()) {
+            item {
+                Text(
+                    stringResource(R.string.admin_removed_users),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+            items(state.removedUsers, key = { it.id }) { user ->
+                RemovedUserCard(user, state.storage?.usedByUser?.get(user.id), Instant.now(), onRestore)
+            }
         }
     }
 }
@@ -173,6 +188,7 @@ private fun UserCard(
     onToggleDisabled: (AdminUser) -> Unit,
     onResetPassword: (AdminUser) -> Unit,
     onChangeQuota: (AdminUser) -> Unit,
+    onRemove: (AdminUser) -> Unit,
 ) {
     val context = LocalContext.current
     val used = Formatter.formatShortFileSize(context, usedBytes ?: 0)
@@ -210,6 +226,9 @@ private fun UserCard(
             }
             TextButton(onClick = { onChangeQuota(user) }, Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.admin_change_quota), color = accent)
+            }
+            TextButton(onClick = { onRemove(user) }, Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.admin_remove_user), color = MaterialTheme.colorScheme.error)
             }
         }
     }

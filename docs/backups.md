@@ -108,3 +108,17 @@ docker compose exec -T fotobunker find /data/backups -name '*.db' -mtime +14 -de
 6. Sign in from the app and open the library.
 
 Try a restore on a spare machine before you need it.
+
+## Removed users and old backups
+
+An admin can remove a user. They stay in a bin for 30 days and are then deleted for good, with their
+photos, albums and files on disk. The removal date is in the database, so a restored backup brings it
+back too.
+
+**Warning:** the server deletes every user who was removed more than 30 days ago as soon as it starts,
+in the first minutes. If you restore a backup and its database holds a user removed more than 30 days
+before the day you start the server, that user and their files are deleted at that start, even though
+the backup was taken while they were still in the bin. To keep them, do not start the restored server
+as it is: restore a database from before the removal, or set the server's clock back first. A backup
+taken while a user was in the bin keeps them with their files, and they can be restored in the app until
+30 days after the removal.

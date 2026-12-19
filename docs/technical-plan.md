@@ -122,7 +122,7 @@ find and protect them.
 
 | Table | Main columns |
 | --- | --- |
-| `users` | id, username, password_hash, role (`admin` or `user`), quota_bytes, created_at, disabled_at |
+| `users` | id, username, password_hash, role (`admin` or `user`), quota_bytes, created_at, disabled_at, removed_at, purge_started_at |
 | `sessions` | id, user_id, refresh_token_hash, device_name, expires_at, last_used_at |
 | `media` | id, user_id, kind (photo or video), path, sha256, bytes, width, height, duration_ms, taken_at, timezone, mime, hdr, preset, original_bytes, gps (nullable), created_at, deleted_at |
 | `albums` | id, user_id, name, cover_media_id, created_at |
@@ -132,6 +132,8 @@ find and protect them.
 - `sha256` is unique per user, so the same file is never stored twice.
 - `original_bytes` and `preset` record how much the phone saved, which feeds the storage screen.
 - `deleted_at` keeps a 30-day trash before files are removed from disk.
+- `removed_at` puts a user in a 30-day bin; see "Removing a user" below. `disabled_at` is a separate
+  state and is kept through a removal and a restore.
 
 **API (all under `/api/v1`, JSON, bearer token)**
 
@@ -148,7 +150,39 @@ find and protect them.
 | `GET/POST/PATCH/DELETE /albums…` | Albums and their media |
 | `GET /me/storage` | Used space, saved space, quota |
 | `GET/POST/PATCH /admin/users` | Admin only: list, add, disable users, reset passwords |
+| `DELETE /admin/users/:id`, `POST /admin/users/:id/restore` | Admin only: move a user to the bin, bring them back |
 | `GET /health`, `GET /openapi.json` | Health check, API contract |
+
+## Removing a user
+
+An admin can remove a user; they cannot remove themselves or the last active admin (checked in the same
+transaction that removes, with the admins locked, so two admins removing each other at once leave one).
+
+- **In the bin (30 days).** Removing sets `removed_at` and deletes the user's sessions in one transaction.
+  The person cannot sign in (the answer and the timing are those of a wrong password), their access
+  tokens stop working at once, and an upload that finishes after the removal is refused. Nothing is
+  deleted. The list of users carries `removedAt` and `deletesAt`; an admin cannot change a removed user
+  except to restore them. Their media still count in the server's storage, and their username stays taken.
+- **Their own trash.** The trash sweep skips a removed user, so what they had in the trash is still
+  there after a restore. Restoring moves the deletion time of the items that were in their trash by the
+  time spent in the bin, so the trash days that were left stay left. Items that were already past their 30
+  days when the user was removed are not brought back; the sweep deletes them after the restore.
+- **Restore.** Within the 30 days only, and only if the final deletion has not started. The user comes back
+  with photos, albums and trash as they were, and as disabled if they were disabled before. Their sessions
+  are gone, so they sign in again.
+- **Deleting for good.** A sweep at start and every hour deletes the users removed 30 days ago, one
+  at a time: it first marks the user (`purge_started_at`; from then on a restore is refused, so a restore
+  and the deletion cannot both succeed), then sessions, unfinished uploads, and the media in batches of
+  100: the files (original, thumbnail, poster frame) first, then the rows with their queued jobs, then
+  the albums and finally the user row, which is only deleted when no media row is left. A file is thus
+  never left without a row, whatever stops the sweep; a run that stops continues from where it was.
+  Paths come from the stored path and the media id, never from a name. A failing user is logged (id and
+  error code only) and tried again at the next run, and the others go on.
+- **Two processes, or a clock change.** Every step can be repeated, so two servers on one database do
+  the same work twice and end in the same state. The sweep trusts the server's clock: a clock moved
+  forward deletes the users it makes 30 days old at the next run; a clock moved back only delays it.
+- **A restored backup.** A user removed more than 30 days before the restore is deleted at the next
+  start, files included. See `backups.md`.
 
 ## Upload and optimisation on the phone
 

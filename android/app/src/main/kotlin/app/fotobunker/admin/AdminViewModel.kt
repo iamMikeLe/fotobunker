@@ -22,7 +22,10 @@ import javax.inject.Singleton
 
 data class AdminUiState(
     val isLoading: Boolean = true,
+    /** The users who can sign in or are disabled. */
     val users: List<AdminUser> = emptyList(),
+    /** The users in the bin, with the days left before they are deleted. */
+    val removedUsers: List<AdminUser> = emptyList(),
     val storage: ServerStorage? = null,
     val defaultPreset: String? = null,
     /** Why the last request failed; null when it worked. [AdminProblem.ADMINS_ONLY] hides everything else. */
@@ -49,7 +52,8 @@ class AdminViewModel
             viewModelScope.launch {
                 try {
                     val users = repository.users()
-                    mutableState.update { it.copy(users = users, problem = null, unreachable = false) }
+                    val (removed, active) = users.partition { it.isRemoved }
+                    mutableState.update { it.copy(users = active, removedUsers = removed, problem = null, unreachable = false) }
                     // The storage and the default are extras: a failure there leaves the users on screen.
                     val storage = runCatchingIo { repository.storage() }
                     val preset = runCatchingIo { repository.defaultPreset() }
@@ -85,6 +89,14 @@ class AdminViewModel
             quotaBytes: Long?,
             onDone: () -> Unit,
         ) = change(onDone) { repository.setQuota(id, quotaBytes) }
+
+        /** Moves the user to the bin; [onDone] runs only when the server accepted it. */
+        fun removeUser(
+            id: UUID,
+            onDone: () -> Unit,
+        ) = change(onDone) { repository.removeUser(id) }
+
+        fun restoreUser(id: UUID) = change { repository.restoreUser(id) }
 
         fun setDefaultPreset(name: String) {
             viewModelScope.launch {
