@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import BetterSqlite3 from "better-sqlite3";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTestApp, type TestApp } from "./helpers/app.js";
 import { startPhotoUpload } from "./helpers/tus.js";
 
@@ -15,27 +15,41 @@ afterEach(async () => {
   testApp = undefined;
 });
 
-/** Makes the storage wait for `release` before it writes, and tells when a write has begun. */
-function holdStorageWrites(app: TestApp["app"], hang = false) {
+/**
+ * Makes the first `held` storage writes wait until the test releases them (by position: 0 is the
+ * first write), and notes in `events` when a write has finished. Later writes, such as a
+ * thumbnail's, are not held. With `hang` the held writes never end.
+ */
+function holdStorageWrites(app: TestApp["app"], events: string[], held = 1, hang = false) {
   let writes = 0;
-  let begun!: () => void;
-  const hasBegun = new Promise<void>((resolve) => {
-    begun = resolve;
-  });
-  let release!: () => void;
-  const released = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const gates: { promise: Promise<void>; open: () => void }[] = [];
+  const gate = (index: number) => {
+    while (gates.length <= index) {
+      let open!: () => void;
+      const promise = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      gates.push({ promise, open });
+    }
+    return gates[index];
+  };
   const write = app.storage.write.bind(app.storage);
   app.storage.write = async (key, content) => {
+    const index = writes;
     writes += 1;
-    begun();
-    await (hang ? new Promise<void>(() => undefined) : released);
-    // A later write ends well after the first one, and after the rest of closing would have finished
-    if (writes > 1) await new Promise((resolve) => setTimeout(resolve, 1500));
-    return write(key, content);
+    if (index < held) await (hang ? new Promise<void>(() => undefined) : gate(index)?.promise);
+    const result = await write(key, content);
+    events.push(`write ${String(index + 1)} finished`);
+    return result;
   };
-  return { hasBegun, release, writes: () => writes };
+  return {
+    release: (index = 0) => gate(index)?.open(),
+    writes: () => writes,
+    hasBegun: () =>
+      vi.waitFor(() => {
+        expect(writes).toBeGreaterThan(0);
+      }),
+  };
 }
 
 async function start() {
@@ -56,9 +70,9 @@ async function start() {
 describe("closing while an upload is being completed", { timeout: 30_000 }, () => {
   it("waits for it, so the file and its row both exist", async () => {
     const { app, dataDirectory, databasePath, upload } = await start();
-    const hold = holdStorageWrites(app);
+    const hold = holdStorageWrites(app, []);
     const finishing = upload.finish();
-    await hold.hasBegun;
+    await hold.hasBegun();
 
     const closing = app.close();
     setTimeout(hold.release, 100);
@@ -75,10 +89,15 @@ describe("closing while an upload is being completed", { timeout: 30_000 }, () =
 
   it("also waits for a completion that starts while it waits", async () => {
     const { app, databasePath, upload, second } = await start();
-    const hold = holdStorageWrites(app);
+    const events: string[] = [];
+    const stopQueue = app.jobQueue.stop;
+    vi.spyOn(app.jobQueue, "stop").mockImplementation(async () => {
+      await stopQueue();
+      events.push("queue stopped");
+    });
+    const hold = holdStorageWrites(app, events, 2);
     const first = upload.finish();
-    await hold.hasBegun;
-
+    await hold.hasBegun();
     // The second request is under way, but its last bytes arrive only after closing has begun
     let sendRest!: () => void;
     const restSent = new Promise<void>((resolve) => {
@@ -92,15 +111,23 @@ describe("closing while an upload is being completed", { timeout: 30_000 }, () =
         })(),
       ),
     );
+
     const closing = app.close();
-    // The first completion ends at once; the second one's bytes arrive after that
-    hold.release();
-    await new Promise((resolve) => setTimeout(resolve, 100));
     sendRest();
+    await vi.waitFor(() => {
+      expect(hold.writes()).toBe(2);
+    });
+    // The first ends while the second is still running
+    hold.release(0);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    hold.release(1);
     await closing;
 
     expect((await first).statusCode).toBe(204);
     expect((await later).statusCode).toBe(204);
+    // Thumbnail writes come in between; what counts is that the second upload was filed first
+    expect(events.indexOf("write 2 finished")).toBeGreaterThanOrEqual(0);
+    expect(events.indexOf("write 2 finished")).toBeLessThan(events.indexOf("queue stopped"));
     const inspect = new BetterSqlite3(databasePath, { readonly: true });
     const rows = inspect.prepare<[], { n: number }>("SELECT count(*) AS n FROM media").get();
     inspect.close();
@@ -109,9 +136,9 @@ describe("closing while an upload is being completed", { timeout: 30_000 }, () =
 
   it("does not wait for ever for a completion that hangs", async () => {
     const { app, upload } = await start();
-    const hold = holdStorageWrites(app, true);
+    const hold = holdStorageWrites(app, [], 1, true);
     void upload.finish();
-    await hold.hasBegun;
+    await hold.hasBegun();
 
     const startedAt = Date.now();
     await app.close();
