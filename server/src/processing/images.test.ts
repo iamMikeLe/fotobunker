@@ -27,23 +27,23 @@ describe("limit for pictures that are decoded as a whole", () => {
     const jpeg = await progressiveJpeg("4:4:4"); // 3 samples of 2 bytes per pixel
     const needed = pixels * 6;
     await expect(makeDerivatives(jpeg, needed)).resolves.toHaveProperty("thumbnail");
-    await expect(makeDerivatives(jpeg, needed - 1)).rejects.toThrow(/memory/);
+    await expect(makeDerivatives(jpeg, needed - 1)).rejects.toThrow(/too large/);
   });
 
   it("counts the colour planes of a subsampled progressive JPEG at their smaller size", async () => {
     const jpeg = await progressiveJpeg("4:2:0"); // 1.5 samples of 2 bytes per pixel
     const needed = pixels * 3;
     await expect(makeDerivatives(jpeg, needed)).resolves.toHaveProperty("thumbnail");
-    await expect(makeDerivatives(jpeg, needed - 1)).rejects.toThrow(/memory/);
+    await expect(makeDerivatives(jpeg, needed - 1)).rejects.toThrow(/too large/);
   });
 
   it("accepts an interlaced PNG that fits and refuses one just over, by its decoded bytes", async () => {
     const small = await interlacedPng(3, false); // 3 bytes per pixel
     await expect(makeDerivatives(small, pixels * 3)).resolves.toHaveProperty("preview");
-    await expect(makeDerivatives(small, pixels * 3 - 1)).rejects.toThrow(/memory/);
+    await expect(makeDerivatives(small, pixels * 3 - 1)).rejects.toThrow(/too large/);
     const deep = await interlacedPng(4, true); // 4 channels of 2 bytes per pixel
     await expect(makeDerivatives(deep, pixels * 8)).resolves.toHaveProperty("preview");
-    await expect(makeDerivatives(deep, pixels * 8 - 1)).rejects.toThrow(/memory/);
+    await expect(makeDerivatives(deep, pixels * 8 - 1)).rejects.toThrow(/too large/);
   });
 
   it("refuses a progressive JPEG of 90 MP at full colour resolution by the default limit", async () => {
@@ -52,10 +52,19 @@ describe("limit for pictures that are decoded as a whole", () => {
     })
       .jpeg({ progressive: true, chromaSubsampling: "4:4:4" })
       .toBuffer();
-    await expect(makeDerivatives(jpeg)).rejects.toThrow(/memory/);
+    await expect(makeDerivatives(jpeg)).rejects.toThrow(/too large/);
   });
 
-  it("does not limit pictures that are decoded row by row", async () => {
+  it("accepts an ordinary progressive JPEG of 108 MP by the default limit", async () => {
+    const jpeg = await sharp({
+      create: { width: 12_000, height: 9000, channels: 3, background: "#369" },
+    })
+      .jpeg({ progressive: true })
+      .toBuffer();
+    await expect(makeDerivatives(jpeg)).resolves.toHaveProperty("thumbnail");
+  }, 30_000);
+
+  it("does not limit other pictures", async () => {
     const baseline = await sharp(flat).jpeg().toBuffer();
     const plain = await sharp({ create: { ...flat.create, channels: 4 } })
       .png()
@@ -71,7 +80,7 @@ describe("limit for pictures that are decoded as a whole", () => {
     try {
       const path = join(directory, "progressive.jpg");
       await writeFile(path, await progressiveJpeg("4:4:4"));
-      await expect(makeDerivatives(path, pixels * 6 - 1)).rejects.toThrow(/memory/);
+      await expect(makeDerivatives(path, pixels * 6 - 1)).rejects.toThrow(/too large/);
       await expect(makeDerivatives(path, pixels * 6)).resolves.toHaveProperty("preview");
     } finally {
       await rm(directory, { recursive: true, force: true });

@@ -23,10 +23,9 @@ const maxInputPixels = 268_402_689;
 const inputOptions = { failOn: "error", limitInputPixels: maxInputPixels } as const;
 
 /**
- * What a picture that is decoded as a whole may need in memory: 512 MiB. Interlaced PNGs and progressive JPEGs
- * can't be read row by row, so they are held entirely. Baseline JPEGs, PNGs that are not interlaced and WebP are
- * read row by row and need far less, so only the total pixel limit applies to them. Held whole, a picture at this
- * size makes the process peak at about 1.2 GB, as much as the largest WebP.
+ * How large an interlaced PNG or a progressive JPEG may be once it is decoded: 512 MiB. They can't be read row by
+ * row, so they are held whole. The other pictures only have the total pixel limit (and WebP its own longest side
+ * of 16383 pixels).
  */
 const maxWholePictureBytes = 512 * 1024 * 1024;
 
@@ -42,8 +41,8 @@ const bytesPerSample: Record<string, number> = {
 };
 
 /**
- * The bytes a picture needs when it is held whole, from its header: decoded bytes for a PNG, the 16-bit
- * coefficients for a JPEG, where 4:2:0 colour planes hold a quarter of the samples.
+ * About how many bytes a picture needs when it is held whole, from its header: decoded bytes for a PNG, the 16-bit
+ * coefficients for a JPEG. sharp reports any colour subsampling as 4:2:0, so all of it counts as half the samples.
  */
 function wholePictureBytes(metadata: Metadata): number {
   const { width, height, channels, depth, format, chromaSubsampling } = metadata;
@@ -64,7 +63,7 @@ export async function makeDerivatives(
 ): Promise<{ thumbnail: Buffer; preview: Buffer }> {
   const metadata = await sharp(input, inputOptions).metadata();
   if (metadata.isProgressive && wholePictureBytes(metadata) > wholePictureLimit) {
-    throw new Error("Input image needs too much memory to decode");
+    throw new Error("Input image is too large for its format");
   }
   const preview = await resizeToWebp(sharp(input, inputOptions).rotate(), previewLongSide);
   const thumbnail = await resizeToWebp(sharp(preview), thumbnailLongSide);
