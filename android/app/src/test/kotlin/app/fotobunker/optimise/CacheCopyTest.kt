@@ -53,6 +53,23 @@ class CacheCopyTest {
         }
 
     @Test
+    fun `a close that fails counts as a failed write and leaves no file`() =
+        runTest {
+            val target = folder.newFile("copy")
+            val failingClose =
+                object : OutputStream() {
+                    override fun write(byte: Int) = Unit
+
+                    override fun close() = throw IOException("No space left on device")
+                }
+
+            val copied = copyToCache(sourceOf { ByteArrayInputStream(ByteArray(10)) }, target) { failingClose }
+
+            assertFalse(copied)
+            assertFalse(target.exists())
+        }
+
+    @Test
     fun `a target that cannot be opened gives false`() =
         runTest {
             val target = folder.newFolder("missing").resolve("deeper/copy")
@@ -80,6 +97,7 @@ class CacheCopyTest {
         runTest {
             val target = folder.newFile("copy")
             var job: Job? = null
+            var reads = 0
             val cancelling =
                 object : InputStream() {
                     override fun read(): Int = throw UnsupportedOperationException()
@@ -90,7 +108,8 @@ class CacheCopyTest {
                         length: Int,
                     ): Int {
                         job?.cancel()
-                        return length
+                        // Ends after a few reads, so a copy that ignores the cancel finishes (and fails the test) instead of hanging.
+                        return if (++reads > MAX_READS) -1 else length
                     }
                 }
             val launched = launch { copyToCache(sourceOf { cancelling }, target) }
@@ -101,4 +120,8 @@ class CacheCopyTest {
             assertTrue(launched.isCancelled)
             assertFalse(target.exists())
         }
+
+    private companion object {
+        const val MAX_READS = 5
+    }
 }

@@ -15,22 +15,29 @@ import java.util.concurrent.TimeUnit
 
 enum class EnqueueDecision { Skip, Append, Replace }
 
-/** A request that is already there: its [state], and whether it only runs while charging. */
+/** A request that is already there: its [state], whether it only runs while charging, and whether it waits for a retry. */
 data class ExistingRequest(
     val state: WorkInfo.State,
     val needsCharger: Boolean,
+    val inBackoff: Boolean = false,
 )
 
-fun WorkInfo.asRequest() = ExistingRequest(state, constraints.requiresCharging())
+fun WorkInfo.asRequest() =
+    ExistingRequest(
+        state,
+        constraints.requiresCharging(),
+        inBackoff =
+            state == WorkInfo.State.ENQUEUED && runAttemptCount > 0,
+    )
 
 /**
  * What to do with a new upload request, which [needsCharger] when only videos are left, given the work already there.
  * Work that is running is never stopped, and there is never a second worker beside it: it goes through the queue by
  * id and reaches the new items, and when it ends it looks once more (see [UploadQueueLoop]). So the new request is
  * only placed behind it, unless a request is already behind it. Work that only waits (for the charger, or for a
- * retry, with a request behind it) is replaced, so new photos do not wait with it, unless [keepEnqueued] (an app start
- * or a sign-in) leaves it with its place and its backoff; a request that needs the charger is not kept for one that
- * does not.
+ * retry, with a request behind it) is replaced, so new photos do not wait with it. [keepEnqueued] (an app start or a
+ * sign-in) leaves work that waits for a start condition (the network, the charger) as it is, but not work that waits
+ * for a retry, whose delay can grow to hours, and not a request that needs the charger when the new one does not.
  */
 fun decideEnqueue(
     existing: List<ExistingRequest>,
@@ -40,7 +47,10 @@ fun decideEnqueue(
     when {
         existing.any { it.state == WorkInfo.State.RUNNING } ->
             if (existing.any { it.state == WorkInfo.State.BLOCKED }) EnqueueDecision.Skip else EnqueueDecision.Append
-        keepEnqueued && existing.any { it.state == WorkInfo.State.ENQUEUED && (needsCharger || !it.needsCharger) } -> EnqueueDecision.Skip
+        keepEnqueued &&
+            existing.any {
+                it.state == WorkInfo.State.ENQUEUED && !it.inBackoff && (needsCharger || !it.needsCharger)
+            } -> EnqueueDecision.Skip
         else -> EnqueueDecision.Replace
     }
 

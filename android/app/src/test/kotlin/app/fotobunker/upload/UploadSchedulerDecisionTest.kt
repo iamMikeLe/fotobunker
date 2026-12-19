@@ -8,7 +8,8 @@ class UploadSchedulerDecisionTest {
     private fun request(
         state: State,
         needsCharger: Boolean = false,
-    ) = ExistingRequest(state, needsCharger)
+        inBackoff: Boolean = false,
+    ) = ExistingRequest(state, needsCharger, inBackoff)
 
     private fun decide(
         existing: List<ExistingRequest>,
@@ -49,9 +50,19 @@ class UploadSchedulerDecisionTest {
 
     @Test
     fun `photos added while work waits for a retry with a request behind it do not wait for the backoff`() {
-        val retrying = listOf(request(State.ENQUEUED), request(State.BLOCKED, needsCharger = true))
+        val retrying = listOf(request(State.ENQUEUED, inBackoff = true), request(State.BLOCKED, needsCharger = true))
 
         assertEquals(EnqueueDecision.Replace, decide(retrying, needsCharger = false))
-        assertEquals(EnqueueDecision.Skip, decide(retrying, needsCharger = false, keepEnqueued = true))
+    }
+
+    @Test
+    fun `opening the app replaces work that only waits for a retry, and keeps work that waits for the network`() {
+        assertEquals(EnqueueDecision.Replace, decide(listOf(request(State.ENQUEUED, inBackoff = true)), keepEnqueued = true))
+        assertEquals(EnqueueDecision.Skip, decide(listOf(request(State.ENQUEUED)), keepEnqueued = true))
+    }
+
+    @Test
+    fun `opening the app never touches running work`() {
+        assertEquals(EnqueueDecision.Append, decide(listOf(request(State.RUNNING)), keepEnqueued = true))
     }
 }

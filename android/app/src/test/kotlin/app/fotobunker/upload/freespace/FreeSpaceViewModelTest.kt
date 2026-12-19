@@ -15,7 +15,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -147,40 +149,51 @@ class FreeSpaceViewModelTest {
             assertTrue(dao.items.none { it.phoneCopyRemoved })
         }
 
+    private fun media(name: String) = "content://media/external/images/media/$name"
+
     // The app is ended during the system prompt; the screen comes back with a new view model and the same saved state.
+    // [started]: the screen had launched the prompt, so its answer is still to come.
     private suspend fun TestScope.promptOpenFor(
         saved: SavedStateHandle,
         names: List<String>,
         filesPerPrompt: Int = 2,
+        mode: RemovalMode = RemovalMode.DELETE,
+        started: Boolean = true,
     ): List<String> {
         names.forEach { uploaded(it) }
         val first = viewModel(saved).also { it.filesPerPrompt = filesPerPrompt }
         backgroundScope.launch { first.state.collect {} }
         first.check()
         first.state.first { it.step is FreeSpaceStep.Offer }
-        first.confirm(RemovalMode.DELETE)
+        first.confirm(mode)
         first.state.first { it.prompt != null }
+        if (started) first.onPromptStarted()
         return prompts.single()
     }
 
     private fun TestScope.restored(saved: SavedStateHandle): FreeSpaceViewModel =
         viewModel(saved).also { backgroundScope.launch { it.state.collect {} } }
 
+    private suspend fun FreeSpaceViewModel.finished(): FreeSpaceStep.Finished =
+        state.first { it.step is FreeSpaceStep.Finished }.step as FreeSpaceStep.Finished
+
     @Test
     fun afterTheAppIsRestoredDuringThePromptTheResultCountsTheFilesThatWereRemoved() =
         runTest {
             val saved = SavedStateHandle()
-            val asked = promptOpenFor(saved, listOf("1", "2"))
+            val asked = promptOpenFor(saved, listOf("1", "2", "3", "4"))
             asked.forEach { phone.remove(it) }
 
             val restored = restored(saved)
             restored.state.first { it.step is FreeSpaceStep.Removing }
             restored.onPromptResult(approved = true)
 
-            val finished = restored.state.first { it.step is FreeSpaceStep.Finished }.step as FreeSpaceStep.Finished
+            val finished = restored.finished()
             assertEquals(2, finished.freed.removed)
             assertEquals(0, finished.freed.kept)
-            assertEquals(listOf(true, true), dao.items.map { it.phoneCopyRemoved })
+            assertEquals(listOf(true, true, false, false), dao.items.map { it.phoneCopyRemoved })
+            // Nothing more is asked after a restore: the person starts again for the rest.
+            assertEquals(1, prompts.size)
         }
 
     @Test
@@ -192,44 +205,191 @@ class FreeSpaceViewModelTest {
             val restored = restored(saved)
             restored.onPromptResult(approved = false)
 
-            val finished = restored.state.first { it.step is FreeSpaceStep.Finished }.step as FreeSpaceStep.Finished
+            val finished = restored.finished()
             assertEquals(0, finished.freed.removed)
             assertEquals(2, finished.freed.kept)
             assertTrue(dao.items.none { it.phoneCopyRemoved })
         }
 
     @Test
-    fun afterTheAppIsRestoredTheNextBatchIsAskedForAndAFileNoLongerConfirmedIsLeftOut() =
+    fun afterTheAppIsRestoredAFileEditedMeanwhileIsNeverAskedAboutOrRemoved() =
         runTest {
             val saved = SavedStateHandle()
-            val first = promptOpenFor(saved, listOf("1", "2", "3", "4"))
-            first.forEach { phone.remove(it) }
-            // The row of the fourth file stopped being a finished upload while the app was gone.
-            dao.update(dao.items.last().copy(status = UploadStatus.FAILED))
+            val asked = promptOpenFor(saved, listOf("1", "2", "3", "4"))
+            asked.forEach { phone.remove(it) }
+            // A photo of the second batch is edited in place while the app is gone.
+            stamps[media("3")] = checkNotNull(stamps[media("3")]).copy(generation = 9)
 
             val restored = restored(saved)
             restored.onPromptResult(approved = true)
-            restored.state.first { it.prompt != null }
-            assertEquals(listOf("content://media/external/images/media/3"), prompts.last())
-            phone.remove(prompts.last().single())
-            restored.onPromptStarted()
+
+            assertEquals(2, restored.finished().freed.removed)
+            assertEquals(1, prompts.size)
+            assertTrue(media("3") in phone)
+            assertTrue(media("4") in phone)
+        }
+
+    @Test
+    fun afterTheAppIsRestoredTheModeOfTheRemovalIsKept() =
+        runTest {
+            val saved = SavedStateHandle()
+            promptOpenFor(saved, listOf("1", "2"), mode = RemovalMode.TRASH)
+
+            val restored = restored(saved)
+            restored.onPromptResult(approved = false)
+
+            assertEquals(RemovalMode.TRASH, restored.finished().mode)
+        }
+
+    @Test
+    fun afterTheAppIsRestoredWithNoPromptOpenTheRemovalIsCountedAndFinished() =
+        runTest {
+            val saved = SavedStateHandle()
+            promptOpenFor(saved, listOf("1", "2"), started = false)
+
+            val restored = restored(saved)
+
+            val finished = restored.finished()
+            assertEquals(0, finished.freed.removed)
+            assertEquals(2, finished.freed.kept)
+        }
+
+    @Test
+    fun afterTheAppIsRestoredAPromptThatNeverAnswersEndsAndALaterAnswerStillCounts() =
+        runTest {
+            val saved = SavedStateHandle()
+            val asked = promptOpenFor(saved, listOf("1", "2"))
+
+            val restored = restored(saved)
+            restored.state.first { it.step is FreeSpaceStep.Removing }
+            advanceTimeBy(130_000)
+            runCurrent()
+            assertEquals(0, restored.finished().freed.removed)
+
+            asked.forEach { phone.remove(it) }
+            restored.onPromptResult(approved = true)
+            runCurrent()
+
+            restored.state.first { (it.step as? FreeSpaceStep.Finished)?.freed?.removed == 2 }
+        }
+
+    @Test
+    fun onAndroid10AfterARestoreNoFurtherFileIsAskedAbout() =
+        runTest {
+            asksOnce = false
+            listOf("1", "2").forEach { uploaded(it) }
+            val removed = mutableListOf<String>()
+            singleRemoval = { uri ->
+                removed += uri
+                SingleRemoval.NeedsApproval { error("not used") }
+            }
+            val saved = SavedStateHandle()
+            val first = viewModel(saved)
+            backgroundScope.launch { first.state.collect {} }
+            first.check()
+            first.state.first { it.step is FreeSpaceStep.Offer }
+            first.confirm(RemovalMode.DELETE)
+            first.state.first { it.prompt != null }
+            first.onPromptStarted()
+            // The first file is removed with the person's approval; the second is edited while the app is gone.
+            phone.remove(media("1"))
+            stamps[media("2")] = checkNotNull(stamps[media("2")]).copy(generation = 9)
+
+            val restored = restored(saved)
             restored.onPromptResult(approved = true)
 
-            val finished = restored.state.first { it.step is FreeSpaceStep.Finished }.step as FreeSpaceStep.Finished
-            assertEquals(3, finished.freed.removed)
-            assertEquals(listOf(true, true, true, false), dao.items.map { it.phoneCopyRemoved })
-            assertTrue(prompts.flatten().none { it.endsWith("/4") })
+            val finished = restored.finished()
+            assertEquals(1, finished.freed.removed)
+            assertEquals(listOf(media("1")), removed)
+            assertTrue(media("2") in phone)
         }
 
     @Test
     fun theSavedStateForAThousandFilesHoldsOnlyTheirIds() =
         runTest {
             val saved = SavedStateHandle()
-            promptOpenFor(saved, (1..1000).map { it.toString() }, filesPerPrompt = 500)
+            promptOpenFor(saved, (1..1000).map { it.toString() }, filesPerPrompt = 1000)
 
             val values = saved.keys().mapNotNull { saved.get<Any>(it) }
-            assertTrue(values.all { it is LongArray || it is Int || it is String })
-            assertTrue(values.filterIsInstance<LongArray>().sumOf { it.size } <= 1000)
+            assertTrue(values.all { it is LongArray || it is Boolean || it is String })
+            assertEquals(1000, values.filterIsInstance<LongArray>().sumOf { it.size })
+        }
+
+    @Test
+    fun aFileEditedBetweenTwoBatchesIsLeftOutOfTheSecondPrompt() =
+        runTest {
+            listOf("1", "2", "3", "4").forEach { uploaded(it) }
+            val viewModel = viewModel()
+            backgroundScope.launch { viewModel.state.collect {} }
+            viewModel.check()
+            viewModel.state.first { it.step is FreeSpaceStep.Offer }
+            viewModel.confirm(RemovalMode.DELETE)
+            viewModel.state.first { it.prompt != null }
+            prompts.single().forEach { phone.remove(it) }
+            stamps[media("3")] = checkNotNull(stamps[media("3")]).copy(generation = 9)
+            viewModel.onPromptStarted()
+            viewModel.onPromptResult(approved = true)
+            viewModel.state.first { it.prompt != null }
+
+            assertEquals(listOf(media("4")), prompts.last())
+        }
+
+    @Test
+    fun onAndroid10AFileEditedBeforeItsTurnIsLeftAlone() =
+        runTest {
+            asksOnce = false
+            listOf("1", "2").forEach { uploaded(it) }
+            val removed = mutableListOf<String>()
+            var approved = false
+            singleRemoval = { uri ->
+                removed += uri
+                if (approved) {
+                    phone.remove(uri)
+                    SingleRemoval.Removed
+                } else {
+                    SingleRemoval.NeedsApproval { error("not used") }
+                }
+            }
+            val viewModel = viewModel()
+            backgroundScope.launch { viewModel.state.collect {} }
+            viewModel.check()
+            viewModel.state.first { it.step is FreeSpaceStep.Offer }
+            viewModel.confirm(RemovalMode.DELETE)
+            viewModel.state.first { it.prompt != null }
+            approved = true
+            stamps[media("2")] = checkNotNull(stamps[media("2")]).copy(generation = 9)
+            viewModel.onPromptStarted()
+            viewModel.onPromptResult(approved = true)
+
+            val finished = viewModel.finished()
+            assertEquals(1, finished.freed.removed)
+            assertEquals(1, finished.freed.kept)
+            assertEquals(listOf(media("1"), media("1")), removed)
+            assertTrue(media("2") in phone)
+        }
+
+    @Test
+    fun onAndroid10AFileIsAskedAboutOnlyOnceEvenIfTheSystemAsksAgain() =
+        runTest {
+            asksOnce = false
+            uploaded("1")
+            var tries = 0
+            singleRemoval = {
+                tries++
+                SingleRemoval.NeedsApproval { error("not used") }
+            }
+            val viewModel = viewModel()
+            backgroundScope.launch { viewModel.state.collect {} }
+            viewModel.check()
+            viewModel.state.first { it.step is FreeSpaceStep.Offer }
+            viewModel.confirm(RemovalMode.DELETE)
+            viewModel.state.first { it.prompt != null }
+            viewModel.onPromptStarted()
+            viewModel.onPromptResult(approved = true)
+
+            val finished = viewModel.finished()
+            assertEquals(2, tries)
+            assertEquals(0, finished.freed.removed)
         }
 
     @Test

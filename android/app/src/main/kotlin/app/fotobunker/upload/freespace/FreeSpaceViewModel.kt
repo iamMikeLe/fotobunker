@@ -8,6 +8,7 @@ import app.fotobunker.upload.UploadItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -80,7 +81,9 @@ class FreeSpaceViewModel
         private var current = 0
         private var chunkIndex = 0
         private var job: Job? = null
-        private var restoring: Job? = null
+        private var stamps: Map<Long, FileStamp> = emptyMap()
+        private var restored = false
+        private var askedBeforeRestore: Set<Long> = emptySet()
 
         /** Settable so a test can use small batches. */
         internal var filesPerPrompt = DEFAULT_FILES_PER_PROMPT
@@ -90,20 +93,35 @@ class FreeSpaceViewModel
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), FreeSpaceUiState())
 
         init {
-            // The app was ended while the system prompt was open: the screen waits for the prompt's answer.
+            // The app was ended while a removal was under way. Nothing more is asked or removed: what was asked is counted
+            // once the open prompt answers, or at once when none was open. The person starts again for the rest.
             if (progress.isUnderWay) {
+                restored = true
+                mode = progress.mode
+                askedBeforeRestore = progress.asked.toSet()
                 step.value = FreeSpaceStep.Removing
-                restoring = viewModelScope.launch { restore() }
+                if (progress.promptOpen) {
+                    // The answer comes with the screen; if it never does, the person is not left on this step.
+                    viewModelScope.launch {
+                        delay(RESTORED_WAIT_MILLIS)
+                        if (step.value is FreeSpaceStep.Removing) finishRestored()
+                    }
+                } else {
+                    finishRestored()
+                }
             }
         }
 
-        // The files are found again by their ids, and only those the queue still shows as finished and confirmed on the server.
-        private suspend fun restore() {
-            val ids = progress.ids.toSet()
-            offered = withContext(Dispatchers.IO) { dao.freeable().filter { it.isFreeable() && it.id in ids } }
-            mode = progress.mode
-            chunkIndex = progress.batch
-            current = offered.indexOfFirst { it.id >= progress.currentId }.takeIf { it >= 0 } ?: offered.size
+        // Only rows the queue still shows as finished and confirmed on the server are looked at, and only to count.
+        private fun finishRestored() {
+            viewModelScope.launch {
+                val freed =
+                    withContext(Dispatchers.IO) {
+                        settlement.settle(dao.freeable().filter { it.isFreeable() && it.id in askedBeforeRestore })
+                    }
+                progress.clear()
+                step.value = FreeSpaceStep.Finished(freed, mode)
+            }
         }
 
         /** Checks every candidate against the server and the file on the phone, then offers what passed. */
@@ -129,21 +147,17 @@ class FreeSpaceViewModel
 
         /**
          * The person said yes to [removalMode]. Each file is compared once more with how it looked when it was checked;
-         * a changed one is dropped. Then the system asks once per 500 files (Android 11+) or file by file (Android 10).
+         * a changed one is dropped, and again right before it is asked about. Then the system asks once per 500 files
+         * (Android 11+) or file by file (Android 10).
          */
         fun confirm(removalMode: RemovalMode) {
             val offer = step.value as? FreeSpaceStep.Offer ?: return
             mode = removalMode
+            stamps = offer.ready.stamps
             step.value = FreeSpaceStep.Removing
             viewModelScope.launch {
-                offered =
-                    withContext(Dispatchers.IO) {
-                        offer.ready.items.filter { item ->
-                            removal.stamp(item.sourceUri)?.let { it == offer.ready.stamps[item.id] } == true
-                        }
-                    }
-                progress.ids = offered.map { it.id }
-                progress.mode = removalMode
+                offered = unchanged(offer.ready.items)
+                progress.begin(removalMode)
                 when {
                     offered.isEmpty() -> finish()
                     removal.canAskOnce -> askBatch(0)
@@ -155,32 +169,40 @@ class FreeSpaceViewModel
             }
         }
 
+        // The files that still look as they did when they were checked.
+        private suspend fun unchanged(items: List<UploadItem>): List<UploadItem> =
+            withContext(Dispatchers.IO) { items.filter { removal.stamp(it.sourceUri)?.let { stamp -> stamp == stamps[it.id] } == true } }
+
         fun onPromptStarted() {
             prompt.value = null
+            progress.promptOpen = true
         }
 
         /** The system prompt closed. Whatever the answer, what is really gone is found out by looking. */
         fun onPromptResult(approved: Boolean) {
+            progress.promptOpen = false
+            if (restored) {
+                finishRestored()
+                return
+            }
             viewModelScope.launch {
-                restoring?.join()
                 when {
                     removal.canAskOnce -> if (approved) askBatch(chunkIndex + 1) else finish()
                     !approved -> finish()
-                    else -> removeFrom(current, afterApproval = offered.getOrNull(current)?.id == progress.currentId)
+                    else -> removeFrom(current, afterApproval = true)
                 }
             }
         }
 
-        // The next batch, from [from] on, that still has files to ask about: the prompts keep the batches they had before a restore.
-        private fun askBatch(from: Int) {
-            val batches = progress.ids.chunked(filesPerPrompt)
+        // The next batch, from [from] on, that still has files to ask about; files that changed since they were checked are left out.
+        private suspend fun askBatch(from: Int) {
+            val batches = offered.chunked(filesPerPrompt)
             for (index in from until batches.size) {
-                val ids = batches[index].toSet()
-                val uris = offered.filter { it.id in ids }.map { it.sourceUri }
-                if (uris.isEmpty()) continue
+                val items = if (index == 0) batches[0] else unchanged(batches[index])
+                if (items.isEmpty()) continue
                 chunkIndex = index
-                progress.batch = index
-                prompt.value = removal.batchPrompt(uris, mode)
+                progress.ask(items.map { it.id })
+                prompt.value = removal.batchPrompt(items.map { it.sourceUri }, mode)
                 return
             }
             finish()
@@ -201,10 +223,16 @@ class FreeSpaceViewModel
                 var index = start
                 var retrying = afterApproval
                 while (index < offered.size) {
-                    val result = withContext(Dispatchers.IO) { removal.removeOne(offered[index].sourceUri) }
+                    val item = offered[index]
+                    // A file that changed since it was checked is left alone; one that was approved is not looked at again.
+                    if (!retrying && unchanged(listOf(item)).isEmpty()) {
+                        index++
+                        continue
+                    }
+                    progress.ask(listOf(item.id))
+                    val result = withContext(Dispatchers.IO) { removal.removeOne(item.sourceUri) }
                     if (result is SingleRemoval.NeedsApproval && !retrying) {
                         current = index
-                        progress.currentId = offered[index].id
                         prompt.value = result.prompt
                         return@launch
                     }
@@ -225,5 +253,6 @@ class FreeSpaceViewModel
 
         private companion object {
             const val STOP_TIMEOUT_MILLIS = 5_000L
+            const val RESTORED_WAIT_MILLIS = 120_000L
         }
     }

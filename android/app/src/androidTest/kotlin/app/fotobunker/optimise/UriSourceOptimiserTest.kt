@@ -3,6 +3,7 @@ package app.fotobunker.optimise
 import android.net.Uri
 import androidx.test.platform.app.InstrumentationRegistry
 import app.fotobunker.optimise.photo.ImagePhotoOptimiser
+import app.fotobunker.optimise.photo.isMotionPhoto
 import app.fotobunker.optimise.video.Media3VideoOptimiser
 import app.fotobunker.upload.ByteSource
 import kotlinx.coroutines.runBlocking
@@ -16,7 +17,7 @@ import org.junit.Test
 import java.io.File
 import java.io.InputStream
 
-// A source that can only be read through its URI: reading its bytes fails, so an optimiser that copies it first fails too.
+// A source with a URI: an optimiser that copies it into the cache would have to open it for the copy.
 class UriSourceOptimiserTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private lateinit var work: File
@@ -47,6 +48,17 @@ class UriSourceOptimiserTest {
             override fun open(offset: Long): InputStream = throw AssertionError("The bytes were read instead of the URI")
         }
 
+    // Serves its bytes, as the motion photo check reads a few of them, and counts how often it is opened.
+    private class CountingUriSource(
+        private val file: File,
+    ) : ByteSource {
+        var opens = 0
+        override val length = file.length()
+        override val contentUri: String = Uri.fromFile(file).toString()
+
+        override fun open(offset: Long): InputStream = file.inputStream().also { opens++ }
+    }
+
     private fun cacheCopies() = File(work, "out").listFiles().orEmpty().filter { it.name.startsWith("original-") }
 
     @Test
@@ -54,8 +66,15 @@ class UriSourceOptimiserTest {
         val file = sample("photo-sdr.jpg")
         val optimiser = ImagePhotoOptimiser(File(work, "out"), instrumentation.targetContext.contentResolver) { balanced }
 
-        val output = runBlocking { optimiser.optimise(OptimiserInput(uriOnly(file), "image/jpeg")) {} }
+        val source = CountingUriSource(file)
+        isMotionPhoto(source, "image/jpeg")
+        val opensForTheMotionCheck = source.opens
+        source.opens = 0
 
+        val output = runBlocking { optimiser.optimise(OptimiserInput(source, "image/jpeg")) {} }
+
+        // Nothing but the motion photo check opened the source: the photo was decoded from its URI, not copied.
+        assertEquals(opensForTheMotionCheck, source.opens)
         assertFalse(output.isOriginal)
         assertTrue(output.source.length < file.length())
         assertEquals("image/webp", output.mime)

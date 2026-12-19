@@ -29,7 +29,8 @@ internal suspend fun copyToCache(
                 } catch (error: IOException) {
                     return false
                 }
-            output.use {
+            var written = false
+            try {
                 val buffer = ByteArray(COPY_BUFFER_BYTES)
                 while (true) {
                     currentCoroutineContext().ensureActive()
@@ -41,6 +42,17 @@ internal suspend fun copyToCache(
                         return false
                     }
                 }
+                written = true
+            } finally {
+                // A close that fails is a write that failed: the end of the file may not have reached the disk.
+                val closed =
+                    try {
+                        output.close()
+                        true
+                    } catch (error: IOException) {
+                        false
+                    }
+                if (!closed && written) return false
             }
         }
         complete = true
