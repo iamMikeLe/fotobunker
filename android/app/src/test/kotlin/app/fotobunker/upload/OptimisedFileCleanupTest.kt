@@ -1,8 +1,8 @@
 package app.fotobunker.upload
 
 import app.fotobunker.optimise.OptimisedFiles
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals

@@ -11,7 +11,9 @@ class UploadQueueLoopTest {
 
     private suspend fun queue(vararg names: String) =
         names.forEach {
-            dao.insert(UploadItem(sourceUri = "content://$it", displayName = it, kind = MediaKind.PHOTO, mime = "image/jpeg", originalBytes = 3))
+            dao.insert(
+                UploadItem(sourceUri = "content://$it", displayName = it, kind = MediaKind.PHOTO, mime = "image/jpeg", originalBytes = 3),
+            )
         }
 
     private fun loop() =

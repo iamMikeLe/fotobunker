@@ -36,7 +36,8 @@ class TusUploader(
 ) {
     /**
      * [savedUrl] is the address of an earlier attempt, if there is one; [onUrl] receives every new address so it can
-     * be kept. [onProgress] gets the bytes the server has. Throws [UploadRefused] or [UploadUnavailable].
+     * be kept. [onProgress] gets the bytes sent so far and [onConfirmed] the offsets the server itself reported (where
+     * it stood when the upload resumed, and after each chunk it accepted). Throws [UploadRefused] or [UploadUnavailable].
      */
     suspend fun upload(
         request: UploadRequest,
@@ -44,6 +45,7 @@ class TusUploader(
         savedUrl: String?,
         onUrl: suspend (String) -> Unit,
         onProgress: (Long) -> Unit,
+        onConfirmed: (Long) -> Unit = {},
     ): UploadResult {
         // Only the id is kept from a saved address: it is always rebuilt on the server the person is signed in to.
         val savedId = savedUrl?.trimEnd('/')?.substringAfterLast('/')
@@ -54,7 +56,7 @@ class TusUploader(
             // A new upload starts at 0; one from an earlier attempt asks the server where it stands.
             val created = if (url == null) client.create(request.serverUrl, source.length, request.metadata).also { onUrl(it) } else null
             val current = created ?: checkNotNull(url)
-            when (val transfer = transfer(current, source, startOffset = if (created != null) 0L else null, onProgress)) {
+            when (val transfer = transfer(current, source, startOffset = if (created != null) 0L else null, onProgress, onConfirmed)) {
                 is Transfer.Complete -> return UploadResult.Stored(transfer.mediaId)
                 Transfer.Gone -> {
                     lookup.existingMediaId(request.sha256)?.let { return UploadResult.AlreadyOnServer(it) }
@@ -78,8 +80,10 @@ class TusUploader(
         source: ByteSource,
         startOffset: Long?,
         onProgress: (Long) -> Unit,
+        onConfirmed: (Long) -> Unit,
     ): Transfer {
         var offset = startOffset ?: client.offset(url) ?: return Transfer.Gone
+        onConfirmed(offset)
         var conflicts = 0
         while (true) {
             onProgress(offset)
@@ -87,11 +91,13 @@ class TusUploader(
             when (val result = client.patch(url, offset, source, count, onProgress)) {
                 is ChunkResult.Accepted -> {
                     offset = result.offset
+                    onConfirmed(offset)
                     if (offset >= source.length) return Transfer.Complete(result.mediaId)
                 }
                 ChunkResult.OffsetConflict -> {
                     if (++conflicts > MAX_CONFLICTS) throw UploadUnavailable("The server and the phone disagree about the offset", null)
                     offset = client.offset(url) ?: return Transfer.Gone
+                    onConfirmed(offset)
                 }
                 ChunkResult.Gone -> return Transfer.Gone
             }

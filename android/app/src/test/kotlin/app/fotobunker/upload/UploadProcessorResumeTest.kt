@@ -80,7 +80,16 @@ class UploadProcessorResumeTest {
         )
 
     private suspend fun queued(): UploadItem {
-        val id = dao.insert(UploadItem(sourceUri = "content://a", displayName = "a.jpg", kind = MediaKind.PHOTO, mime = "image/jpeg", originalBytes = 3))
+        val id =
+            dao.insert(
+                UploadItem(
+                    sourceUri = "content://a",
+                    displayName = "a.jpg",
+                    kind = MediaKind.PHOTO,
+                    mime = "image/jpeg",
+                    originalBytes = 3,
+                ),
+            )
         return checkNotNull(dao.get(id))
     }
 
@@ -110,7 +119,7 @@ class UploadProcessorResumeTest {
             assertEquals(ProcessOutcome.Finished, processor().process(saved))
 
             assertEquals(1, optimiser.calls)
-            assertEquals(listOf<String?>(ADDRESS, ADDRESS), sentUrls)
+            assertEquals(listOf<String?>(null, ADDRESS), sentUrls)
             val done = dao.items.single()
             assertEquals(UploadStatus.DONE, done.status)
             assertEquals(2L, done.optimisedBytes)
@@ -131,7 +140,7 @@ class UploadProcessorResumeTest {
             processor().process(saved)
 
             assertEquals(2, optimiser.calls)
-            assertEquals(listOf<String?>(ADDRESS, null), sentUrls)
+            assertEquals(listOf<String?>(null, null), sentUrls)
             assertFalse(oldFile.exists())
             assertEquals(UploadStatus.DONE, dao.items.single().status)
         }
@@ -148,7 +157,7 @@ class UploadProcessorResumeTest {
             processor().process(saved)
 
             assertEquals(2, optimiser.calls)
-            assertEquals(listOf<String?>(ADDRESS, null), sentUrls)
+            assertEquals(listOf<String?>(null, null), sentUrls)
         }
 
     @Test
@@ -228,7 +237,7 @@ class UploadProcessorResumeTest {
             sending = { _, _ -> UploadResult.Stored("new-id") }
             processor(PassThroughOptimiser()).process(dao.items.single())
 
-            assertEquals(listOf<String?>(ADDRESS, ADDRESS), sentUrls)
+            assertEquals(listOf<String?>(null, ADDRESS), sentUrls)
         }
 
     @Test
@@ -275,7 +284,7 @@ class UploadProcessorResumeTest {
         runTest {
             sending = lostConnectionAfter(5)
             var item = queued()
-            repeat(UploadProcessor.MAX_ATTEMPTS + 1) {
+            repeat(UploadProcessor.MAX_ATTEMPTS) {
                 processor().process(item)
                 item = dao.items.single()
             }

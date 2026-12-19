@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.IOException
 
 /** The server will never accept this file (too large, wrong type, failed a check): do not retry. */
 class UploadRefused(
@@ -17,11 +18,17 @@ class UploadRefused(
     val isChangedFile: Boolean get() = code == "checksum_mismatch" || code == "size_mismatch"
 }
 
-/** The server or the network did not answer well: try again later. */
+/**
+ * The server or the network did not answer well: try again later. A failed connection ([connectionLost]) says nothing
+ * about this file, a server that answered with an error does.
+ */
 class UploadUnavailable(
     message: String,
     cause: Throwable?,
-) : Exception(message, cause)
+) : Exception(message, cause) {
+    /** No answer came at all (offline, reset, timed out), as opposed to an answer saying the server failed. */
+    val connectionLost: Boolean get() = cause is IOException
+}
 
 private const val HTTP_UNAUTHORIZED = 401
 private const val HTTP_REQUEST_TIMEOUT = 408
