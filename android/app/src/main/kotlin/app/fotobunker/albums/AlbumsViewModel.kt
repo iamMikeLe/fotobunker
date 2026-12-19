@@ -20,6 +20,8 @@ data class AlbumsUiState(
     /** A pull to refresh is under way. */
     val refreshing: Boolean = false,
     val creating: Boolean = false,
+    /** The album exists; the screen closes the dialog and calls [AlbumsViewModel.createHandled]. */
+    val created: Boolean = false,
     val createFailure: AlbumFailure? = null,
 )
 
@@ -50,24 +52,28 @@ class AlbumsViewModel
             }
         }
 
-        /** Creates the album, then calls [onCreated] so the dialog can close. A failure stays in the state for the dialog. */
-        fun create(
-            name: String,
-            onCreated: () -> Unit,
-        ) {
+        /** Creates the album; [AlbumsUiState.created] turns true once it exists. A failure stays in the state for the dialog. */
+        fun create(name: String) {
+            if (state.value.creating || state.value.created) return
             mutableState.update { it.copy(creating = true, createFailure = null) }
             viewModelScope.launch {
                 val created = albumCall { repository.create(name) }
                 mutableState.update {
                     it.copy(
                         creating = false,
+                        created = created.isSuccess,
                         createFailure = created.exceptionOrNull()?.let(::albumFailure),
-                        albums = created.getOrNull()?.let { album -> listOf(album) + it.albums.orEmpty() } ?: it.albums,
+                        albums =
+                            created.getOrNull()?.let { album ->
+                                listOf(album) + it.albums.orEmpty().filter { other -> other.id != album.id }
+                            }
+                                ?: it.albums,
                     )
                 }
-                if (created.isSuccess) onCreated()
             }
         }
+
+        fun createHandled() = mutableState.update { it.copy(created = false) }
 
         fun clearCreateFailure() = mutableState.update { it.copy(createFailure = null) }
     }

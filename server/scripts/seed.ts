@@ -8,8 +8,12 @@ import { Value } from "typebox/value";
 const serverUrl = (process.env["SEED_SERVER_URL"] ?? "http://localhost:3000").replace(/\/+$/, "");
 const adminUsername = process.env["SEED_ADMIN_USERNAME"] ?? process.env["ADMIN_USERNAME"];
 const adminPassword = process.env["SEED_ADMIN_PASSWORD"] ?? process.env["ADMIN_PASSWORD"];
-const demoPassword = process.env["SEED_DEMO_PASSWORD"] ?? "demo-password-1234";
 const allowRemote = process.argv.includes("--allow-remote");
+const localHosts = ["localhost", "127.0.0.1", "::1", "[::1]"];
+const isLocal = localHosts.includes(new URL(serverUrl).hostname);
+// The built-in password is for a local development server only; any other server needs its own.
+const demoPassword =
+  process.env["SEED_DEMO_PASSWORD"] ?? (isLocal ? "demo-password-1234" : undefined);
 
 const demoUsers = ["ana", "ben"];
 const albumName = "Weekend away";
@@ -149,14 +153,18 @@ async function upload(token: string, index: number, owner: number): Promise<stri
 }
 
 async function main() {
-  const host = new URL(serverUrl).hostname;
-  if (!["localhost", "127.0.0.1", "::1", "[::1]"].includes(host) && !allowRemote) {
+  if (!isLocal && !allowRemote) {
     fail(
       `${serverUrl} is not localhost. Pass --allow-remote if you really want to fill that server.`,
     );
   }
   if (adminUsername === undefined || adminPassword === undefined) {
     fail("set SEED_ADMIN_USERNAME and SEED_ADMIN_PASSWORD (or ADMIN_USERNAME and ADMIN_PASSWORD)");
+  }
+  if (demoPassword === undefined) {
+    fail(
+      "set SEED_DEMO_PASSWORD (at least 12 characters) for the demo users on a server that is not local",
+    );
   }
   const admin = await login(adminUsername, adminPassword);
 

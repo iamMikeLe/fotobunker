@@ -2,6 +2,7 @@ package app.fotobunker.albums
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.paging.testing.asSnapshot
+import app.fotobunker.library.LibraryRefresh
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -56,7 +57,11 @@ class AlbumItemsTest {
     fun `a deleted item leaves the album items and the list can be read again`() =
         runTest {
             val viewModel =
-                AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server)) { error("no images") }
+                AlbumDetailViewModel(
+                    SavedStateHandle(mapOf("albumId" to ALBUM_ID)),
+                    repositoryFor(server),
+                    LibraryRefresh(),
+                ) { error("no images") }
             assertEquals(listOf(MEDIA_A, MEDIA_B), viewModel.items.asSnapshot().map { it.id })
             viewModel.itemDeleted(MEDIA_A)
             assertEquals(listOf(MEDIA_B), viewModel.items.asSnapshot().map { it.id })
