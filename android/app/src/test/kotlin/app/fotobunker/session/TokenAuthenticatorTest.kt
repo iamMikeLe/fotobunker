@@ -127,8 +127,8 @@ class TokenAuthenticatorTest {
     }
 
     @Test
-    fun `a rejected refresh signs out`() {
-        serveRefreshableApi { MockResponse().setResponseCode(401).setBody("""{"code":"invalid_token","message":"No"}""") }
+    fun `a refresh the server refuses signs out`() {
+        serveRefreshableApi { MockResponse().setResponseCode(401).setBody(SERVER_REFUSAL) }
 
         val response = get()
 
@@ -145,7 +145,7 @@ class TokenAuthenticatorTest {
                         refreshCount.incrementAndGet()
                         MockResponse().setBody(refreshBody())
                     } else {
-                        MockResponse().setResponseCode(401)
+                        MockResponse().setResponseCode(401).setBody(SERVER_REFUSAL)
                     }
             }
 
@@ -154,6 +154,54 @@ class TokenAuthenticatorTest {
         assertEquals(401, response.code)
         assertEquals(1, refreshCount.get())
         assertNull(runBlocking { store.current() })
+    }
+
+    @Test
+    fun `a request that still gets a 401 that is not the servers keeps the session`() {
+        server.dispatcher =
+            object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    if (request.path == "/api/v1/auth/refresh") {
+                        MockResponse().setBody(refreshBody())
+                    } else {
+                        MockResponse().setResponseCode(401).setBody("<html>sign in to the network</html>")
+                    }
+            }
+
+        val response = get()
+
+        assertEquals(401, response.code)
+        assertEquals("refresh-new", runBlocking { store.current() }?.refreshToken)
+    }
+
+    @Test
+    fun `other answers to a refresh keep the session and fail only that call`() {
+        val answers =
+            mapOf(
+                "a proxy 401" to MockResponse().setResponseCode(401).setBody("<html>sign in</html>"),
+                "a proxy 401 with empty body" to MockResponse().setResponseCode(401),
+                "a 401 with another JSON shape" to MockResponse().setResponseCode(401).setBody("""{"error":"denied"}"""),
+                "a 401 with another code" to MockResponse().setResponseCode(401).setBody("""{"code":"denied","message":"No"}"""),
+                "a 401 with a JSON array" to MockResponse().setResponseCode(401).setBody("[]"),
+                "a proxy 403" to MockResponse().setResponseCode(403).setBody("<html>blocked</html>"),
+                "a 403 with the error shape" to MockResponse().setResponseCode(403).setBody(SERVER_REFUSAL),
+                "a 400" to MockResponse().setResponseCode(400).setBody("""{"code":"validation_failed","message":"Bad"}"""),
+                "a 404" to MockResponse().setResponseCode(404),
+                "a 500" to MockResponse().setResponseCode(500).setBody("""{"code":"internal_error","message":"Oops"}"""),
+                "a 502" to MockResponse().setResponseCode(502).setBody("<html>bad gateway</html>"),
+                "a redirect to a sign-in page" to MockResponse().setResponseCode(302).setHeader("Location", "$address/signin"),
+                "a 200 that is not JSON" to MockResponse().setBody("<html>sign in</html>"),
+                "a 200 with other JSON" to MockResponse().setBody("""{"hello":"world"}"""),
+                "a 200 with nothing" to MockResponse().setBody(""),
+            )
+        answers.forEach { (name, answer) ->
+            serveRefreshableApi { answer.clone() }
+
+            val response = get()
+
+            assertEquals(name, 401, response.code)
+            assertEquals(name, "refresh-old", runBlocking { store.current() }?.refreshToken)
+        }
     }
 
     @Test
@@ -298,6 +346,7 @@ class TokenAuthenticatorTest {
     }
 
     private companion object {
+        const val SERVER_REFUSAL = """{"code":"unauthorized","message":"Sign in again"}"""
         const val CALLS = 8
     }
 }
