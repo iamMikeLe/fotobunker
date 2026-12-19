@@ -33,7 +33,7 @@ export const UserList = userListComponent.ref;
 
 /** Lowercase letters, digits, dot, underscore and hyphen; starts with a letter or digit, never ends with a dot. */
 export const usernamePattern = "^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9_-])?$";
-export const UsernameSchema = Type.String({
+const UsernameSchema = Type.String({
   pattern: usernamePattern,
   minLength: 1,
   maxLength: 64,

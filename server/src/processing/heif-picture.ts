@@ -3,7 +3,7 @@ import type { GridLayout, HdrColours } from "./heif-filters.js";
 import { maxTiles, type HeifLayout } from "./heif-layout.js";
 
 /** The most pixels of a HEIC or AVIF picture (and of all its tiles together): all tiles are decoded at once. */
-export const maxHeifPixels = 120_000_000;
+const maxHeifPixels = 120_000_000;
 
 const Stream = Type.Object({
   index: Type.Number(),

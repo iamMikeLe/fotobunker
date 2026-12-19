@@ -22,13 +22,13 @@ export const uploadOwners = new WeakMap<object, string>();
  */
 export const checkedUploadIds = new WeakMap<object, string>();
 
-export const uploadsPath = "/api/v1/uploads";
+const uploadsPath = "/api/v1/uploads";
 
 /**
  * Unfinished uploads are removed after this long, counted from their creation. One received in
  * full but never completed is removed after this long too, counted from the arrival of its last byte.
  */
-export const uploadExpirationMs = 24 * 60 * 60 * 1000;
+const uploadExpirationMs = 24 * 60 * 60 * 1000;
 
 /**
  * How long closing the app waits for uploads that are being completed. With the queue's 5 seconds

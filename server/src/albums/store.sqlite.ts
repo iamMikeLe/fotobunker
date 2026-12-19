@@ -103,7 +103,6 @@ export function createSqliteAlbumStore(db: BetterSQLite3Database): AlbumStore {
               and(
                 eq(albumMedia.albumId, id),
                 eq(media.userId, userId),
-                eq(media.userId, userId),
                 isNull(media.deletedAt),
                 before &&
                   or(

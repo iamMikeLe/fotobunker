@@ -3,8 +3,8 @@ import { authenticatedErrors, ErrorResponse, HttpError } from "../api/errors.js"
 import type { RoutePlugin } from "../api/plugin.js";
 import { signedInUser } from "../api/signed-in-user.js";
 import { IdParameters, NoContent } from "../api/shared-schemas.js";
-import { decodeCursor, encodeCursor } from "../media/cursor.js";
-import { toMediaItem } from "../media/item.js";
+import { decodeCursor } from "../media/cursor.js";
+import { toPage } from "../media/page.js";
 import { MediaPage, PageQuery } from "../media/schemas.js";
 import {
   AddAlbumMediaBody,
@@ -146,15 +146,7 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
         limit: limit + 1,
       });
       if (rows === undefined) throw noSuchAlbum();
-      const items = rows.slice(0, limit);
-      const last = items.at(-1);
-      return {
-        items: items.map(toMediaItem),
-        nextCursor:
-          rows.length > limit && last !== undefined
-            ? encodeCursor({ time: last.takenAt, id: last.id })
-            : null,
-      };
+      return toPage(rows, limit, (row) => row.takenAt);
     },
   );
 
