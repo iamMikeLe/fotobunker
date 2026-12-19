@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.platform.app.InstrumentationRegistry
 import app.fotobunker.optimise.photo.ImagePhotoOptimiser
+import app.fotobunker.optimise.photo.isMotionPhoto
 import app.fotobunker.upload.ByteSource
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -19,6 +20,7 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -206,6 +208,79 @@ class ImagePhotoOptimiserTest {
         assertTrue(output.isOriginal)
         assertEquals("image/heic", output.mime)
         assertTrue(photo.readBytes().contentEquals(outputFile(output).readBytes()))
+    }
+
+    @Test
+    fun aCacheThatCannotBeWrittenUploadsTheOriginalAndLeavesNothing() {
+        val original = sampleCopy()
+        val out = File(work, "out").apply { mkdirs() }
+        // A folder the app cannot write to stands for a full phone: the copy of the photo cannot be made.
+        assertTrue(out.setWritable(false))
+        try {
+            val output = optimise(original)
+
+            assertTrue(output.isOriginal)
+            assertEquals("image/jpeg", output.mime)
+            assertTrue(out.listFiles().orEmpty().isEmpty())
+        } finally {
+            out.setWritable(true)
+        }
+    }
+
+    @Test
+    fun anOriginalThatCannotBeReadForTheCopyStillFailsInsteadOfBeingUploaded() {
+        val file = sampleCopy()
+        // The motion photo check opens the file a few times first; the copy is the open after those.
+        var opens = 0
+        val counting =
+            object : ByteSource {
+                override val length = file.length()
+
+                override fun open(offset: Long): InputStream = sourceOf(file).open(offset).also { opens++ }
+            }
+        isMotionPhoto(counting, "image/jpeg")
+        val opensForTheCheck = opens
+        opens = 0
+        val failingCopy =
+            object : ByteSource {
+                override val length = file.length()
+
+                override fun open(offset: Long): InputStream =
+                    if (++opens <= opensForTheCheck) {
+                        sourceOf(file).open(offset)
+                    } else {
+                        object : InputStream() {
+                            override fun read(): Int = throw IOException("The file cannot be read")
+                        }
+                    }
+            }
+
+        val error = runCatching { runBlocking { optimiser().optimise(OptimiserInput(failingCopy, "image/jpeg")) {} } }.exceptionOrNull()
+
+        assertTrue(error is IOException)
+        assertTrue(File(work, "out").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun aSmallStronglyCompressedPhotoComesBackAsTheOriginalWithNoFileLeft() {
+        val original = tinyJpeg()
+        val output = optimise(original, preset = balanced.copy(photoWebpQuality = 100))
+
+        assertTrue(output.isOriginal)
+        assertEquals("image/jpeg", output.mime)
+        assertEquals(original.length(), output.source.length)
+        assertTrue(original.readBytes().contentEquals(outputFile(output).readBytes()))
+        assertTrue(File(work, "out").listFiles().orEmpty().isEmpty())
+    }
+
+    // A small noisy picture saved as a JPEG at a low quality: the lossy WebP of its pixels at full quality is bigger.
+    private fun tinyJpeg(): File {
+        val random = Random(7)
+        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        bitmap.setPixels(IntArray(64 * 64) { 0xFF000000.toInt() or random.nextInt(0x1000000) }, 0, 64, 0, 0, 64, 64)
+        return File(work, "tiny.jpg").also { file ->
+            FileOutputStream(file).use { assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 20, it)) }
+        }
     }
 
     private fun littleEndian(

@@ -17,16 +17,18 @@ class UploadQueueLoopTest {
             )
         }
 
-    private fun loop(afterEach: suspend () -> Unit = {}) =
-        UploadQueueLoop(dao, videosAllowed = { true }) { item, countAttempt ->
-            processed += item.displayName
-            counted += countAttempt
-            outcomeFor(item).also { outcome ->
-                // Like the processor: an item that finished is no longer waiting.
-                if (outcome == ProcessOutcome.Finished) dao.update(item.copy(status = UploadStatus.DONE))
-                afterEach()
-            }
+    private fun loop(
+        whenEmpty: suspend () -> Unit = {},
+        afterEach: suspend () -> Unit = {},
+    ) = UploadQueueLoop(dao, videosAllowed = { true }, whenEmpty = whenEmpty) { item, countAttempt ->
+        processed += item.displayName
+        counted += countAttempt
+        outcomeFor(item).also { outcome ->
+            // Like the processor: an item that finished is no longer waiting.
+            if (outcome == ProcessOutcome.Finished) dao.update(item.copy(status = UploadStatus.DONE))
+            afterEach()
         }
+    }
 
     @Test
     fun `an item that failed does not hold up the items behind it`() =
@@ -138,5 +140,36 @@ class UploadQueueLoopTest {
             assertEquals(QueueEnd.AccountGone, loop().run())
 
             assertEquals(listOf("one"), processed)
+        }
+
+    @Test
+    fun `photos added while the queue runs empty are uploaded in the same run`() =
+        runTest {
+            queue("first")
+            var asked = 0
+
+            val end =
+                loop(
+                    whenEmpty = {
+                        // The worker asks for the next request here; a photo is added at the same moment.
+                        if (asked++ == 0) queue("late")
+                    },
+                ).run()
+
+            assertEquals(listOf("first", "late"), processed)
+            assertEquals(2, asked)
+            assertEquals(QueueEnd.Finished, end)
+        }
+
+    @Test
+    fun `a run that had a failure does not ask for the next request`() =
+        runTest {
+            queue("bad")
+            outcomeFor = { ProcessOutcome.ItemFailed }
+            var asked = 0
+
+            assertEquals(QueueEnd.RetryLater, loop(whenEmpty = { asked++ }).run())
+
+            assertEquals(0, asked)
         }
 }

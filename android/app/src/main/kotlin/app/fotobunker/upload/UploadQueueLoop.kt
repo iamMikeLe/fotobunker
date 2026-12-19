@@ -24,6 +24,11 @@ enum class QueueEnd {
 class UploadQueueLoop(
     private val queue: UploadDao,
     private val videosAllowed: suspend () -> Boolean,
+    /**
+     * Called when nothing is left and the run had no failure, to ask for the next request (videos that wait for the
+     * charger, say). The queue is looked at again afterwards, so an item added meanwhile is not left to that request.
+     */
+    private val whenEmpty: suspend () -> Unit = {},
     /** Processes one item, charging an attempt only when asked to; null when the account is gone. */
     private val process: suspend (item: UploadItem, countAttempt: Boolean) -> ProcessOutcome?,
 ) {
@@ -33,7 +38,7 @@ class UploadQueueLoop(
         var chargedInARow = false
         var anyFailed = false
         while (true) {
-            val item = queue.next(videosAllowed(), afterId) ?: break
+            val item = queue.next(videosAllowed(), afterId) ?: nextAfterAsking(afterId, anyFailed) ?: break
             val outcome = process(item, !chargedInARow)
             when (outcome) {
                 null -> return QueueEnd.AccountGone
@@ -52,6 +57,15 @@ class UploadQueueLoop(
             }
         }
         return if (anyFailed) QueueEnd.RetryLater else QueueEnd.Finished
+    }
+
+    private suspend fun nextAfterAsking(
+        afterId: Long,
+        anyFailed: Boolean,
+    ): UploadItem? {
+        if (anyFailed) return null
+        whenEmpty()
+        return queue.next(videosAllowed(), afterId)
     }
 
     private companion object {
