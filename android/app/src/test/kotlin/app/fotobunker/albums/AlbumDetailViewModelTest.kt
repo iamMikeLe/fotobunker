@@ -37,7 +37,9 @@ class AlbumDetailViewModelTest {
         server.enqueue(errorResponse(500))
         server.enqueue(albumResponse(count = 2))
         val viewModel =
-            AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server), LibraryRefresh()) { error("no images in this test") }
+            AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server), LibraryRefresh()) {
+                error("no images in this test")
+            }
         viewModel.state.await { it.album?.mediaCount == 3 }
         listOf(MEDIA_A, MEDIA_B, MEDIA_C).forEach(viewModel.selection::toggle)
 
@@ -63,7 +65,9 @@ class AlbumDetailViewModelTest {
         server.enqueue(albumResponse(count = 1))
         server.enqueue(albumResponse(name = "Autumn", count = 1))
         val viewModel =
-            AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server), LibraryRefresh()) { error("no images in this test") }
+            AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server), LibraryRefresh()) {
+                error("no images in this test")
+            }
         viewModel.state.await { it.album != null }
 
         viewModel.rename("Autumn")
@@ -81,7 +85,9 @@ class AlbumDetailViewModelTest {
         server.enqueue(albumResponse(count = 1))
         server.enqueue(errorResponse(500))
         val viewModel =
-            AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server), LibraryRefresh()) { error("no images in this test") }
+            AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server), LibraryRefresh()) {
+                error("no images in this test")
+            }
         viewModel.state.await { it.album != null }
 
         viewModel.rename("Autumn")

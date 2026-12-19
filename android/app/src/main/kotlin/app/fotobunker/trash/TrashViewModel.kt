@@ -78,6 +78,7 @@ class TrashViewModel
                 try {
                     repository.restore(id)
                     libraryRefresh.request()
+                    libraryRefresh.requestAlbums()
                     mutableState.update { it.copy(restoreFailed = false, restoredIds = it.restoredIds + id) }
                 } catch (error: LibraryRequestException) {
                     // 404: it was already restored or removed; either way it is not in the trash any more.

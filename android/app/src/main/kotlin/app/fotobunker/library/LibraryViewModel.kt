@@ -35,7 +35,7 @@ class LibraryViewModel
     @Inject
     constructor(
         private val repository: TimelineRepository,
-        libraryRefresh: LibraryRefresh,
+        private val libraryRefresh: LibraryRefresh,
         @ThumbnailImages val imageLoader: ImageLoader,
         savedStateHandle: SavedStateHandle,
     ) : ViewModel() {
@@ -72,9 +72,11 @@ class LibraryViewModel
 
         val rows: Flow<PagingData<TimelineRow>> = items.map { it.withMonthHeaders() }.cachedIn(viewModelScope)
 
-        /** An item was moved to the trash from the viewer: the grid drops it at once and the storage card is read again. */
+        /** An item was moved to the trash from the viewer: the grid drops it at once, the storage card and any open album are read again. */
         fun itemDeleted(id: String) {
             removedIds.update { it + id }
+            selection.remove(id)
+            libraryRefresh.requestAlbums()
             refreshStorage()
         }
 

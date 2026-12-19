@@ -77,6 +77,9 @@ class AlbumsViewModelTest {
         viewModel.state.await { it.created }
 
         assertEquals(1, server.requestCount)
-        assertTrue(viewModel.state.value.albums?.size == 1)
+        assertTrue(
+            viewModel.state.value.albums
+                ?.size == 1,
+        )
     }
 }

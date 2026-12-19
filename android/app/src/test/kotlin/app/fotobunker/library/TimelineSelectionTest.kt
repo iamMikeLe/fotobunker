@@ -15,7 +15,7 @@ import java.util.UUID
 private const val A = "11111111-1111-4111-8111-111111111111"
 private const val B = "22222222-2222-4222-8222-222222222222"
 
-/** A new random id for each call; the selection keeps ids as UUIDs. */
+/** A distinct UUID for each number; the selection keeps its ids as UUIDs. */
 private fun id(number: Int) = UUID(number.toLong(), number * 31L).toString()
 
 @RunWith(RobolectricTestRunner::class)
