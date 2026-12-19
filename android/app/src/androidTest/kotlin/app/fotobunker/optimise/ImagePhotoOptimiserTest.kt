@@ -20,6 +20,8 @@ import org.junit.Test
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Random
 
 // Instrumented tests run on dex, which does not allow spaces in names, so these are camelCase.
@@ -171,15 +173,50 @@ class ImagePhotoOptimiserTest {
     }
 
     @Test
-    fun aSamsungMotionPhotoComesBackAsTheOriginal() {
+    fun aSamsungMotionPhotoWithItsVideoBeforeTheDirectoryComesBackAsTheOriginal() {
+        // The whole JPEG, then Samsung's block with a 200 KB video, its directory and the footer; no Google XMP.
+        val name = "MotionPhoto_Data".toByteArray()
+        val block = littleEndian(8) { putShort(0).putShort(0x0a30).putInt(name.size) } + name + ByteArray(200_000)
+        val directory =
+            littleEndian(24) {
+                put("SEFH".toByteArray()).putInt(107).putInt(1)
+                putShort(0).putShort(0x0a30).putInt(24 + block.size).putInt(block.size)
+            }
+        val trailer = block + directory + littleEndian(4) { putInt(directory.size) } + "SEFT".toByteArray()
         val photo = File(work, "motion-samsung.jpg")
-        photo.writeBytes(sampleCopy().readBytes() + ByteArray(2000) + "MotionPhoto_Data".toByteArray() + ByteArray(100))
+        photo.writeBytes(sampleCopy().readBytes() + trailer)
 
         val output = optimise(photo)
 
         assertTrue(output.isOriginal)
         assertTrue(photo.readBytes().contentEquals(outputFile(output).readBytes()))
     }
+
+    @Test
+    fun aHeicMotionPhotoWithAVideoBoxComesBackAsTheOriginal() {
+        fun box(
+            type: String,
+            size: Int,
+        ) = ByteBuffer.allocate(4).putInt(size + 8).array() + type.toByteArray() + ByteArray(size)
+        val photo = File(work, "motion.heic")
+        photo.writeBytes(box("ftyp", 12) + box("mdat", 1_500_000) + box("mpvd", 50_000))
+
+        val output = optimise(photo, mime = "image/heic")
+
+        assertTrue(output.isOriginal)
+        assertEquals("image/heic", output.mime)
+        assertTrue(photo.readBytes().contentEquals(outputFile(output).readBytes()))
+    }
+
+    private fun littleEndian(
+        size: Int,
+        fill: ByteBuffer.() -> Unit,
+    ): ByteArray =
+        ByteBuffer
+            .allocate(size)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .apply(fill)
+            .array()
 
     private fun hasGainmap(file: File): Boolean = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)).hasGainmap()
 

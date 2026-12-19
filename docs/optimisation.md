@@ -11,11 +11,14 @@ These rules hold for every preset:
 - **Nothing is lost that you would notice on the phone.** Photos keep their EXIF data. HDR photos stay
   Ultra HDR (Android 14 and newer). Videos keep their frame rate, stay 10-bit when the source is HDR,
   and keep the audio as it was.
-- **Motion photos are uploaded unchanged.** A motion photo is a JPEG with a short video inside; re-encoding
-  would drop the video, and freeing space would then delete the only copy of it. The app detects them from
-  the XMP markers (`GCamera:MotionPhoto`, `GCamera:MicroVideo`, `Camera:MotionPhoto` set to 1) and Samsung's
-  `MotionPhoto_Data` block, reading only the file header and the last 64 KB. HEIC motion photos are found
-  only when their XMP lies in the first megabyte.
+- **Motion photos are uploaded unchanged.** A motion photo is a JPEG, HEIC or AVIF with a short video inside;
+  re-encoding would drop the video, and freeing space would then delete the only copy of it. The app finds
+  the video from the file's structure: Samsung's trailer directory (read from the end of the file, or from
+  the `sefd` box of a HEIC) lists an embedded video, or a HEIC or AVIF has an `mpvd` or top-level `moov`
+  box (found by walking the top-level boxes; the image data is never read). It also reads the XMP markers
+  (`GCamera:MotionPhoto`, `GCamera:MicroVideo`, `Camera:MotionPhoto` set to 1, or a `MotionPhoto` item). A video
+  in the structure always wins; XMP that says 0 in a file with no video is a still photo and is optimised.
+  A file whose structure cannot be read is uploaded unchanged.
 
 The target is a Galaxy S24 Ultra: 3120 x 1440 pixels at its highest setting, 2340 x 1080 as shipped.
 Bigger screens may look softer; that is accepted. Keep your originals somewhere else: Fotobunker holds
