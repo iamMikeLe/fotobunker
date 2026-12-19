@@ -37,6 +37,9 @@ class FreeSpaceViewModelTest {
     private var asksOnce = true
     private var singleRemoval: (String) -> SingleRemoval = { SingleRemoval.Refused }
 
+    /** A file the phone's library takes a moment to look up. */
+    private var slowLookup: String? = null
+
     private val media =
         object : MediaAccess {
             override fun describe(uri: String) = error("not used")
@@ -70,7 +73,10 @@ class FreeSpaceViewModelTest {
 
             override fun removeOne(uri: String): SingleRemoval = singleRemoval(uri)
 
-            override fun stateOf(uri: String) = if (uri in phone) PhoneFileState.PRESENT else PhoneFileState.GONE
+            override fun stateOf(uri: String): PhoneFileState {
+                if (uri == slowLookup) Thread.sleep(100)
+                return if (uri in phone) PhoneFileState.PRESENT else PhoneFileState.GONE
+            }
 
             override fun stamp(uri: String) = stamps[uri]
         }
@@ -194,6 +200,24 @@ class FreeSpaceViewModelTest {
             assertEquals(listOf(true, true, false, false), dao.items.map { it.phoneCopyRemoved })
             // Nothing more is asked after a restore: the person starts again for the rest.
             assertEquals(1, prompts.size)
+        }
+
+    @Test
+    fun afterTheAppIsRestoredAnAnswerEndsTheWaitSoTheFilesAreCountedOnce() =
+        runTest {
+            val saved = SavedStateHandle()
+            promptOpenFor(saved, listOf("1", "2")).forEach { phone.remove(it) }
+            val restored = restored(saved)
+            slowLookup = media("2")
+
+            // The wait would run out while the files are still being counted.
+            restored.onPromptResult(approved = true)
+            Thread.sleep(50)
+            advanceTimeBy(130_000)
+            runCurrent()
+            letBackgroundWorkFinish()
+
+            assertEquals(2, restored.finished().freed.removed)
         }
 
     @Test
