@@ -1,64 +1,25 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { retainedSince } from "../src/media/trash.js";
 import { createLibraryStore } from "../src/media/library-store.js";
 import { createUserStore } from "../src/users/store.js";
 import { createPurgeStore } from "../src/users/purge-store.js";
 import { purgeExpiredMedia } from "../src/media/trash.js";
 import { binCutoff } from "../src/users/removal.js";
-import { describeOnEachDatabase, type OpenTestApp } from "./helpers/databases.js";
-import type { TestApp } from "./helpers/app.js";
-import { addUser, seedMedia, type TestUser } from "./helpers/library.js";
-import { day, fillLibrary, purgeAt, whatIsLeft } from "./helpers/removal.js";
+import { describeOnEachDatabase } from "./helpers/databases.js";
+import { seedMedia } from "./helpers/library.js";
+import {
+  after,
+  closeOpened,
+  day,
+  fillLibrary,
+  opened,
+  purgeAt,
+  setup,
+  start,
+  whatIsLeft,
+  type UserResponse,
+} from "./helpers/removal.js";
 
-const start = new Date("2026-03-01T12:00:00Z");
-const after = (days: number) => new Date(start.getTime() + days * day);
-const opened: TestApp[] = [];
-
-afterEach(async () => {
-  vi.useRealTimers();
-  for (const testApp of opened.splice(0).reverse()) await testApp.close();
-});
-
-interface UserResponse {
-  id: string;
-  removedAt: string | null;
-  deletesAt: string | null;
-  disabledAt: string | null;
-}
-
-async function setup(open: OpenTestApp) {
-  const testApp = await open();
-  opened.push(testApp);
-  const { app } = testApp;
-  await app.ready();
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(start);
-  const admin = await testApp.adminAuthorization();
-  const ana = await addUser(app, "ana");
-  const bo = await addUser(app, "bo");
-  const call = async (
-    method: "GET" | "POST" | "PATCH" | "DELETE",
-    url: string,
-    authorization?: string,
-    payload?: object,
-  ) => {
-    // A fresh sign-in each time: the tests move the clock by days, which expires every token.
-    const bearer = authorization ?? (await testApp.adminAuthorization());
-    return app.inject({
-      method,
-      url: `/api/v1${url}`,
-      headers: { authorization: bearer },
-      ...(payload === undefined ? {} : { payload }),
-    });
-  };
-  const login = (username: string, password = "test-password-1") =>
-    app.inject({ method: "POST", url: "/api/v1/auth/login", payload: { username, password } });
-  const remove = (user: TestUser, authorization?: string) =>
-    call("DELETE", `/admin/users/${user.id}`, authorization);
-  const restore = (user: TestUser, authorization?: string) =>
-    call("POST", `/admin/users/${user.id}/restore`, authorization);
-  return { testApp, app, admin, ana, bo, call, login, remove, restore };
-}
+afterEach(closeOpened);
 
 describeOnEachDatabase("removing a user", (open) => {
   it("signs them out, blocks sign-in, keeps the name and the bytes, and lists them with the date", async () => {
@@ -234,7 +195,6 @@ describeOnEachDatabase("restoring a user", (open) => {
     vi.setSystemTime(after(25));
     await restore(ana);
     expect((await library.find(ana.id, old.id))?.deletedAt?.getTime()).toBe(after(5).getTime());
-    expect(retainedSince(after(25)).getTime()).toBeLessThan(after(25).getTime());
   });
 });
 

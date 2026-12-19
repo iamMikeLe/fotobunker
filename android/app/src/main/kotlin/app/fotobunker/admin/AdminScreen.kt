@@ -67,7 +67,15 @@ fun AdminScreen(
         state.defaultPreset?.let { preset -> item { DefaultPresetSection(preset, onDefaultPreset) } }
         item { UsersHeader(onAddUser) }
         items(state.users, key = { it.id }) { user ->
-            UserCard(user, state.storage?.usedByUser?.get(user.id), onToggleDisabled, onResetPassword, onChangeQuota, onRemove)
+            UserCard(
+                user,
+                state.storage?.usedByUser?.get(user.id),
+                user.id != state.currentUserId,
+                onToggleDisabled,
+                onResetPassword,
+                onChangeQuota,
+                onRemove,
+            )
         }
         if (state.removedUsers.isNotEmpty()) {
             item {
@@ -77,8 +85,22 @@ fun AdminScreen(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
             }
+            item {
+                Text(
+                    stringResource(R.string.admin_removed_days_left_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             items(state.removedUsers, key = { it.id }) { user ->
-                RemovedUserCard(user, state.storage?.usedByUser?.get(user.id), Instant.now(), onRestore)
+                RemovedUserCard(
+                    user,
+                    state.storage?.usedByUser?.get(user.id),
+                    Instant.now(),
+                    busy = user.id in state.busyUserIds,
+                    restoreFailed = user.id == state.restoreFailedId,
+                    onRestore = onRestore,
+                )
             }
         }
     }
@@ -185,6 +207,7 @@ private fun UsersHeader(onAddUser: () -> Unit) {
 private fun UserCard(
     user: AdminUser,
     usedBytes: Long?,
+    canRemove: Boolean,
     onToggleDisabled: (AdminUser) -> Unit,
     onResetPassword: (AdminUser) -> Unit,
     onChangeQuota: (AdminUser) -> Unit,
@@ -227,8 +250,10 @@ private fun UserCard(
             TextButton(onClick = { onChangeQuota(user) }, Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.admin_change_quota), color = accent)
             }
-            TextButton(onClick = { onRemove(user) }, Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.admin_remove_user), color = MaterialTheme.colorScheme.error)
+            if (canRemove) {
+                TextButton(onClick = { onRemove(user) }, Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.admin_remove_user), color = MaterialTheme.colorScheme.error)
+                }
             }
         }
     }

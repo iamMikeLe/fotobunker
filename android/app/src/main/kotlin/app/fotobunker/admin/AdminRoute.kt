@@ -71,6 +71,7 @@ fun AdminRoute(
         RemoveUserDialog(
             username = user.username,
             error = problem,
+            busy = user.id in state.busyUserIds,
             onConfirm = { viewModel.removeUser(user.id) { removing = null } },
             onDismiss = { removing = null },
         )

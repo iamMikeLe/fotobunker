@@ -80,6 +80,8 @@
     <string name="admin_remove_user_body">%1$s will be signed out everywhere and can\'t sign in. You can restore them for 30 days, with their photos, albums and trash. After that, the account and everything it holds is deleted for good.</string>
     <string name="admin_removed_users">Removed users</string>
     <string name="admin_restore">Restore</string>
+    <string name="admin_restore_failed">Couldn\'t restore. The 30 days may be over.</string>
+    <string name="admin_removed_being_deleted">Being deleted for good. This can\'t be undone.</string>
     <string name="admin_removed_days_left_note">Deleted for good when the days run out. Their photos still count in the server\'s storage.</string>
 
     <string name="library_storage_saved">%1$s saved by optimising</string>

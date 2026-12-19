@@ -119,6 +119,6 @@ back too.
 in the first minutes. If you restore a backup and its database holds a user removed more than 30 days
 before the day you start the server, that user and their files are deleted at that start, even though
 the backup was taken while they were still in the bin. To keep them, do not start the restored server
-as it is: restore a database from before the removal, or set the server's clock back first. A backup
+as it is: restore a database from before the removal, or set the server's clock back first. Setting the clock back does not help once the deletion has started: a backup taken after that point is missing parts of the user's library, and the user can no longer be restored. A backup
 taken while a user was in the bin keeps them with their files, and they can be restored in the app until
 30 days after the removal.

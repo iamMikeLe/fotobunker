@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,6 +31,8 @@ internal fun RemovedUserCard(
     user: AdminUser,
     usedBytes: Long?,
     now: Instant,
+    busy: Boolean,
+    restoreFailed: Boolean,
     onRestore: (AdminUser) -> Unit,
 ) {
     val context = LocalContext.current
@@ -55,8 +59,23 @@ internal fun RemovedUserCard(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        TextButton(onClick = { onRestore(user) }, Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.admin_restore), color = FotobunkerTheme.colors.accent)
+        if (restoreFailed) {
+            Text(
+                stringResource(R.string.admin_restore_failed),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        if (days > 0) {
+            TextButton(onClick = { onRestore(user) }, Modifier.heightIn(min = 48.dp), enabled = !busy) {
+                Text(stringResource(R.string.admin_restore), color = FotobunkerTheme.colors.accent)
+            }
+        } else {
+            Text(
+                stringResource(R.string.admin_removed_being_deleted),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -66,6 +85,7 @@ internal fun RemovedUserCard(
 fun RemoveUserDialog(
     username: String,
     error: String?,
+    busy: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -73,13 +93,13 @@ fun RemoveUserDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.admin_remove_user_title, username)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.admin_remove_user_body, username))
                 error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm, Modifier.heightIn(min = 48.dp)) {
+            TextButton(onClick = onConfirm, Modifier.heightIn(min = 48.dp), enabled = !busy) {
                 Text(stringResource(R.string.admin_remove_user), color = MaterialTheme.colorScheme.error)
             }
         },

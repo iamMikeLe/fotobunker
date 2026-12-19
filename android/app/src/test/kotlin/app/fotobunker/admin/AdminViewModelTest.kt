@@ -28,6 +28,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AdminViewModelTest {
@@ -162,6 +164,59 @@ class AdminViewModelTest {
             assertFalse(done)
             assertEquals(AdminProblem.CONFLICT, viewModel.state.value.problem)
             assertEquals(1, viewModel.state.value.users.size)
+        }
+
+    @Test
+    fun `a failed restore is told at the user and not at the top`() =
+        runTest {
+            removed += "sam"
+            val viewModel = AdminViewModel(repository)
+            viewModel.await { it.removedUsers.size == 1 && !it.isLoading }
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest) =
+                        MockResponse().setResponseCode(409).setBody("""{"code":"conflict","message":"too late"}""")
+                }
+
+            viewModel.restoreUser(UUID.fromString(userId))
+            val state = viewModel.await { it.restoreFailedId != null }
+
+            assertEquals(UUID.fromString(userId), state.restoreFailedId)
+            assertNull(state.problem)
+            assertEquals(1, state.removedUsers.size)
+            assertTrue(state.busyUserIds.isEmpty())
+        }
+
+    @Test
+    fun `a second tap while a removal is on its way sends nothing`() =
+        runTest {
+            val viewModel = AdminViewModel(repository)
+            viewModel.await { !it.isLoading }
+            val removals = AtomicInteger()
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest): MockResponse {
+                        if (request.method == "DELETE") removals.incrementAndGet()
+                        return MockResponse().setBody(userJson("sam")).setBodyDelay(300, TimeUnit.MILLISECONDS)
+                    }
+                }
+
+            viewModel.removeUser(UUID.fromString(userId)) {}
+            viewModel.removeUser(UUID.fromString(userId)) {}
+            viewModel.await { UUID.fromString(userId) in it.busyUserIds }
+            viewModel.await { it.busyUserIds.isEmpty() }
+
+            assertEquals(1, removals.get())
+        }
+
+    @Test
+    fun `knows the signed-in admin so the screen can hide their own Remove`() =
+        runTest {
+            val viewModel = AdminViewModel(repository)
+
+            val state = viewModel.await { !it.isLoading }
+
+            assertTrue(state.currentUserId != null)
         }
 
     @Test

@@ -30,6 +30,11 @@ export interface Storage {
   /** Deleting a file that does not exist is not an error. */
   delete(key: string): Promise<void>;
   /**
+   * Removes the folder at the key if it is empty; never removes a file or anything inside it, and a
+   * folder that is missing or not empty is left alone without an error.
+   */
+  removeEmptyFolder?(key: string): Promise<void>;
+  /**
    * Drivers whose files are on a local disk: the absolute path of an existing file, for tools that
    * need a seekable file (ffmpeg). Read it, never write it. Rejects when the key is not a file.
    */

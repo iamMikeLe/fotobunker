@@ -84,7 +84,10 @@ export function createPostgresUserStore(db: NodePgDatabase): UserStore {
           )
           .returning({ id: users.id });
         if (restored.length === 0) return "expired";
-        const shift = now.getTime() - row.removedAt.getTime();
+        // A sign-in that passed its check just before the removal may have left a session.
+        await tx.delete(sessions).where(eq(sessions.userId, id));
+        // A clock set back since the removal must not move the trash into the past.
+        const shift = Math.max(0, now.getTime() - row.removedAt.getTime());
         // Only what was still in the trash when the user was removed; the rest was already past its time.
         const trashedSince = new Date(
           row.removedAt.getTime() - (now.getTime() - retainedSince.getTime()),

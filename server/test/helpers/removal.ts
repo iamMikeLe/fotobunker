@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
@@ -5,11 +6,64 @@ import { createLibraryStore } from "../../src/media/library-store.js";
 import { createJobStore } from "../../src/processing/store.js";
 import { removeUploadsOf } from "../../src/uploads/user-uploads.js";
 import { purgeRemovedUsers, type PurgeOptions } from "../../src/users/purge.js";
-import { createPurgeStore, type PurgeStore } from "../../src/users/purge-store.js";
+import { createPurgeStore } from "../../src/users/purge-store.js";
 import { createUserStore } from "../../src/users/store.js";
-import { seedMedia, type TestUser } from "./library.js";
+import type { TestApp } from "./app.js";
+import type { OpenTestApp } from "./databases.js";
+import { addUser, seedMedia, type TestUser } from "./library.js";
 
 export const day = 24 * 60 * 60 * 1000;
+
+export const start = new Date("2026-03-01T12:00:00Z");
+export const after = (days: number) => new Date(start.getTime() + days * day);
+export const opened: TestApp[] = [];
+
+/** Call from `afterEach`: puts the real clock back and closes the apps. */
+export async function closeOpened() {
+  vi.useRealTimers();
+  for (const testApp of opened.splice(0).reverse()) await testApp.close();
+}
+
+export interface UserResponse {
+  id: string;
+  removedAt: string | null;
+  deletesAt: string | null;
+  disabledAt: string | null;
+}
+
+export async function setup(open: OpenTestApp) {
+  const testApp = await open();
+  opened.push(testApp);
+  const { app } = testApp;
+  await app.ready();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(start);
+  const admin = await testApp.adminAuthorization();
+  const ana = await addUser(app, "ana");
+  const bo = await addUser(app, "bo");
+  const call = async (
+    method: "GET" | "POST" | "PATCH" | "DELETE",
+    url: string,
+    authorization?: string,
+    payload?: object,
+  ) => {
+    // A fresh sign-in each time: the tests move the clock by days, which expires every token.
+    const bearer = authorization ?? (await testApp.adminAuthorization());
+    return app.inject({
+      method,
+      url: `/api/v1${url}`,
+      headers: { authorization: bearer },
+      ...(payload === undefined ? {} : { payload }),
+    });
+  };
+  const login = (username: string, password = "test-password-1") =>
+    app.inject({ method: "POST", url: "/api/v1/auth/login", payload: { username, password } });
+  const remove = (user: TestUser, authorization?: string) =>
+    call("DELETE", `/admin/users/${user.id}`, authorization);
+  const restore = (user: TestUser, authorization?: string) =>
+    call("POST", `/admin/users/${user.id}/restore`, authorization);
+  return { testApp, app, admin, ana, bo, call, login, remove, restore };
+}
 
 /** Runs the final deletion at `now`, with the app's own database and storage. */
 export function purgeAt(
@@ -25,10 +79,6 @@ export function purgeAt(
     onFailed: () => undefined,
     ...overrides,
   });
-}
-
-export function wrapPurgeStore(app: FastifyInstance, wrap: (store: PurgeStore) => PurgeStore) {
-  return wrap(createPurgeStore(app.database));
 }
 
 /** What a user has: two items with thumbnails, a trashed one, an album, a queued job and an unfinished upload. */

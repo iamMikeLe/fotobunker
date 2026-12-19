@@ -32,6 +32,12 @@ data class AdminUiState(
     val problem: AdminProblem? = null,
     /** The request did not reach the server. */
     val unreachable: Boolean = false,
+    /** Users with a remove or restore request on its way; their buttons wait. */
+    val busyUserIds: Set<UUID> = emptySet(),
+    /** The removed user whose last restore failed, so the message sits at their card. */
+    val restoreFailedId: UUID? = null,
+    /** The signed-in admin, who cannot remove their own account. */
+    val currentUserId: UUID? = null,
 )
 
 @HiltViewModel
@@ -52,8 +58,17 @@ class AdminViewModel
             viewModelScope.launch {
                 try {
                     val users = repository.users()
+                    val currentUserId = repository.currentUserId()
                     val (removed, active) = users.partition { it.isRemoved }
-                    mutableState.update { it.copy(users = active, removedUsers = removed, problem = null, unreachable = false) }
+                    mutableState.update {
+                        it.copy(
+                            users = active,
+                            removedUsers = removed,
+                            problem = null,
+                            unreachable = false,
+                            currentUserId = currentUserId,
+                        )
+                    }
                     // The storage and the default are extras: a failure there leaves the users on screen.
                     val storage = runCatchingIo { repository.storage() }
                     val preset = runCatchingIo { repository.defaultPreset() }
@@ -94,9 +109,9 @@ class AdminViewModel
         fun removeUser(
             id: UUID,
             onDone: () -> Unit,
-        ) = change(onDone) { repository.removeUser(id) }
+        ) = changeUser(id, onDone) { repository.removeUser(id) }
 
-        fun restoreUser(id: UUID) = change { repository.restoreUser(id) }
+        fun restoreUser(id: UUID) = changeUser(id, restore = true) { repository.restoreUser(id) }
 
         fun setDefaultPreset(name: String) {
             viewModelScope.launch {
@@ -110,7 +125,7 @@ class AdminViewModel
         }
 
         fun dismissProblem() {
-            mutableState.update { it.copy(problem = null, unreachable = false) }
+            mutableState.update { it.copy(problem = null, unreachable = false, restoreFailedId = null) }
         }
 
         private fun change(
@@ -124,6 +139,33 @@ class AdminViewModel
                     refresh()
                 } catch (error: IOException) {
                     fail(error)
+                }
+            }
+        }
+
+        /** A request for one user; a second tap while it runs sends nothing. */
+        private fun changeUser(
+            id: UUID,
+            onDone: () -> Unit = {},
+            restore: Boolean = false,
+            request: suspend () -> Unit,
+        ) {
+            if (id in mutableState.value.busyUserIds) return
+            mutableState.update { it.copy(busyUserIds = it.busyUserIds + id, restoreFailedId = null) }
+            viewModelScope.launch {
+                try {
+                    request()
+                    onDone()
+                    refresh()
+                } catch (error: IOException) {
+                    // A refused restore is told at the user's card; anything else at the top.
+                    if (restore && (error as? AdminRequestException)?.problem == AdminProblem.CONFLICT) {
+                        mutableState.update { it.copy(restoreFailedId = id) }
+                    } else {
+                        fail(error)
+                    }
+                } finally {
+                    mutableState.update { it.copy(busyUserIds = it.busyUserIds - id) }
                 }
             }
         }

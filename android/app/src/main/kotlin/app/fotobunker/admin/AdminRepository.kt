@@ -106,6 +106,9 @@ class AdminRepository(
             throw IOException("The server answered with something unexpected", error)
         }
 
+    /** The signed-in admin's own id. */
+    suspend fun currentUserId(): UUID? = store.current()?.userId
+
     suspend fun users(): List<AdminUser> = call { api(UsersApi::class.java).listUsers() }.users.map { it.toAdminUser() }
 
     suspend fun createUser(
