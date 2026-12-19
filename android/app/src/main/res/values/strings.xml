@@ -10,7 +10,6 @@
     <string name="title_settings">Settings</string>
     <string name="title_trash">Trash</string>
     <string name="title_admin">Admin</string>
-    <string name="placeholder_coming_soon">Coming soon</string>
     <string name="settings_sign_out">Sign out</string>
     <string name="back">Back</string>
     <string name="settings_optimisation">Optimisation</string>
@@ -40,7 +39,7 @@
     </plurals>
 
     <string name="admin_error_admins_only">Admins only. Your account can\'t manage users or the server.</string>
-    <string name="admin_error_conflict">That can\'t be done: the username is taken, or it would leave the server without an active admin.</string>
+    <string name="admin_error_conflict">That can\'t be done: the username is taken, it\'s your own account, or it would leave the server without an active admin.</string>
     <string name="admin_error_invalid">The server didn\'t accept those values. Check the username, password and quota.</string>
     <string name="admin_error_server">The server couldn\'t do that. Try again in a moment.</string>
     <string name="admin_error_unreachable">Can\'t reach the server. Check your connection and try again.</string>
@@ -75,6 +74,15 @@
     <string name="admin_disable">Disable</string>
     <string name="admin_reset_password">Reset password</string>
     <string name="admin_change_quota">Quota</string>
+    <string name="admin_remove_user">Remove</string>
+    <string name="admin_remove_user_title">Remove this user?</string>
+    <string name="admin_remove_user_body">%1$s will be signed out everywhere and can\'t sign in. You can restore them for 30 days, with their photos, albums and trash. After that, the account and everything it holds is deleted for good.</string>
+    <string name="admin_removed_users">Removed users</string>
+    <string name="admin_restore">Restore</string>
+    <string name="admin_restore_failed">Couldn\'t restore. The 30 days may be over.</string>
+    <string name="admin_restore_failed_offline">Couldn\'t restore. Check your connection and try again.</string>
+    <string name="admin_removed_being_deleted">Being deleted for good. This can\'t be undone.</string>
+    <string name="admin_removed_days_left_note">Deleted for good when the days run out. Their photos still count in the server\'s storage.</string>
 
     <string name="library_storage_saved">%1$s saved by optimising</string>
     <string name="library_storage_used">%1$s used</string>
@@ -188,7 +196,6 @@
     <string name="viewer_delete">Delete</string>
     <string name="viewer_next">Next photo or video</string>
     <string name="viewer_previous">Previous photo or video</string>
-    <string name="viewer_loading">Loading</string>
     <string name="viewer_preview_preparing">Preparing the preview</string>
     <string name="viewer_unavailable">Can\'t show this photo</string>
     <string name="viewer_play">Play</string>

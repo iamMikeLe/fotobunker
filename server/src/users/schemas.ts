@@ -17,6 +17,13 @@ export const userComponent = component(
     quotaBytes: Type.Union([Bytes, Type.Null()], { description: "Null means no limit" }),
     createdAt: Timestamp,
     disabledAt: Type.Union([Timestamp, Type.Null()]),
+    removedAt: Type.Union([Timestamp, Type.Null()], {
+      description: "When an admin removed the user; null for a user who is not in the bin",
+    }),
+    deletesAt: Type.Union([Timestamp, Type.Null()], {
+      description:
+        "When the user and their files are deleted for good unless restored first; null for a user who is not in the bin",
+    }),
   }),
 );
 export const User = userComponent.ref;
@@ -26,7 +33,7 @@ export const UserList = userListComponent.ref;
 
 /** Lowercase letters, digits, dot, underscore and hyphen; starts with a letter or digit, never ends with a dot. */
 export const usernamePattern = "^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9_-])?$";
-export const UsernameSchema = Type.String({
+const UsernameSchema = Type.String({
   pattern: usernamePattern,
   minLength: 1,
   maxLength: 64,

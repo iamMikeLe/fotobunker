@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import java.time.Instant
 import java.util.UUID
 
 class AdminRepositoryTest {
@@ -39,8 +40,10 @@ class AdminRepositoryTest {
     private fun userJson(
         quota: String = "null",
         disabledAt: String = "null",
+        removedAt: String = "null",
+        deletesAt: String = "null",
     ) =
-        """{"id":"$userId","username":"sam","role":"user","quotaBytes":$quota,"createdAt":"2025-04-01T00:00:00Z","disabledAt":$disabledAt}"""
+        """{"id":"$userId","username":"sam","role":"user","quotaBytes":$quota,"createdAt":"2025-04-01T00:00:00Z","disabledAt":$disabledAt,"removedAt":$removedAt,"deletesAt":$deletesAt}"""
 
     @Test
     fun `lists the users with their state`() =
@@ -57,6 +60,59 @@ class AdminRepositoryTest {
             assertTrue(users[1].isDisabled)
             assertEquals("/api/v1/admin/users", server.takeRequest().path)
         }
+
+    @Test
+    fun `reads when a removed user is deleted for good`() =
+        runTest {
+            val removed = userJson(removedAt = "\"2025-05-01T00:00:00Z\"", deletesAt = "\"2025-05-31T00:00:00Z\"")
+            server.enqueue(MockResponse().setBody("""{"users":[${userJson()},$removed]}"""))
+
+            val users = repository.users()
+
+            assertFalse(users[0].isRemoved)
+            assertTrue(users[1].isRemoved)
+            assertEquals(Instant.parse("2025-05-31T00:00:00Z"), users[1].deletesAt)
+        }
+
+    @Test
+    fun `removes and restores a user`() =
+        runTest {
+            val removed = userJson(removedAt = "\"2025-05-01T00:00:00Z\"", deletesAt = "\"2025-05-31T00:00:00Z\"")
+            server.enqueue(MockResponse().setBody(removed))
+            server.enqueue(MockResponse().setBody(userJson()))
+
+            assertTrue(repository.removeUser(UUID.fromString(userId)).isRemoved)
+            assertFalse(repository.restoreUser(UUID.fromString(userId)).isRemoved)
+
+            val first = server.takeRequest()
+            assertEquals("DELETE", first.method)
+            assertEquals("/api/v1/admin/users/$userId", first.path)
+            val second = server.takeRequest()
+            assertEquals("POST", second.method)
+            assertEquals("/api/v1/admin/users/$userId/restore", second.path)
+        }
+
+    @Test
+    fun `a refused removal names the conflict`() =
+        runTest {
+            server.enqueue(MockResponse().setResponseCode(409).setBody("""{"code":"conflict","message":"last admin"}"""))
+
+            try {
+                repository.removeUser(UUID.fromString(userId))
+                fail("expected a refusal")
+            } catch (error: AdminRequestException) {
+                assertEquals(AdminProblem.CONFLICT, error.problem)
+            }
+        }
+
+    @Test
+    fun `counts the days left in the bin, a part of a day as a whole one`() {
+        val deletesAt = Instant.parse("2025-05-31T12:00:00Z")
+
+        assertEquals(30, daysLeftInBin(deletesAt, Instant.parse("2025-05-01T12:00:00Z")))
+        assertEquals(1, daysLeftInBin(deletesAt, Instant.parse("2025-05-31T00:00:00Z")))
+        assertEquals(0, daysLeftInBin(deletesAt, Instant.parse("2025-06-02T00:00:00Z")))
+    }
 
     @Test
     fun `creates a user from a username, a password and a quota`() =

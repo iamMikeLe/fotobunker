@@ -18,6 +18,7 @@ fun AdminRoute(
     var adding by remember { mutableStateOf(false) }
     var resetting by remember { mutableStateOf<AdminUser?>(null) }
     var changingQuota by remember { mutableStateOf<AdminUser?>(null) }
+    var removing by remember { mutableStateOf<AdminUser?>(null) }
 
     val problem = state.problemText()
     AdminScreen(
@@ -36,6 +37,11 @@ fun AdminRoute(
             viewModel.dismissProblem()
             changingQuota = it
         },
+        onRemove = {
+            viewModel.dismissProblem()
+            removing = it
+        },
+        onRestore = { viewModel.restoreUser(it.id) },
         onDefaultPreset = viewModel::setDefaultPreset,
         onRetry = viewModel::refresh,
     )
@@ -59,6 +65,15 @@ fun AdminRoute(
             currentGigabytes = user.quotaBytes?.let { quotaGigabytesText(it) }.orEmpty(),
             onSave = { viewModel.setQuota(user.id, it) { changingQuota = null } },
             onDismiss = { changingQuota = null },
+        )
+    }
+    removing?.let { user ->
+        RemoveUserDialog(
+            username = user.username,
+            error = problem,
+            busy = user.id in state.busyUserIds,
+            onConfirm = { viewModel.removeUser(user.id) { removing = null } },
+            onDismiss = { removing = null },
         )
     }
 }

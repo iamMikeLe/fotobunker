@@ -22,7 +22,7 @@ export interface Config {
   logLevel: LogLevel;
 }
 
-export const logLevels = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
+const logLevels = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
 export type LogLevel = (typeof logLevels)[number];
 
 /** Thrown when an environment variable is missing or wrong; the message names the variable. */

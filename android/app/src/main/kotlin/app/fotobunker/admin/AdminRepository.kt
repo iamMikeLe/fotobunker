@@ -19,6 +19,8 @@ import retrofit2.http.Body
 import retrofit2.http.PATCH
 import retrofit2.http.Path
 import java.io.IOException
+import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 
 /** What went wrong with an admin request, in terms the screen can word. */
@@ -50,7 +52,22 @@ data class AdminUser(
     /** Null means no limit. */
     val quotaBytes: Long?,
     val isDisabled: Boolean,
-)
+    /** Set while the user is in the bin; null for everyone else. */
+    val deletesAt: Instant? = null,
+) {
+    val isRemoved: Boolean get() = deletesAt != null
+}
+
+/** Whole days until a removed user is deleted for good; a part of a day counts as a day. */
+fun daysLeftInBin(
+    deletesAt: Instant,
+    now: Instant,
+): Int {
+    val seconds = Duration.between(now, deletesAt).seconds
+    return ((seconds + SECONDS_PER_DAY - 1) / SECONDS_PER_DAY).coerceAtLeast(0).toInt()
+}
+
+private const val SECONDS_PER_DAY = 24 * 60 * 60L
 
 data class ServerStorage(
     val usedBytes: Long,
@@ -89,6 +106,9 @@ class AdminRepository(
             throw IOException("The server answered with something unexpected", error)
         }
 
+    /** The signed-in admin's own id. */
+    suspend fun currentUserId(): UUID? = store.current()?.userId
+
     suspend fun users(): List<AdminUser> = call { api(UsersApi::class.java).listUsers() }.users.map { it.toAdminUser() }
 
     suspend fun createUser(
@@ -125,6 +145,12 @@ class AdminRepository(
         request: UpdateUserRequest,
     ): AdminUser = call { api(UsersApi::class.java).updateUser(id, request) }.toAdminUser()
 
+    /** Puts the user in the bin for 30 days; nothing is deleted yet. */
+    suspend fun removeUser(id: UUID): AdminUser = call { api(UsersApi::class.java).removeUser(id) }.toAdminUser()
+
+    /** Brings a user back from the bin. */
+    suspend fun restoreUser(id: UUID): AdminUser = call { api(UsersApi::class.java).restoreUser(id) }.toAdminUser()
+
     suspend fun storage(): ServerStorage {
         val usage = call { api(StorageApi::class.java).getAdminStorage() }
         return ServerStorage(
@@ -141,5 +167,5 @@ class AdminRepository(
         return call { api(PresetsApi::class.java).updateAdminSettings(UpdateAdminSettingsRequest(preset)) }.defaultPreset.value
     }
 
-    private fun User.toAdminUser() = AdminUser(id, username, role == Role.ADMIN, quotaBytes, disabledAt != null)
+    private fun User.toAdminUser() = AdminUser(id, username, role == Role.ADMIN, quotaBytes, disabledAt != null, deletesAt?.toInstant())
 }

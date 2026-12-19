@@ -17,7 +17,13 @@ function createMemoryStore(): AuthStore & { users: User[]; sessions: Session[] }
     findUserByUsername: (username) => Promise.resolve(users.find((u) => u.username === username)),
     findUserById: (id) => Promise.resolve(users.find((u) => u.id === id)),
     insertUser: (user: NewUser) => {
-      users.push({ quotaBytes: null, disabledAt: null, ...user });
+      users.push({
+        quotaBytes: null,
+        disabledAt: null,
+        removedAt: null,
+        purgeStartedAt: null,
+        ...user,
+      });
       return Promise.resolve();
     },
     insertSession: (session: NewSession) => {
