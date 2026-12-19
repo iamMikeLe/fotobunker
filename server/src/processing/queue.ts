@@ -74,6 +74,10 @@ export function createJobQueue(options: JobQueueOptions): JobQueue {
     try {
       const handler = options.handlers[job.type];
       if (!handler) {
+        options.log?.error(
+          describeJobFailure(job, new Error("No handler for this job type")),
+          "job failed for good",
+        );
         await store.fail(job.id, `No handler for job type "${job.type}"`);
         return;
       }

@@ -38,7 +38,11 @@ async function start(level = "info") {
 }
 
 function parse(line: string): LogLine {
-  return JSON.parse(line) as LogLine;
+  const entry: unknown = JSON.parse(line);
+  if (typeof entry !== "object" || entry === null || !("level" in entry)) {
+    throw new Error("not a log line");
+  }
+  return { ...entry, level: Number(entry.level) };
 }
 
 describe("logging", () => {
@@ -104,6 +108,23 @@ describe("logging", () => {
     await app.inject({ method: "GET", url: "/api/v1/broken-stream" }).catch(() => undefined);
     const warning = entries().find((entry) => entry.level === 40);
     expect(warning?.err).toMatchObject({ message: "read failed" });
+  });
+
+  it("does not log a client that disconnects while a file streams", async () => {
+    const { app, entries } = await start();
+    app.get("/api/v1/hung-up", (_request, reply) =>
+      reply.send(
+        Readable.from(
+          (async function* () {
+            yield "first chunk";
+            await Promise.resolve();
+            throw Object.assign(new Error("closed"), { code: "ERR_STREAM_PREMATURE_CLOSE" });
+          })(),
+        ),
+      ),
+    );
+    await app.inject({ method: "GET", url: "/api/v1/hung-up" }).catch(() => undefined);
+    expect(entries().filter((entry) => entry.level >= 40)).toEqual([]);
   });
 
   it("does not log 4xx answers as errors and logs no requests by default", async () => {

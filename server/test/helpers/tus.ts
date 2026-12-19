@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { Readable } from "node:stream";
 import type { buildApp } from "../../src/app.js";
 
 type App = ReturnType<typeof buildApp>;
@@ -37,7 +38,9 @@ export async function startPhotoUpload(app: App, authorization: string, bytes: B
   });
   const location = new URL(String(created.headers["location"])).pathname;
   return {
-    finish: () =>
+    bytes,
+    /** `body` replaces the bytes, for example with a stream that sends them later. */
+    finish: (body: Buffer | Readable = bytes) =>
       app.inject({
         method: "PATCH",
         url: location,
@@ -47,7 +50,7 @@ export async function startPhotoUpload(app: App, authorization: string, bytes: B
           "upload-offset": "0",
           "content-type": "application/offset+octet-stream",
         },
-        payload: bytes,
+        payload: body,
       }),
   };
 }

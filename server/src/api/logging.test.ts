@@ -16,6 +16,14 @@ describe("serializeError", () => {
     expect(logged).not.toContain("insert into users");
   });
 
+  it("shows only the type of a failed query that has no cause", () => {
+    const failure = new DrizzleQueryError("insert into users", ["param-marker"]);
+    const logged = JSON.stringify(serializeError(failure));
+    expect(logged).toContain("DrizzleQueryError");
+    expect(logged).not.toContain("marker");
+    expect(logged).not.toContain("insert into users");
+  });
+
   it("keeps the message and stack of an ordinary error", () => {
     expect(serializeError(new TypeError("bad input"))).toMatchObject({
       type: "TypeError",

@@ -62,12 +62,16 @@ export function createTusServer(app: FastifyInstance): TusUploads {
   // and the database must not close between the file being filed and its row being written.
   const completions = new Set<Promise<string>>();
   app.addHook("preClose", async () => {
-    let timer: NodeJS.Timeout | undefined;
-    const limit = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, completionWaitMs);
-    });
-    await Promise.race([Promise.allSettled([...completions]), limit]);
-    clearTimeout(timer);
+    const deadline = Date.now() + completionWaitMs;
+    // A completion can start while the others finish: look again until none is left.
+    while (completions.size > 0 && Date.now() < deadline) {
+      let timer: NodeJS.Timeout | undefined;
+      const limit = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, deadline - Date.now());
+      });
+      await Promise.race([Promise.allSettled([...completions]), limit]);
+      clearTimeout(timer);
+    }
   });
   const publicUrl = app.config.publicUrl.replace(/\/$/, "");
 

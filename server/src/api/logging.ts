@@ -12,6 +12,11 @@ export interface SerializedError {
   cause?: SerializedError;
 }
 
+/** Drizzle's error for a failed query: it carries the SQL and its parameters. */
+export function isQueryError(error: unknown): boolean {
+  return error instanceof Error && "params" in error;
+}
+
 /**
  * What an error shows in the log: its type, message, code and stack, and the same for its causes
  * (without their stacks, down to a limited depth). Nothing else of it is shown. A failed query
@@ -20,7 +25,13 @@ export interface SerializedError {
  */
 export function serializeError(error: unknown, depth = 0): SerializedError {
   let current = error;
-  while (current instanceof Error && "params" in current && current.cause !== undefined) {
+  while (isQueryError(current)) {
+    if (!(current instanceof Error) || current.cause === undefined) {
+      return {
+        type: current instanceof Error ? current.constructor.name : "NonError",
+        message: "",
+      };
+    }
     current = current.cause;
   }
   if (!(current instanceof Error)) return { type: "NonError", message: "A value was thrown" };
