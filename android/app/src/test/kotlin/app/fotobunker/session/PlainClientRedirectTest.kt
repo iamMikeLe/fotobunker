@@ -4,6 +4,9 @@ import app.fotobunker.api.ApiClientFactory
 import app.fotobunker.api.ApiModule
 import app.fotobunker.api.generated.model.Role
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -13,7 +16,7 @@ import org.junit.Before
 import org.junit.Test
 import java.util.UUID
 
-/** The client that sends a password or a refresh token in a body answers a redirect as it is, and goes nowhere. */
+/** No client follows a redirect: it is reported as the answer, and nothing is sent on. */
 class PlainClientRedirectTest {
     private val server = MockWebServer()
     private val elsewhere = MockWebServer()
@@ -115,23 +118,28 @@ class PlainClientRedirectTest {
         }
 
     @Test
-    fun `the signed-in client still follows a redirect on the same server`() {
+    fun `the signed-in client reports a redirect for a read and for a write and sends nothing on`() {
         val store = InMemorySessionStore(Session(address, "access-1", "refresh-1", userId, Role.USER))
         val refresher = SessionRefresher(store, ApiModule.provideOkHttpClient(), json)
         val client = SessionModule.provideAuthenticatedClient(ApiModule.provideOkHttpClient(), store, refresher)
-        server.enqueue(redirect(302, "$address/moved"))
-        server.enqueue(MockResponse().setBody("ok"))
+        val body = """{"username":"ana"}""".toRequestBody("application/json".toMediaType())
+        everyRedirect { code, to ->
+            listOf(
+                Request.Builder().url("$address/api/v1/media").build(),
+                Request
+                    .Builder()
+                    .url("$address/api/v1/admin/users")
+                    .post(body)
+                    .build(),
+            ).forEach { request ->
+                val before = server.requestCount
+                server.enqueue(redirect(code, to))
 
-        val reply =
-            client
-                .newCall(
-                    okhttp3.Request
-                        .Builder()
-                        .url("$address/api/v1/media")
-                        .build(),
-                ).execute()
+                client.newCall(request).execute().use { assertEquals("$code to $to", code, it.code) }
 
-        reply.use { assertEquals("ok", it.body.string()) }
-        assertEquals(2, server.requestCount)
+                assertEquals("$code to $to", before + 1, server.requestCount)
+                assertEquals("$code to $to", 0, elsewhere.requestCount)
+            }
+        }
     }
 }

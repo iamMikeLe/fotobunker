@@ -22,8 +22,7 @@ object ApiModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(): OkHttpClient =
-        // The plain client carries passwords and refresh tokens in request bodies: a redirect is an answer
-        // to report, never somewhere to send them on.
+        // The server never redirects, so a redirect is an answer to report.
         OkHttpClient
             .Builder()
             .followRedirects(false)
