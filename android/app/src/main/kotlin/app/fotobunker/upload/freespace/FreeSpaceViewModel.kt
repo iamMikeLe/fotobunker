@@ -83,6 +83,7 @@ class FreeSpaceViewModel
         private var job: Job? = null
         private var stamps: Map<Long, FileStamp> = emptyMap()
         private var restored = false
+        private var restoreTimer: Job? = null
         private var askedBeforeRestore: Set<Long> = emptySet()
 
         /** Settable so a test can use small batches. */
@@ -102,10 +103,11 @@ class FreeSpaceViewModel
                 step.value = FreeSpaceStep.Removing
                 if (progress.promptOpen) {
                     // The answer comes with the screen; if it never does, the person is not left on this step.
-                    viewModelScope.launch {
-                        delay(RESTORED_WAIT_MILLIS)
-                        if (step.value is FreeSpaceStep.Removing) finishRestored()
-                    }
+                    restoreTimer =
+                        viewModelScope.launch {
+                            delay(RESTORED_WAIT_MILLIS)
+                            if (step.value is FreeSpaceStep.Removing) finishRestored()
+                        }
                 } else {
                     finishRestored()
                 }
@@ -152,6 +154,10 @@ class FreeSpaceViewModel
          */
         fun confirm(removalMode: RemovalMode) {
             val offer = step.value as? FreeSpaceStep.Offer ?: return
+            // A new removal ends the restored state: its timer and its old ids must not touch this one.
+            restored = false
+            restoreTimer?.cancel()
+            askedBeforeRestore = emptySet()
             mode = removalMode
             stamps = offer.ready.stamps
             step.value = FreeSpaceStep.Removing
@@ -180,6 +186,9 @@ class FreeSpaceViewModel
 
         /** The system prompt closed. Whatever the answer, what is really gone is found out by looking. */
         fun onPromptResult(approved: Boolean) {
+            // After starting again, an answer that comes before the new prompt was shown is the old prompt's: ignored.
+            // Once the new prompt is shown there is one dialog at a time, so its answer cannot be told from another.
+            if (!restored && !progress.promptOpen) return
             progress.promptOpen = false
             if (restored) {
                 finishRestored()
