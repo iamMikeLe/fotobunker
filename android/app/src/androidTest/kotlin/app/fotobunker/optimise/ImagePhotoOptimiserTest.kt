@@ -20,6 +20,8 @@ import org.junit.Test
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Random
 
 // Instrumented tests run on dex, which does not allow spaces in names, so these are camelCase.
@@ -150,6 +152,71 @@ class ImagePhotoOptimiserTest {
         assertEquals("2024:06:15 10:30:00", ExifInterface(result).getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
         output.cleanup()
     }
+
+    @Test
+    fun aMotionPhotoWithXmpMarkersComesBackAsTheOriginal() {
+        val xmp =
+            "http://ns.adobe.com/xap/1.0/\u0000<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF>" +
+                "<rdf:Description GCamera:MotionPhoto=\"1\"/></rdf:RDF></x:xmpmeta>"
+        val payload = xmp.toByteArray(Charsets.ISO_8859_1)
+        val length = payload.size + 2
+        val segment = byteArrayOf(0xFF.toByte(), 0xE1.toByte(), (length shr 8).toByte(), length.toByte()) + payload
+        val sample = sampleCopy().readBytes()
+        val photo = File(work, "motion-xmp.jpg")
+        photo.writeBytes(sample.copyOfRange(0, 2) + segment + sample.copyOfRange(2, sample.size))
+
+        val output = optimise(photo)
+
+        assertTrue(output.isOriginal)
+        assertEquals("image/jpeg", output.mime)
+        assertTrue(photo.readBytes().contentEquals(outputFile(output).readBytes()))
+    }
+
+    @Test
+    fun aSamsungMotionPhotoWithItsVideoBeforeTheDirectoryComesBackAsTheOriginal() {
+        // The whole JPEG, then Samsung's block with a 200 KB video, its directory and the footer; no Google XMP.
+        val name = "MotionPhoto_Data".toByteArray()
+        val block = littleEndian(8) { putShort(0).putShort(0x0a30).putInt(name.size) } + name + ByteArray(200_000)
+        val directory =
+            littleEndian(24) {
+                put("SEFH".toByteArray()).putInt(107).putInt(1)
+                putShort(0).putShort(0x0a30).putInt(24 + block.size).putInt(block.size)
+            }
+        val trailer = block + directory + littleEndian(4) { putInt(directory.size) } + "SEFT".toByteArray()
+        val photo = File(work, "motion-samsung.jpg")
+        photo.writeBytes(sampleCopy().readBytes() + trailer)
+
+        val output = optimise(photo)
+
+        assertTrue(output.isOriginal)
+        assertTrue(photo.readBytes().contentEquals(outputFile(output).readBytes()))
+    }
+
+    @Test
+    fun aHeicMotionPhotoWithAVideoBoxComesBackAsTheOriginal() {
+        fun box(
+            type: String,
+            size: Int,
+        ) = ByteBuffer.allocate(4).putInt(size + 8).array() + type.toByteArray() + ByteArray(size)
+        val photo = File(work, "motion.heic")
+        photo.writeBytes(box("ftyp", 12) + box("mdat", 1_500_000) + box("mpvd", 50_000))
+
+        val output = optimise(photo, mime = "image/heic")
+
+        assertTrue(output.isOriginal)
+        assertEquals("image/heic", output.mime)
+        assertTrue(photo.readBytes().contentEquals(outputFile(output).readBytes()))
+    }
+
+    private fun littleEndian(
+        size: Int,
+        fill: ByteBuffer.() -> Unit,
+    ): ByteArray =
+        ByteBuffer
+            .allocate(size)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .apply(fill)
+            .array()
 
     private fun hasGainmap(file: File): Boolean = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)).hasGainmap()
 

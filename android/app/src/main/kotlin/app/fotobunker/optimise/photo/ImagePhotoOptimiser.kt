@@ -59,7 +59,7 @@ private class UriPhoto(
  * down to the preset's long side, saved as lossy WebP, or as an Ultra HDR JPEG when the photo has a gain map (Android
  * 14 and later). EXIF is copied across. The photo is decoded straight from the source's content URI through
  * [contentResolver] (null: never); only when there is none (or it cannot be opened) is it copied into [workDirectory] (the cache
- * folder) first. A photo that cannot be made smaller, or that cannot be decoded, is uploaded as it is.
+ * folder) first. A photo that cannot be made smaller, that cannot be decoded, or that is a motion photo is uploaded as it is.
  */
 class ImagePhotoOptimiser(
     private val workDirectory: File,
@@ -73,6 +73,8 @@ class ImagePhotoOptimiser(
         withContext(Dispatchers.IO) {
             val original = OptimiserOutput(input.source, input.mime, isOriginal = true)
             if (input.mime !in SUPPORTED_MIMES) return@withContext original.also { onProgress(1f) }
+            // A motion photo's video would be lost by re-encoding, so it goes up as it is.
+            if (isMotionPhoto(input.source, input.mime)) return@withContext original.also { onProgress(1f) }
             val settings = preset()
             workDirectory.mkdirs()
             val copy = File(workDirectory, "original-${UUID.randomUUID()}")
