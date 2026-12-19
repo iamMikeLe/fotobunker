@@ -19,8 +19,8 @@ First version in progress. Nothing has been released yet.
 - Every file is served only to its owner. Nothing in the library is a public link.
 
 ### Albums
-- Create, rename and delete albums, choose a cover, and add or remove photos from the library or from the
-  viewer. The viewer pages through the album you opened it from.
+- Create, rename and delete albums. Add photos and videos from the library; inside the album, remove them
+  or choose one as the cover. The viewer pages through the album you opened it from.
 
 ### Trash
 - Deleted photos and videos stay in the trash for 30 days, with the days left shown, and can be restored.
@@ -41,9 +41,9 @@ First version in progress. Nothing has been released yet.
   library.
 
 ### Freeing up space
-- After the server has confirmed an upload, the app can delete the phone's copy. It checks each file
-  again first and asks for your approval, twice, before it removes anything, then shows how much space
-  it freed.
+- After the server has confirmed an upload, the app can delete the phone's copy or move it to the phone's
+  trash. It checks each file again first, and nothing is removed before you confirm, in the app and in
+  Android's own prompt. Then it shows how much space it freed.
 
 ### Users and admin
 - No sign-up: the admin creates every account, and can disable a user, reset a password and set a
@@ -63,5 +63,7 @@ First version in progress. Nothing has been released yet.
   and for running behind a proxy. The server stops cleanly when Docker stops it.
 - Uploads that were never finished and sessions that have expired are cleaned up on their own.
 - The release app only talks to `https://` addresses.
+- The app's own data is left out of Android's backups: on a new phone you sign in again, and your library
+  is on your server.
 - Self-hosting guides (install, configuration, backups, optimisation, architecture) and a demo data
   script, `scripts/seed.sh`.

@@ -98,8 +98,7 @@ fotobunker/
 
 **Files on disk** follow `library/<user>/<yyyy>/<mm>/<yyyymmdd>_<hhmmss>_<media id>.<ext>`, for example
 `library/anna/2026/12/20261212_141000_3f2b8c1e-5a47-4d0e-9c1b-7e6a2d4f8b90.webp`. Thumbnails sit in a
-separate `cache/` folder that the
-server can rebuild, so backups only need `library/` and the database.
+separate `cache/` folder that the server can rebuild, so backups only need `library/` and the database.
 
 ## Backlog
 

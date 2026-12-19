@@ -266,9 +266,9 @@ services:
   or `restic` only sends new files. A built-in `fotobunker backup-db` command makes a safe copy of the
   database while the server runs.
 - **Updates:** pull the new image; migrations run on start. Breaking changes only on a major version.
-- **Size:** HEIC and AVIF photos need up to about 1.5 GB to make a thumbnail (see
-  [optimisation.md](optimisation.md#heic-and-avif-photos)); otherwise a Raspberry Pi 5 or the smallest VPS is enough, since the
-  phone does the transcoding.
+- **Size:** a Raspberry Pi 5 or a small VPS with 2 GB of free memory is enough, since the phone does the
+  transcoding. The largest HEIC and AVIF photos need the most memory, see
+  [optimisation.md](optimisation.md#heic-and-avif-photos).
 - **Releases:** GitHub Actions builds the image for amd64 and arm64 on each tag, and the APK is attached
   to the GitHub release. The APK is built without Google Play Services; F-Droid metadata and submission,
   and Google Play, come after version 1.
