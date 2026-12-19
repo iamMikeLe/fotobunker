@@ -57,7 +57,7 @@ to run.
 | Photo optimisation | Android `Bitmap` / `ImageDecoder`, WebP encode, Jetpack `Gainmap` for Ultra HDR, `ExifInterface` | Built into the platform, no native libraries |
 | Background upload | WorkManager plus a small tus client on OkHttp (the Android tus library is not needed for create, offset and chunk, and this one sends the app's sign-in token and refreshes it) | Survives restarts and resumes after network drops |
 | Network | OkHttp, Retrofit, kotlinx.serialization | Common, well tested, matches the OpenAPI contract |
-| Local data | Room (SQLite) | Upload queue (cleared when a different account signs in), media cache, sync state |
+| Local data | Room (SQLite) | The upload queue (cleared when a different account signs in) |
 | Images in the UI | Coil 3 | Thumbnail grid with memory and disk cache |
 | Video playback | Media3 ExoPlayer | HEVC and HDR playback, streams from the server |
 | Dependency injection | Hilt | Standard for Compose apps |
@@ -117,19 +117,22 @@ nothing more. Everything a self-hoster must back up sits in one `/data` folder.
 
 ## Data model and API
 
-Six tables cover version 1. Media files live on disk; the database holds only what is needed to list,
+Seven tables cover version 1. Media files live on disk; the database holds only what is needed to list,
 find and protect them.
 
 | Table | Main columns |
 | --- | --- |
 | `users` | id, username, password_hash, role (`admin` or `user`), quota_bytes, created_at, disabled_at, removed_at, purge_started_at |
 | `sessions` | id, user_id, refresh_token_hash, device_name, expires_at, last_used_at |
-| `media` | id, user_id, kind (photo or video), path, sha256, bytes, width, height, duration_ms, taken_at, timezone, mime, hdr, preset, original_bytes, gps (nullable), created_at, deleted_at |
+| `media` | id, user_id, kind (photo or video), path, sha256, original_sha256 (nullable), bytes, width, height, duration_ms, taken_at, timezone, mime, hdr, preset, original_bytes, gps (nullable), created_at, deleted_at |
 | `albums` | id, user_id, name, cover_media_id, created_at |
 | `album_media` | album_id, media_id, added_at |
 | `jobs` | id, type, payload, status, attempts, run_after, error |
+| `settings` | key, value, updated_at (server-wide settings, such as the default preset) |
 
-- `sha256` is unique per user, so the same file is never stored twice.
+- `sha256` is unique per user, so the same file is never stored twice. `original_sha256` is the checksum
+  of the file as it was on the phone when what was uploaded is a smaller copy, so the check also finds
+  a file that was uploaded before.
 - `original_bytes` and `preset` record how much the phone saved, which feeds the storage screen.
 - `deleted_at` keeps a 30-day trash before files are removed from disk.
 - `removed_at` puts a user in a 30-day bin; see "Removing a user" below. `disabled_at` is a separate
@@ -142,13 +145,18 @@ find and protect them.
 | `POST /auth/login` | Username and password in, access and refresh tokens out |
 | `POST /auth/refresh`, `POST /auth/logout` | Rotate or revoke the refresh token |
 | `POST /uploads` (tus) | Start a resumable upload with the metadata and checksum |
+| `HEAD /uploads/:id` (tus) | Ask how much of an upload the server has |
 | `PATCH /uploads/:id` (tus) | Send the next chunk |
 | `GET /media/check?sha256=` | Skip the upload when the file is already on the server; answers `{ mediaId }`, null when it is not |
 | `GET /media?before=&limit=` | Timeline page, newest first, cursor-based |
+| `GET /media/trash?before=&limit=` | Trash page, most recently deleted first |
 | `GET /media/:id/thumb`, `/preview`, `/file` | Thumbnail, screen-size preview, full file (video supports HTTP range requests) |
 | `DELETE /media/:id`, `POST /media/:id/restore` | Move to trash, bring back |
 | `GET/POST/PATCH/DELETE /albums…` | Albums and their media |
+| `GET /presets` | The optimisation presets and the default |
 | `GET /me/storage` | Used space, saved space, quota |
+| `GET/PATCH /admin/settings` | Admin only: read and change the default preset |
+| `GET /admin/storage` | Admin only: how much space each user takes |
 | `GET/POST/PATCH /admin/users` | Admin only: list, add, disable users, reset passwords |
 | `DELETE /admin/users/:id`, `POST /admin/users/:id/restore` | Admin only: move a user to the bin, bring them back |
 | `GET /health`, `GET /openapi.json` | Health check, API contract |
@@ -222,8 +230,9 @@ public static file.
   account together. A network that signed in to an account before is not held to the account-wide count.
 - **Tokens.** The access token lives 15 minutes. The refresh token is stored hashed, rotates on every
   use, and is revoked on logout or when the admin disables the user.
-- **Media URLs** need the bearer token. For the video player, the server can issue a signed URL that
-  expires after a few minutes.
+- **Media URLs** need the bearer token. The video player sends it with every range request.
+  *Not built:* a signed URL that expires after a few minutes is a possible later option for players that
+  cannot send a header; version 1 has none.
 - **Uploads** check the declared size against the user's quota before accepting data, and check the
   file's real type, not just its name.
 - **HTTPS** is expected in front of the server (Caddy example in the repo). The app refuses plain HTTP in
@@ -239,7 +248,7 @@ own server is just one more install of the same image.
 ```yaml
 services:
   fotobunker:
-    image: ghcr.io/fotobunker/server:1
+    image: ghcr.io/iammikele/fotobunker-server:latest
     restart: unless-stopped
     environment:
       PUBLIC_URL: https://photos.example.com
@@ -251,14 +260,15 @@ services:
       - "127.0.0.1:3000:3000"
 ```
 
-- **`/data` layout:** `library/<user>/<year>/<month>/<file>` for media, `cache/` for thumbnails (can be
+- **`/data` layout:** `library/<user>/<yyyy>/<mm>/<file>` for media, `cache/` for thumbnails (can be
   deleted and rebuilt), `fotobunker.db` for SQLite.
 - **Backups:** copy `library/` and the database file. Because files never change after upload, `rsync`
   or `restic` only sends new files. A built-in `fotobunker backup-db` command makes a safe copy of the
   database while the server runs.
 - **Updates:** pull the new image; migrations run on start. Breaking changes only on a major version.
-- **Size:** measure RAM use once Wave 1 runs. A Raspberry Pi 5 or the smallest VPS is enough, since the
-  phone does the transcoding.
+- **Size:** a Raspberry Pi 5 or a small VPS with 2 GB of free memory is enough, since the phone does the
+  transcoding. The largest HEIC and AVIF photos need the most memory, see
+  [optimisation.md](optimisation.md#heic-and-avif-photos).
 - **Releases:** GitHub Actions builds the image for amd64 and arm64 on each tag, and the APK is attached
   to the GitHub release. The APK is built without Google Play Services; F-Droid metadata and submission,
   and Google Play, come after version 1.
@@ -274,8 +284,9 @@ Each layer gets tests that run on the Mac and in CI; only the media checks need 
 | End to end | A tus upload, then list, fetch and delete, against the Docker image | Compose UI tests on the emulator: login, upload queue, timeline |
 | On device | Not needed | Instrumented tests on the S24 with sample HDR photos and 4K/60 clips: output size, resolution, bit depth, EXIF kept |
 
-A small set of sample files (one SDR photo, one Ultra HDR photo, one 4K/60 HDR clip, one portrait video)
-lives in the repo with Git LFS, so every check uses the same input.
+A small set of sample files (one SDR photo, one 4K/60 HDR clip, one portrait video) lives in the repo
+with Git LFS, so every check uses the same input. There is no Ultra HDR sample file: the on-device test
+makes one when it runs (see [samples/README.md](../samples/README.md)).
 
 ## Milestones and risks
 

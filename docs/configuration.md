@@ -13,17 +13,17 @@ the port mapping and the proxy.
 | Variable | Required | Default | What it does |
 | --- | --- | --- | --- |
 | `PUBLIC_URL` | Yes | none | The address people and the app use to reach the server, for example `https://photos.example.com`. Must start with `http://` or `https://` and has no username, password, query or fragment. A trailing slash is removed. |
-| `ADMIN_USERNAME` | With `ADMIN_PASSWORD`, on every start | `admin` in the compose files | Name of the first admin. The server lowercases it. Lowercase letters, digits, dots, underscores and hyphens, starting with a letter or digit, at most 64 characters. |
+| `ADMIN_USERNAME` | With `ADMIN_PASSWORD`, on every start | `admin` in the compose files | Name of the first admin. The server lowercases it. Lowercase letters, digits, dots, underscores and hyphens, starting with a letter or digit and not ending in a dot, at most 64 characters. |
 | `ADMIN_PASSWORD` | With `ADMIN_USERNAME`, on every start | none | Password of the first admin. Kept exactly as written, spaces included. The length (12 to 1024 characters) and the refusal of `change-me` are checked on the first start only. |
 | `TRUST_PROXY` | No | not set (nobody is trusted) | Which proxies' `X-Forwarded-For` header to believe. See below. |
 | `DATA_DIR` | No | `/data` | Folder for the library, the cache and the SQLite file. The Docker image sets `/data`. |
-| `DATABASE_URL` | No | `<DATA_DIR>/fotobunker.db` | A `postgres://` URL for PostgreSQL, or the path of the SQLite file. |
+| `DATABASE_URL` | No | `<DATA_DIR>/fotobunker.db` | A `postgres://` or `postgresql://` URL for PostgreSQL, or the path of the SQLite file. |
 | `HOST` | No | `0.0.0.0` | Address the server listens on inside the container. |
 | `PORT` | No | `3000` | Port the server listens on, 1 to 65535. |
 | `UPLOAD_LIMIT_BYTES` | No | `4294967296` (4 GiB) | The largest file one upload may have, in bytes. An upload that declares a larger size is refused with 413 when it is created, before any data is sent. A photo is also limited to 200 MiB, whatever this is set to. |
 | `LOG_LEVEL` | No | `info` | How much the server writes to its log, which you read with `docker compose logs fotobunker`: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. Errors are logged with their message, code and stack. Requests are not logged at any level, and passwords, tokens, request bodies and query values are never part of a log line. A storage or connection error can still show the path of a library file or the host of the database, so look through a log before you share it. |
 | `DATA_PATH` | No | `./data` | Compose only, not read by the server: the host folder mounted at `/data`. |
-| `POSTGRES_PASSWORD` | Postgres compose only | none | Compose only, not read by the server: the password of the `postgres` container, used in `DATABASE_URL`. |
+| `POSTGRES_PASSWORD` | Postgres compose only | none | Compose only, not read by the server: the password of the `postgres` container, used in `DATABASE_URL`. Letters, digits and `-` `_` `.` `~` only, see below. |
 
 ## First admin
 
@@ -67,6 +67,20 @@ SQLite is the default and needs nothing: the file is `fotobunker.db` in the data
 set `DATABASE_URL=postgres://user:password@host:5432/database` (or use `docker-compose.postgres.yml`,
 see [install.md](install.md)). The server runs its database migrations on every start. Switching an
 existing install between SQLite and PostgreSQL is not supported.
+
+**The password in `docker-compose.postgres.yml`.** The compose file puts `POSTGRES_PASSWORD` straight into
+the database address (`postgres://fotobunker:<password>@postgres:5432/fotobunker`), so a character that
+means something in an address breaks the connection: `/`, `@`, `#`, `?` and `:`, and `%`, which starts an
+escape. In `.env`, `$`, quotes, spaces and a `#` after a space also change the value. Use letters, digits
+and `-` `_` `.` `~`. This command makes a 48-character password that works as it is:
+
+```sh
+openssl rand -hex 24
+```
+
+Set it before the first start. The postgres container takes the password only when it creates its volume,
+so changing `.env` later does not change it: change it in the database too (`ALTER USER`), or remove the
+volume if there is nothing in it yet.
 
 The PostgreSQL connection pool has fixed limits, so a database that hangs does not hang the server too:
 
