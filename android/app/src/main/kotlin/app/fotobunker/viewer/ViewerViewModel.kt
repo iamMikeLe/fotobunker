@@ -19,6 +19,12 @@ data class ViewerUiState(
     val deleteFailed: String? = null,
 )
 
+/** Where a video was when the screen was rebuilt, and whether it was playing. */
+data class VideoResume(
+    val positionMillis: Long,
+    val playing: Boolean,
+)
+
 @HiltViewModel
 class ViewerViewModel
     @Inject
@@ -50,12 +56,26 @@ class ViewerViewModel
             viewModelScope.launch {
                 try {
                     gateway.delete(id)
+                    videoResumes.remove(id)
                     mutableState.update { it.copy(deleting = false) }
                     onDeleted(id)
                 } catch (_: IOException) {
                     mutableState.update { it.copy(deleting = false, deleteFailed = id) }
                 }
             }
+        }
+
+        // Kept per video id so each video resumes on its own after a rotation; it holds numbers only, never a player.
+        private val videoResumes = mutableMapOf<String, VideoResume>()
+
+        fun videoResume(id: String): VideoResume? = videoResumes[id]
+
+        /** Remembers where video [id] was, or forgets it when [resume] is null. */
+        fun saveVideoResume(
+            id: String,
+            resume: VideoResume?,
+        ) {
+            if (resume == null) videoResumes.remove(id) else videoResumes[id] = resume
         }
 
         fun dismissDeleteFailure() = mutableState.update { it.copy(deleteFailed = null) }

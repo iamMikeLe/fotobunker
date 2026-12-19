@@ -17,6 +17,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,6 +34,7 @@ import androidx.media3.datasource.DataSource
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import app.fotobunker.R
+import app.fotobunker.library.ErrorState
 import app.fotobunker.library.TimelineItem
 import app.fotobunker.theme.FotobunkerTheme
 import app.fotobunker.theme.ViewerTheme
@@ -47,6 +49,8 @@ fun ViewerScreen(
     state: ViewerUiState,
     imageLoader: ImageLoader,
     dataSourceFactory: DataSource.Factory,
+    videoResume: (String) -> VideoResume?,
+    onVideoResume: (String, VideoResume?) -> Unit,
     onDelete: (String) -> Unit,
     onDismissDeleteFailure: () -> Unit,
     onClose: () -> Unit,
@@ -61,17 +65,28 @@ fun ViewerScreen(
                 .background(colors.background)
                 .semantics { paneTitle = title },
         ) {
-            val startIndex = rememberStartIndex(startId, items, onClose)
-            if (startIndex == null || state.serverAddress == null) {
+            // The photo on screen now, not the one opened first, is what a rebuilt screen (rotation, process death) comes back to.
+            var shownId by rememberSaveable { mutableStateOf(startId) }
+            var shownIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+            val placement = rememberPlacement(shownId, shownIndex, items, onClose)
+            if (placement is Placement.Failed) {
+                ErrorState(items::retry, Modifier.align(Alignment.Center), R.string.viewer_unavailable)
+            } else if (placement !is Placement.Found || state.serverAddress == null) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center), color = colors.accentOnDark)
             } else {
                 ViewerContent(
-                    startIndex,
+                    placement.index,
                     items,
                     state,
                     state.serverAddress,
                     imageLoader,
                     dataSourceFactory,
+                    videoResume,
+                    onVideoResume,
+                    { id, index ->
+                        shownId = id
+                        shownIndex = index
+                    },
                     onDelete,
                     onDismissDeleteFailure,
                     onClose,
@@ -79,24 +94,6 @@ fun ViewerScreen(
             }
         }
     }
-}
-
-/** Where [startId] is in the timeline once it is loaded; asks for more pages while it is not, and closes if it never turns up. */
-@Composable
-private fun rememberStartIndex(
-    startId: String,
-    items: LazyPagingItems<TimelineItem>,
-    onClose: () -> Unit,
-): Int? {
-    var found by remember(startId) { mutableStateOf<Int?>(null) }
-    val index = items.itemSnapshotList.indexOfFirst { it?.id == startId }
-    if (found == null && index >= 0) found = index
-    val ended = items.loadState.append.endOfPaginationReached
-    LaunchedEffect(items.itemCount, found, ended) {
-        if (found != null || items.itemCount == 0) return@LaunchedEffect
-        if (ended) onClose() else items[items.itemCount - 1] // reading the last item makes the list load the next page
-    }
-    return found
 }
 
 @Composable
@@ -107,10 +104,14 @@ private fun ViewerContent(
     serverAddress: String,
     imageLoader: ImageLoader,
     dataSourceFactory: DataSource.Factory,
+    videoResume: (String) -> VideoResume?,
+    onVideoResume: (String, VideoResume?) -> Unit,
+    onShown: (id: String, index: Int) -> Unit,
     onDelete: (String) -> Unit,
     onDismissDeleteFailure: () -> Unit,
     onClose: () -> Unit,
-) {
+) = key(startIndex) {
+    // a different start position builds a new pager, so a stale saved page is not restored over it
     val pagerState = rememberPagerState(initialPage = startIndex) { items.itemCount }
     val scope = rememberCoroutineScope()
     var zoomed by remember { mutableStateOf(false) }
@@ -119,6 +120,7 @@ private fun ViewerContent(
     val snackbar = remember { SnackbarHostState() }
     // The page index can briefly be past the end right after a delete, so read it without throwing.
     val current = items.itemSnapshotList.getOrNull(pagerState.currentPage)
+    LaunchedEffect(current?.id, pagerState.currentPage) { current?.let { onShown(it.id, pagerState.currentPage) } }
     val failedMessage = stringResource(R.string.viewer_delete_failed)
     LaunchedEffect(state.deleteFailed) {
         if (state.deleteFailed != null) {
@@ -145,8 +147,27 @@ private fun ViewerContent(
             ) { page ->
                 val item = items[page]
                 if (item != null) {
-                    ViewerPage(item, serverAddress, imageLoader, dataSourceFactory, pagerState.settledPage == page) { zoomed = it }
+                    ViewerPage(
+                        item,
+                        serverAddress,
+                        imageLoader,
+                        dataSourceFactory,
+                        pagerState.settledPage == page,
+                        videoResume,
+                        onVideoResume,
+                    ) {
+                        zoomed = it
+                    }
                 }
+            }
+            // A page that did not load: the photo on screen stays, with the error and a retry over its bottom edge.
+            if (loadFailed(items.loadState.refresh, items.loadState.append)) {
+                ErrorState(
+                    items::retry,
+                    Modifier.align(Alignment.BottomCenter).background(FotobunkerTheme.colors.scrim),
+                    R.string.viewer_unavailable,
+                    compact = true,
+                )
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
@@ -176,13 +197,23 @@ private fun ViewerPage(
     imageLoader: ImageLoader,
     dataSourceFactory: DataSource.Factory,
     isCurrent: Boolean,
+    videoResume: (String) -> VideoResume?,
+    onVideoResume: (String, VideoResume?) -> Unit,
     onZoomChanged: (Boolean) -> Unit,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val date = viewerInfo(item, ZoneId.systemDefault(), locale).date
     if (item.isVideo) {
         val description = stringResource(R.string.library_item_video, app.fotobunker.library.formatDuration(item.durationMillis ?: 0), date)
-        VideoPage(item, serverAddress, imageLoader, dataSourceFactory, description, isCurrent)
+        VideoPage(
+            item,
+            serverAddress,
+            imageLoader,
+            dataSourceFactory,
+            description,
+            isCurrent,
+            videoResume(item.id),
+        ) { onVideoResume(item.id, it) }
     } else {
         PhotoPage(item, serverAddress, imageLoader, stringResource(R.string.library_item_photo, date), isCurrent, onZoomChanged)
     }
