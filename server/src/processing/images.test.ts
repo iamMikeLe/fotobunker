@@ -46,6 +46,15 @@ describe("limit for pictures that are decoded as a whole", () => {
     await expect(makeDerivatives(deep, pixels * 8 - 1)).rejects.toThrow(/memory/);
   });
 
+  it("refuses a progressive JPEG of 90 MP at full colour resolution by the default limit", async () => {
+    const jpeg = await sharp({
+      create: { width: 9500, height: 9500, channels: 3, background: "#369" },
+    })
+      .jpeg({ progressive: true, chromaSubsampling: "4:4:4" })
+      .toBuffer();
+    await expect(makeDerivatives(jpeg)).rejects.toThrow(/memory/);
+  });
+
   it("does not limit pictures that are decoded row by row", async () => {
     const baseline = await sharp(flat).jpeg().toBuffer();
     const plain = await sharp({ create: { ...flat.create, channels: 4 } })
