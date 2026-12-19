@@ -2,7 +2,6 @@ import { createWriteStream } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { buffer } from "node:stream/consumers";
 import { pipeline } from "node:stream/promises";
 import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
@@ -56,8 +55,8 @@ export async function enqueueMissingMediaJob(
 }
 
 /**
- * The handlers for the queue: one per job type. ffmpeg needs a seekable file: a storage on a local
- * disk gives its path, and any other driver's video is copied below `temporaryDirectory` first.
+ * The handlers for the queue: one per job type. ffmpeg and sharp read a file: a storage on a local
+ * disk gives its path, and any other driver's file is copied below `temporaryDirectory` first.
  * `mediaExists` lets a job for an item that was removed meanwhile finish without leaving cache files.
  */
 export function createMediaHandlers(
@@ -70,11 +69,11 @@ export function createMediaHandlers(
     async (job, signal) => {
       const { mediaId, sourceKey } = readPayload(job);
       if (!(await mediaExists(mediaId))) return;
-      const image =
-        kind === "photo"
-          ? await buffer(await storage.read(sourceKey))
-          : await posterOf(sourceKey, signal);
-      const { thumbnail, preview } = await makeDerivatives(image);
+      const { thumbnail, preview } = await withLocalFile(sourceKey, signal, async (path) =>
+        makeDerivatives(
+          kind === "photo" ? path : await grabPoster(path, temporaryDirectory, signal),
+        ),
+      );
       const keys = cacheKeys(mediaId);
       await storage.write(keys.preview, Readable.from([preview]));
       await storage.write(keys.thumbnail, Readable.from([thumbnail]));
@@ -84,16 +83,18 @@ export function createMediaHandlers(
         await storage.delete(keys.thumbnail);
       }
     };
-  async function posterOf(sourceKey: string, signal: AbortSignal): Promise<Buffer> {
-    if (storage.localPath) {
-      return grabPoster(await storage.localPath(sourceKey), temporaryDirectory, signal);
-    }
+  async function withLocalFile<Result>(
+    sourceKey: string,
+    signal: AbortSignal,
+    use: (path: string) => Promise<Result>,
+  ): Promise<Result> {
+    if (storage.localPath) return use(await storage.localPath(sourceKey));
     await mkdir(temporaryDirectory, { recursive: true });
     const folder = await mkdtemp(join(temporaryDirectory, "copy-"));
     try {
-      const copyPath = join(folder, "video");
+      const copyPath = join(folder, "original");
       await pipeline(await storage.read(sourceKey), createWriteStream(copyPath), { signal });
-      return await grabPoster(copyPath, temporaryDirectory, signal);
+      return await use(copyPath);
     } finally {
       await rm(folder, { recursive: true, force: true });
     }
