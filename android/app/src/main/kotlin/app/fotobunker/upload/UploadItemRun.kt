@@ -11,11 +11,12 @@ import app.fotobunker.session.account
 class UploadItemRun(
     private val sessions: SessionStore,
     private val guard: UploadItemGuard,
-    private val process: suspend (UploadItem) -> ProcessOutcome,
+    private val process: suspend (item: UploadItem, countAttempt: Boolean) -> ProcessOutcome,
 ) {
     /** The outcome, or null when the account is no longer the signed-in one and the item was left alone. */
     suspend fun run(
         account: Account,
         item: UploadItem,
-    ): ProcessOutcome? = guard.hold { if (sessions.current()?.account == account) process(item) else null }
+        countAttempt: Boolean = true,
+    ): ProcessOutcome? = guard.hold { if (sessions.current()?.account == account) process(item, countAttempt) else null }
 }

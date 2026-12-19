@@ -2,6 +2,7 @@ package app.fotobunker.optimise.video
 
 import android.content.Context
 import app.fotobunker.optimise.CurrentPreset
+import app.fotobunker.optimise.OptimisedFiles
 import app.fotobunker.optimise.Optimiser
 import app.fotobunker.optimise.VideoOptimiser
 import dagger.Module
@@ -20,5 +21,5 @@ object VideoOptimiserModule {
     fun provideVideoOptimiser(
         @ApplicationContext context: Context,
         currentPreset: CurrentPreset,
-    ): Optimiser = Media3VideoOptimiser(context, File(context.cacheDir, "optimise")) { currentPreset.get() }
+    ): Optimiser = Media3VideoOptimiser(context, File(context.cacheDir, OptimisedFiles.FOLDER_NAME)) { currentPreset.get() }
 }

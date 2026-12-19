@@ -1,5 +1,6 @@
 package app.fotobunker.upload
 
+import app.fotobunker.optimise.OptimisedFiles
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -9,10 +10,15 @@ import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class UploadAccountDataTest {
+    @get:Rule val folder = TemporaryFolder()
+
     private val dao = FakeUploadDao()
     private val settings = FakeSettings(UploadSettings(autoBackup = true))
     private val guard = UploadItemGuard()
@@ -20,16 +26,19 @@ class UploadAccountDataTest {
     private var cancelled = 0
     private var resumed = 0
     private var presetsForgotten = 0
-    private val accountData =
+    private val directory by lazy { folder.newFolder("optimise") }
+    private val accountData by lazy {
         UploadAccountData(
             dao,
             settings,
             guard,
             queueLock,
+            OptimisedFiles(directory),
             cancelWork = { cancelled++ },
             resumeWork = { resumed++ },
             forgetPresets = { presetsForgotten++ },
         )
+    }
 
     private suspend fun queueOne() {
         dao.insert(
@@ -43,6 +52,17 @@ class UploadAccountDataTest {
             ),
         )
     }
+
+    @Test
+    fun `a new account removes the optimised files of the old account`() =
+        runTest {
+            val leftover = File(directory, "photo-1.webp").apply { writeText("data") }
+            queueOne()
+
+            accountData.clearForNewAccount()
+
+            assertFalse(leftover.exists())
+        }
 
     @Test
     fun `a new account empties the queue and turns camera backup off`() =

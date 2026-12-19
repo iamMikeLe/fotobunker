@@ -37,12 +37,14 @@ class UploadWorker
         private val scheduler: UploadScheduler,
         private val sessions: SessionStore,
         private val guard: UploadItemGuard,
+        private val cleanup: OptimisedFileCleanup,
     ) : CoroutineWorker(context, params) {
         @OptIn(FlowPreview::class)
         override suspend fun doWork(): Result {
             // Signed out: the items stay queued. The worker only serves the account it started for.
             val account = sessions.current()?.account ?: return Result.success()
             queue.requeueInterrupted()
+            cleanup.removeUnused()
             showNotification(0, 0, 0f)
             return coroutineScope {
                 val progressWatcher =
@@ -68,18 +70,20 @@ class UploadWorker
         }
 
         private suspend fun runQueue(account: Account): Result {
-            while (true) {
-                val rules = settings.current()
-                val videosAllowed = !rules.chargingOnlyForVideos || conditions.isCharging()
-                val item = queue.next(videosAllowed) ?: break
-                val outcome =
-                    UploadItemRun(sessions, guard, processor::process).run(account, item)
-                        ?: return Result.success() // another account, or none: this worker's account is gone
-                if (outcome == ProcessOutcome.RetryLater) return Result.retry()
+            val loop =
+                UploadQueueLoop(
+                    queue,
+                    videosAllowed = { !settings.current().chargingOnlyForVideos || conditions.isCharging() },
+                ) { item, countAttempt -> UploadItemRun(sessions, guard, processor::process).run(account, item, countAttempt) }
+            return when (loop.run()) {
+                QueueEnd.AccountGone -> Result.success() // another account, or none: this worker's account is gone
+                QueueEnd.RetryLater -> Result.retry()
+                QueueEnd.Finished -> {
+                    // What is left are videos waiting for the charger: ask for a worker that runs only while charging.
+                    scheduler.schedule()
+                    Result.success()
+                }
             }
-            // What is left are videos waiting for the charger: ask for a worker that runs only while charging.
-            scheduler.schedule()
-            return Result.success()
         }
 
         private suspend fun showNotification(
