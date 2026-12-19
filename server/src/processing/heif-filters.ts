@@ -10,8 +10,18 @@ export interface GridLayout {
   tiles: { index: number; x: number; y: number }[];
 }
 
+/** The HDR colours ffprobe reads from the picture data, named as ffmpeg's `setparams` names them. */
+export interface HdrColours {
+  transfer: string;
+  primaries: string | undefined;
+  matrix: string | undefined;
+  range: string | undefined;
+}
+
 export interface FilterGraph {
   graph: string;
+  /** True when the colours were tone mapped to SDR: a profile of the file no longer describes them. */
+  toneMapped: boolean;
   /** The size the picture has at the end, before shrinking. */
   width: number;
   height: number;
@@ -19,7 +29,7 @@ export interface FilterGraph {
 
 interface FilterOptions {
   longSide: number;
-  hdr: boolean;
+  hdr: HdrColours | undefined;
   colour: Colour;
 }
 
@@ -77,15 +87,21 @@ export function heifFilterChain(
     ? { transforms: steps, width: layout.width, height: layout.height }
     : withoutLeadingCrops(steps, layout);
   const shrink = `scale='min(${String(options.longSide)},iw)':'min(${String(options.longSide)},ih)':force_original_aspect_ratio=decrease:flags=lanczos`;
+  const colours = colourFilters(options);
   const hasCrop = transforms.some((transform) => transform.kind === "crop");
   const oriented = orientation(transforms, startWidth, startHeight);
   const filters = [
     stack,
     ...(layout.isGrid ? [cropFilter(layout.width, layout.height, 0, 0)] : []),
     ...(hasCrop ? [...oriented.filters, shrink] : [shrink, ...oriented.filters]),
-    ...colourFilters(options),
+    ...colours.filters,
   ];
-  return { graph: `${filters.join(",")}[picture]`, width: oriented.width, height: oriented.height };
+  return {
+    graph: `${filters.join(",")}[picture]`,
+    toneMapped: colours.toneMapped,
+    width: oriented.width,
+    height: oriented.height,
+  };
 }
 
 /** The crops at the start are done by ffmpeg; one after a turn or mirror could not be told apart, so it fails. */
@@ -109,9 +125,21 @@ function withoutLeadingCrops(steps: Transform[], layout: GridLayout) {
  * frames are tagged from it first), and wide gamut colours named by `nclx` are converted to sRGB. A profile the
  * file carries is attached to the picture afterwards instead and decides.
  */
-function colourFilters({ hdr, colour }: FilterOptions): string[] {
+function colourFilters({ hdr, colour }: FilterOptions): { filters: string[]; toneMapped: boolean } {
   const nclx = colour.nclx;
-  if (!nclx) return hdr ? [toneMapFilter] : [];
+  const toneMapped = (filters: string[]) => ({ filters, toneMapped: true });
+  if (!nclx) {
+    if (!hdr) return { filters: [], toneMapped: false };
+    // A grid's frames carry no colour tags: give them what ffprobe read from the picture data
+    const tags = [
+      `color_primaries=${hdr.primaries ?? "bt2020"}`,
+      `color_trc=${hdr.transfer}`,
+      // HDR that doesn't name its matrix is BT.2020 non-constant luminance, limited range
+      `colorspace=${hdr.matrix ?? "bt2020nc"}`,
+      `range=${hdr.range ?? "tv"}`,
+    ].filter((tag) => typeof tag === "string");
+    return toneMapped([evenSize, `setparams=${tags.join(":")}`, toneMapFilter]);
+  }
   const primaries = primaryNames.get(nclx.primaries);
   const transfer = transferNames.get(nclx.transfer);
   const matrix = matrixNames.get(nclx.matrix);
@@ -124,14 +152,17 @@ function colourFilters({ hdr, colour }: FilterOptions): string[] {
       matrix && `colorspace=${matrix}`,
       `range=${range}`,
     ].filter((tag) => typeof tag === "string");
-    return [evenSize, `setparams=${tags.join(":")}`, toneMapFilter];
+    return toneMapped([evenSize, `setparams=${tags.join(":")}`, toneMapFilter]);
   }
-  if (colour.profile || !wideGamut.has(nclx.primaries)) return [];
+  if (colour.profile || !wideGamut.has(nclx.primaries)) return { filters: [], toneMapped: false };
   if (!primaries || !transfer || !matrix) throw new Error("The colours are not supported");
-  return [
-    evenSize,
-    `colorspace=ispace=${matrix}:iprimaries=${primaries}:itrc=${transfer}:irange=${range}:space=bt709:primaries=bt709:trc=srgb:range=pc`,
-  ];
+  return {
+    toneMapped: false,
+    filters: [
+      evenSize,
+      `colorspace=ispace=${matrix}:iprimaries=${primaries}:itrc=${transfer}:irange=${range}:space=bt709:primaries=bt709:trc=srgb:range=pc`,
+    ],
+  };
 }
 
 /**

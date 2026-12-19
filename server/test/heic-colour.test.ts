@@ -1,7 +1,7 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { makeDerivatives } from "../src/processing/images.js";
-import { box, buildHeif, ispe, type Item } from "./helpers/heif-builder.js";
+import { box, buildHeif, gridData, ispe, type Item } from "./helpers/heif-builder.js";
 import { cornerPixels, derive, readFixture, tile, useDataDirectory } from "./helpers/heic.js";
 
 useDataDirectory();
@@ -77,6 +77,75 @@ describe("HEIC and AVIF colours", { timeout: 60_000 }, () => {
     expectClose(await cornerPixels(bare.preview), namedPixels, 3);
     // Tone mapped: the red of the picture is red, not the near black a PQ signal read as SDR gives
     expect(namedPixels[0]?.[0]).toBeGreaterThan(120);
+  });
+
+  /** Two 256 px HDR tiles side by side, as a grid; `named` is the colour box of the grid, if any. */
+  function hdrGrid(kind: "pq" | "hlg", named?: Buffer) {
+    const made = tile(`hdr-${kind}`);
+    const tiles: Item[] = [1, 2].map((id) => ({
+      id,
+      type: "hvc1",
+      data: made.data,
+      props: [ispe(256, 256), made.hvcC],
+      hidden: true,
+      refs: undefined,
+    }));
+    const grid: Item = {
+      id: 10,
+      type: "grid",
+      data: gridData(1, 2, 512, 256),
+      props: [ispe(512, 256), ...(named ? [named] : [])],
+      refs: { dimg: [1, 2] },
+    };
+    return buildHeif({ items: [...tiles, grid], primary: 10 });
+  }
+
+  /** The single picture of the same tile, which names its HDR in the picture data only. */
+  function hdrSingle(kind: "pq" | "hlg", extra: Buffer[] = []) {
+    const made = tile(`hdr-${kind}`);
+    const items: Item[] = [
+      { id: 1, type: "hvc1", data: made.data, props: [ispe(256, 256), made.hvcC, ...extra] },
+    ];
+    return buildHeif({ items, primary: 1 });
+  }
+
+  const nclx = (primaries: number, transfer: number, matrix: number) =>
+    box(
+      "colr",
+      Buffer.from("nclx"),
+      Buffer.from([primaries >> 8, primaries & 255, transfer >> 8, transfer & 255]),
+      Buffer.from([matrix >> 8, matrix & 255, 0]),
+    );
+
+  it.each(["pq", "hlg"] as const)(
+    "tone maps a 10-bit %s grid whose HDR is named only in the picture data",
+    async (kind) => {
+      const single = await cornerPixels((await derive(hdrSingle(kind))).preview);
+      const grid = await cornerPixels((await derive(hdrGrid(kind), "grid.heic")).preview);
+      expect(single[0]?.[2]).toBeGreaterThan(60);
+      expectClose([grid[0] ?? [0, 0, 0]], [single[0] ?? [0, 0, 0]], 3);
+    },
+  );
+
+  it("tone maps a 10-bit HLG grid named by an nclx box", async () => {
+    const single = await cornerPixels((await derive(hdrSingle("hlg"))).preview);
+    const grid = await derive(hdrGrid("hlg", nclx(9, 18, 9)), "grid.heic");
+    expectClose([(await cornerPixels(grid.preview))[0] ?? [0, 0, 0]], [single[0] ?? [0, 0, 0]], 3);
+  });
+
+  it("leaves an ICC profile off a picture that was tone mapped", async () => {
+    const { icc } = await sharp({
+      create: { width: 8, height: 8, channels: 3, background: "#000" },
+    })
+      .withIccProfile("p3")
+      .png()
+      .toBuffer()
+      .then((png) => sharp(png).metadata());
+    const profile = box("colr", Buffer.from("prof"), icc ?? Buffer.alloc(0));
+    const plain = await cornerPixels((await derive(hdrSingle("pq"))).preview);
+    const tagged = await derive(hdrSingle("pq", [profile]), "tagged.heic");
+    expect(icc?.length).toBeGreaterThan(128);
+    expectClose([(await cornerPixels(tagged.preview))[0] ?? [0, 0, 0]], [plain[0] ?? [0, 0, 0]], 2);
   });
 
   const brokenProfile = (size: number, damaged: boolean) => {

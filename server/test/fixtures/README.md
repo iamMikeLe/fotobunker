@@ -32,3 +32,7 @@ orientations, an HDR transfer function and damaged files.
 - `tiles/`: single pictures of 256 x 256 (and one 128 x 256 and one 512 x 512) of one colour, made with `sips` as
   above. `test/helpers/heif-builder.ts` builds HEIF files from their picture data and decoder settings, with the
   items, references, properties and sizes a test needs (shuffled tiles, overlays, tiles too large, crops).
+- `tiles/hdr-pq-256x256.heic` and `tiles/hdr-hlg-256x256.heic`: one 10-bit HEVC picture of one colour whose
+  PQ or HLG transfer function is named only in the picture data (VUI), made with ffmpeg and libx265
+  (`-x265-params colorprim=9:transfer=16:colormatrix=9:range=limited`, `transfer=18` for HLG) and put in a
+  HEIF file with `test/helpers/heif-builder.ts`. The tests build grids and single pictures from them.
