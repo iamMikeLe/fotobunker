@@ -1,5 +1,7 @@
 package app.fotobunker.upload
 
+import app.fotobunker.session.SessionStore
+import app.fotobunker.session.account
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -14,6 +16,8 @@ data class QueuedCandidate(
 class UploadQueue(
     private val dao: UploadDao,
     private val media: MediaAccess,
+    private val sessions: SessionStore,
+    private val queueLock: UploadQueueLock,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     val items: Flow<List<UploadItem>> = dao.observeVisible(VISIBLE_FINISHED)
@@ -21,7 +25,12 @@ class UploadQueue(
     val totalCount: Flow<Int> = dao.observeTotalCount()
 
     /** Queues picked files; ones that cannot be read are skipped. Returns how many were new. */
-    suspend fun enqueue(uris: List<String>): Int = enqueueDescribed(describePicked(uris))
+    suspend fun enqueue(uris: List<String>): Int {
+        val account = sessions.current()?.account ?: return 0
+        val candidates = describePicked(uris)
+        // The files are read without the lock (slow); they are queued only if the account is still the one they were picked for.
+        return queueLock.hold { if (sessions.current()?.account == account) enqueueDescribed(candidates) else 0 }
+    }
 
     // Looking up the original queries the media library and reads file blocks, so it stays off the main thread.
     private suspend fun describePicked(uris: List<String>): List<QueuedCandidate> =

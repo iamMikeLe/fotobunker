@@ -57,6 +57,10 @@ class FakeUploadDao : UploadDao {
         state.value = items.filterNot { it.status.isFinished }
     }
 
+    override suspend fun deleteAll() {
+        state.value = emptyList()
+    }
+
     override fun observeFreeable(): Flow<FreeableTotals> =
         state.map { list ->
             val freeable = list.filter { it.isFreeable() }

@@ -45,7 +45,14 @@ class SignInViewModel
             mutableState.update { it.copy(isSigningIn = true, failure = null) }
             viewModelScope.launch {
                 val result = repository.signIn(form.serverAddress, form.username.trim(), form.password)
-                mutableState.update { it.copy(isSigningIn = false, failure = result as? SignInResult.Failure) }
+                mutableState.update {
+                    // The password is not kept once it has been used; the server and username stay.
+                    it.copy(
+                        isSigningIn = false,
+                        failure = result as? SignInResult.Failure,
+                        password = if (result is SignInResult.Success) "" else it.password,
+                    )
+                }
             }
         }
     }

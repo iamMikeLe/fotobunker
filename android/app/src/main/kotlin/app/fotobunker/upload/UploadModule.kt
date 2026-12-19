@@ -3,9 +3,11 @@ package app.fotobunker.upload
 import android.content.Context
 import androidx.work.WorkManager
 import app.fotobunker.api.ApiClientFactory
+import app.fotobunker.optimise.CurrentPreset
 import app.fotobunker.optimise.Optimiser
 import app.fotobunker.optimise.PhotoOptimiser
 import app.fotobunker.optimise.VideoOptimiser
+import app.fotobunker.session.AccountData
 import app.fotobunker.session.AuthenticatedApi
 import app.fotobunker.session.SessionStore
 import dagger.Module
@@ -49,7 +51,9 @@ object UploadModule {
     fun provideQueue(
         dao: UploadDao,
         media: MediaAccess,
-    ): UploadQueue = UploadQueue(dao, media)
+        sessions: SessionStore,
+        queueLock: UploadQueueLock,
+    ): UploadQueue = UploadQueue(dao, media, sessions, queueLock)
 
     @Provides
     @Singleton
@@ -58,6 +62,34 @@ object UploadModule {
         dao: UploadDao,
         settings: UploadSettingsStore,
     ): UploadScheduler = UploadScheduler(WorkManager.getInstance(context), dao, settings)
+
+    @Provides
+    @Singleton
+    fun provideItemGuard(): UploadItemGuard = UploadItemGuard()
+
+    @Provides
+    @Singleton
+    fun provideQueueLock(): UploadQueueLock = UploadQueueLock()
+
+    @Provides
+    @Singleton
+    fun provideAccountData(
+        dao: UploadDao,
+        settings: UploadSettingsStore,
+        guard: UploadItemGuard,
+        queueLock: UploadQueueLock,
+        scheduler: UploadScheduler,
+        currentPreset: CurrentPreset,
+    ): AccountData =
+        UploadAccountData(
+            dao,
+            settings,
+            guard,
+            queueLock,
+            cancelWork = scheduler::cancelAll,
+            resumeWork = scheduler::resume,
+            forgetPresets = currentPreset::reset,
+        )
 
     @Provides
     @Singleton

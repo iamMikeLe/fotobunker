@@ -30,13 +30,33 @@ class SessionRefresher(
     private val lock = Any()
 
     /**
-     * Returns the session to retry with after a call using [failedToken] got 401, or null when there is
-     * none. A refusal from the server (400 to 403) signs out; a network failure throws, and the session
+     * Forgets the stored session, but only when it is still [account]'s: a newer sign-in stays. With a
+     * [failedToken] it must also still hold that token, so a session that already has newer tokens stays too.
+     */
+    fun signOutIfCurrent(
+        account: Account,
+        failedToken: String? = null,
+    ) {
+        synchronized(lock) {
+            val session = runBlocking { store.current() } ?: return
+            if (!session.account.sharesOriginAndUserWith(account)) return
+            if (failedToken != null && session.accessToken != failedToken) return
+            runBlocking { store.replaceIfCurrent(session, null) }
+        }
+    }
+
+    /**
+     * Returns the session to retry with after a call made for [account] using [failedToken] got 401, or null
+     * when there is none, which includes a stored session of another account. A refusal from the server (400 to 403) signs out; a network failure throws, and the session
      * stays; so does a server error or an answer that is not a Fotobunker one.
      */
-    fun refreshAfterFailure(failedToken: String): Session? =
+    fun refreshAfterFailure(
+        failedToken: String,
+        account: Account,
+    ): Session? =
         synchronized(lock) {
             val session = runBlocking { store.current() } ?: return null
+            if (!session.account.sharesOriginAndUserWith(account)) return null
             if (session.accessToken != failedToken) return session
             val request =
                 Request
@@ -54,7 +74,7 @@ class SessionRefresher(
                     ).build()
             client.newCall(request).execute().use { reply ->
                 if (reply.code in REFUSED_CODES) {
-                    runBlocking { store.clear() }
+                    runBlocking { store.replaceIfCurrent(session, null) }
                     return null
                 }
                 if (!reply.isSuccessful) return null
@@ -66,23 +86,21 @@ class SessionRefresher(
                     }
                 val renewed = Session(session.serverUrl, tokens.accessToken, tokens.refreshToken, tokens.userId, tokens.role)
                 try {
-                    runBlocking { store.save(renewed) }
+                    // Someone signed out or in while the server answered: their session stays as it is.
+                    if (!runBlocking { store.replaceIfCurrent(session, renewed) }) return null
                 } catch (error: IOException) {
-                    return abandon()
+                    return abandon(session)
                 } catch (error: GeneralSecurityException) {
-                    return abandon()
+                    return abandon(session)
                 } catch (error: ProviderException) {
-                    return abandon()
+                    return abandon(session)
                 }
                 renewed
             }
         }
 
     // The new tokens could not be stored and the old refresh token is spent, so the session is over.
-    private fun abandon(): Session? {
-        runBlocking { store.clear() }
-        return null
-    }
+    private fun abandon(session: Session): Session? = null.also { signOutIfCurrent(session.account) }
 
     private companion object {
         val JSON = "application/json".toMediaType()

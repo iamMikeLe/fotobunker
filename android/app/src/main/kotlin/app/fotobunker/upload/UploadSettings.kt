@@ -42,6 +42,9 @@ interface UploadSettingsStore {
     suspend fun backupVersion(): String?
 
     suspend fun setBackupVersion(version: String)
+
+    /** Turns camera backup off and forgets the bookmarks, so a later backup starts from the camera folder's start. */
+    suspend fun resetBackup()
 }
 
 private val Context.uploadSettingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "upload_settings")
@@ -80,6 +83,15 @@ class DataStoreUploadSettings(
         id: Long,
     ) {
         dataStore.edit { it[longPreferencesKey("backup_watermark_$collection")] = id }
+    }
+
+    // One edit, so a crash cannot leave backup off with old bookmarks, or the reverse.
+    override suspend fun resetBackup() {
+        dataStore.edit {
+            it[AUTO_BACKUP] = false
+            it.remove(longPreferencesKey("backup_watermark_images"))
+            it.remove(longPreferencesKey("backup_watermark_video"))
+        }
     }
 
     override suspend fun backupVersion(): String? = dataStore.data.first()[BACKUP_VERSION]

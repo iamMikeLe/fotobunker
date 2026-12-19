@@ -19,4 +19,13 @@ class InMemorySessionStore(
     override suspend fun clear() {
         state.value = null
     }
+
+    override suspend fun replaceIfCurrent(
+        expected: Session,
+        new: Session?,
+    ): Boolean {
+        if (state.value != expected) return false
+        state.value = new
+        return true
+    }
 }

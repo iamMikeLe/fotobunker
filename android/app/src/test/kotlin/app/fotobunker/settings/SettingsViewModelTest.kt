@@ -56,6 +56,8 @@ class SettingsViewModelTest {
             id: Long,
         ) = Unit
 
+        override suspend fun resetBackup() = Unit
+
         override suspend fun backupVersion(): String? = null
 
         override suspend fun setBackupVersion(version: String) = Unit
@@ -84,6 +86,11 @@ class SettingsViewModelTest {
         override suspend fun cachedCatalog(): PresetCatalog? = remembered
 
         override suspend fun cacheCatalog(catalog: PresetCatalog) = Unit
+
+        override suspend fun clear() {
+            selected = null
+            remembered = null
+        }
     }
 
     private class FakeServer : SettingsServer {

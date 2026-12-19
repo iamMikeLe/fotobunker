@@ -18,6 +18,23 @@ class CurrentPresetTest {
     private fun currentPreset() = CurrentPreset(store, { PresetCatalog(remote(), serverDefault) }, { clock })
 
     @Test
+    fun `resetting forgets the choice, the remembered list and the copy in memory`() =
+        runTest {
+            store.selected = "space_saver"
+            val current = currentPreset()
+            current.get()
+            serverDefault = "high_quality"
+            store.selected = "space_saver"
+
+            current.reset()
+
+            assertEquals(null, store.selected)
+            assertEquals(null, store.cachedList)
+            // The next read asks the server again instead of using the copy kept for a few minutes.
+            assertEquals("high_quality", current.get().name)
+        }
+
+    @Test
     fun `uses the server's values for the selected preset and keeps the list for later`() =
         runTest {
             store.selected = "space_saver"
@@ -150,5 +167,10 @@ private class FakePresetStore : PresetStore {
 
     override suspend fun cacheCatalog(catalog: PresetCatalog) {
         cachedList = catalog
+    }
+
+    override suspend fun clear() {
+        selected = null
+        cachedList = null
     }
 }

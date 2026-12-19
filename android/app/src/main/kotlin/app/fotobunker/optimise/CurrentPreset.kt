@@ -20,6 +20,9 @@ interface PresetStore {
     suspend fun cachedCatalog(): PresetCatalog?
 
     suspend fun cacheCatalog(catalog: PresetCatalog)
+
+    /** Forgets the choice and the remembered list. */
+    suspend fun clear()
 }
 
 /**
@@ -34,6 +37,14 @@ class CurrentPreset(
 ) {
     private val lock = Mutex()
     private var snapshot: Snapshot? = null
+
+    /** Forgets the choice, the remembered list and the copy in memory; the next [get] asks the server. */
+    suspend fun reset() {
+        lock.withLock {
+            snapshot = null
+            store.clear()
+        }
+    }
 
     suspend fun get(): OptimisePreset {
         val catalog = fetchOrRemembered()
