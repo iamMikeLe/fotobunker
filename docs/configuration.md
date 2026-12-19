@@ -20,7 +20,7 @@ the port mapping and the proxy.
 | `DATABASE_URL` | No | `<DATA_DIR>/fotobunker.db` | A `postgres://` URL for PostgreSQL, or the path of the SQLite file. |
 | `HOST` | No | `0.0.0.0` | Address the server listens on inside the container. |
 | `PORT` | No | `3000` | Port the server listens on, 1 to 65535. |
-| `UPLOAD_LIMIT_BYTES` | No | `4294967296` (4 GiB) | The largest file one upload may have, in bytes. An upload that declares a larger size is refused with 413 when it is created, before any data is sent. A photo is also limited to 128 MiB, whatever this is set to. |
+| `UPLOAD_LIMIT_BYTES` | No | `4294967296` (4 GiB) | The largest file one upload may have, in bytes. An upload that declares a larger size is refused with 413 when it is created, before any data is sent. A photo is also limited to 200 MiB, whatever this is set to. |
 | `DATA_PATH` | No | `./data` | Compose only, not read by the server: the host folder mounted at `/data`. |
 | `POSTGRES_PASSWORD` | Postgres compose only | none | Compose only, not read by the server: the password of the `postgres` container, used in `DATABASE_URL`. |
 

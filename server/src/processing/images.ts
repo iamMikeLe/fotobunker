@@ -5,14 +5,26 @@ const previewLongSide = 2048;
 
 const quality = 80;
 
+// Only JPEG, PNG and WebP are decoded (photos, and the poster frames ffmpeg writes as PNG).
+sharp.block({ operation: ["VipsForeignLoad"] });
+sharp.unblock({
+  operation: [
+    "VipsForeignLoadJpegFile",
+    "VipsForeignLoadJpegBuffer",
+    "VipsForeignLoadPngFile",
+    "VipsForeignLoadPngBuffer",
+    "VipsForeignLoadWebpFile",
+    "VipsForeignLoadWebpBuffer",
+  ],
+});
+
 /** 268 MP, enough for a 200 MP phone photo; sharp refuses an image that claims more pixels. */
 const maxInputPixels = 268_402_689;
 
 /**
- * Makes the thumbnail and the screen-size preview of an image (WebP, long side at most 400 and
+ * Makes the thumbnail and the screen-size preview of a JPEG, PNG or WebP image (WebP, long side at most 400 and
  * 2048 px, never enlarged). EXIF orientation is applied to the pixels, and the metadata is dropped.
- * `input` is the image bytes or the path of a file, which is read as a stream and never held whole in
- * memory. The thumbnail is cut from the preview, which is cheaper than decoding a large original twice.
+ * `input` is the image bytes or the path of a file; a file is read from disk. The thumbnail is cut from the preview, which is cheaper than decoding a large original twice.
  */
 export async function makeDerivatives(
   input: Buffer | string,
