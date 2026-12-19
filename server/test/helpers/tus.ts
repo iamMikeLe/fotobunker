@@ -39,6 +39,8 @@ export async function startPhotoUpload(app: App, authorization: string, bytes: B
   const location = new URL(String(created.headers["location"])).pathname;
   return {
     bytes,
+    /** The upload's id, which names its files in the `uploads/` folder. */
+    id: location.split("/").pop() ?? "",
     /** `body` replaces the bytes, for example with a stream that sends them later. */
     finish: (body: Buffer | Readable = bytes) =>
       app.inject({

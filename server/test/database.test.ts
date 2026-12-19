@@ -152,6 +152,26 @@ if (postgresUrl) {
     return { database: openDatabase(created.url), cleanup: created.drop };
   });
 
+  describe("Postgres timeouts", () => {
+    it("limits how long a connection and a statement may take, but not the migrations", async () => {
+      const created = await createPostgresDatabase(postgresUrl);
+      const database = openDatabase(created.url);
+      try {
+        if (database.dialect !== "postgres") throw new Error("expected a Postgres database");
+        const shown = await database.db.execute(sql`show statement_timeout`);
+        expect(shown.rows[0]?.["statement_timeout"]).toBe("1min");
+        expect(database.pool.options.connectionTimeoutMillis).toBe(10_000);
+        // A slow migration must not be cut off: the setting is lifted for them only.
+        await migrateDatabase(database);
+        const after = await database.db.execute(sql`show statement_timeout`);
+        expect(after.rows[0]?.["statement_timeout"]).toBe("1min");
+      } finally {
+        await database.close();
+        await created.drop();
+      }
+    });
+  });
+
   describe("Postgres connection loss", () => {
     it("reports a dropped idle connection and keeps serving queries", async () => {
       const created = await createPostgresDatabase(postgresUrl);
