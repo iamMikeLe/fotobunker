@@ -7,7 +7,7 @@ import { Value } from "typebox/value";
 import { detectFileType, fileTypeHeaderBytes } from "../uploads/file-type.js";
 import { heifFilterChain } from "./heif-filters.js";
 import { readHeifLayout } from "./heif-layout.js";
-import { Probe, pictureOfItem } from "./heif-picture.js";
+import { Probe, pictureOfItem, type Picture } from "./heif-picture.js";
 import { previewLongSide } from "./images.js";
 import { attachProfile } from "./png-profile.js";
 
@@ -63,7 +63,9 @@ export async function decodeHeif(
         ...["-max_pixels", String(codedPixels(picture.frameWidth, picture.frameHeight))],
         // -display_rotation 0 drops the rotation and mirror ffmpeg would apply to a single picture itself:
         // the file's own are applied once, by the filter graph.
-        ...["-protocol_whitelist", "file", "-display_rotation", "0", "-f", "mov", "-i", path],
+        ...["-protocol_whitelist", "file", "-display_rotation", "0", "-f", "mov"],
+        ...inputFilters(picture),
+        ...["-i", path],
         ...["-filter_complex", filters.graph],
         ...["-map", "[picture]", "-frames:v", "1", "-update", "1", outputPath],
       ],
@@ -71,10 +73,24 @@ export async function decodeHeif(
     );
     const png = await readFile(outputPath);
     assertSize(png, filters.width, filters.height);
-    return await withProfile(png, layout.colour.profile);
+    return await withProfile(png, filters.toneMapped ? undefined : layout.colour.profile);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }
+}
+
+/**
+ * Only the parameter sets in the file's header (checked against the size limit) are used for HEVC: those a
+ * tile carries in its own data are dropped, as a decoder sets up its buffers from them before the limit
+ * on the frame is checked. An AV1 decoder checks the limit first.
+ */
+function inputFilters(picture: Picture): string[] {
+  if (picture.codec !== "hevc") return [];
+  // Only the streams of the tiles: another stream of the file (a video, say) is not HEVC
+  return picture.layout.tiles.flatMap((tile) => [
+    `-bsf:${String(tile.index)}`,
+    "filter_units=remove_types=32-34",
+  ]);
 }
 
 async function probe(path: string, signal: AbortSignal) {
@@ -82,7 +98,10 @@ async function probe(path: string, signal: AbortSignal) {
     "ffprobe",
     [
       ...["-v", "error", "-protocol_whitelist", "file", "-f", "mov"],
-      ...["-show_entries", "stream=index,id,width,height,color_transfer:stream_group=id,type"],
+      ...[
+        "-show_entries",
+        "stream=index,id,width,height,codec_name,color_transfer,color_primaries,color_space,color_range:stream_group=id,type",
+      ],
       ...["-show_entries", "stream_group_components", "-of", "json", path],
     ],
     { signal, timeout: ffprobeTimeoutMs, killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024 },

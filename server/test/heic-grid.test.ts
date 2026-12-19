@@ -16,6 +16,7 @@ import {
 } from "./helpers/heif-builder.js";
 import {
   cornerColours,
+  cornerPixels,
   derive,
   tile,
   upright,
@@ -290,6 +291,23 @@ describe("the layout of a HEIC grid", { timeout: 60_000 }, () => {
     await expect(
       derive(buildHeif({ items: [...items, gridItem(10, [1, 2, 3, 4])], primary: 10 })),
     ).rejects.toThrow();
+  });
+
+  it("uses the decoder settings of the file's header, not settings repeated inside the picture data", async () => {
+    const big = tile("red", "512x512");
+    const small = tile("red");
+    // The data starts with settings for a 512 px picture, then holds a 256 px one
+    const items: Item[] = [
+      {
+        id: 1,
+        type: "hvc1",
+        data: Buffer.concat([parameterSets(big.hvcC), small.data]),
+        props: [ispe(256, 256), small.hvcC],
+      },
+    ];
+    const { preview } = await derive(buildHeif({ items, primary: 1 }));
+    const [corner] = await cornerPixels(preview);
+    expect(corner?.[0]).toBeGreaterThan(150);
   });
 
   it("fails a file whose meta box is larger than the limit", async () => {
