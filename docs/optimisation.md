@@ -51,6 +51,8 @@ or a small VPS is enough for videos and ordinary photos; HEIC and AVIF photos ne
 and a poster frame for each video with `ffmpeg`; these sit in `cache/`. The server makes them again whenever one is missing, so `cache/` can be left out of
 backups.
 
+The server reads JPEG, PNG and WebP photos of up to 268 million pixels. Two kinds have a lower limit, because they can't be read row by row: a progressive JPEG up to about 179 MP (89 MP with full-resolution colour, 4:4:4), and an interlaced PNG up to 179 MP at 8 bits per channel without alpha, 134 MP with alpha, 89 MP at 16 bits, and 67 MP at 16 bits with alpha. A bigger one fails and the library shows "No preview"; the original stays stored.
+
 ### HEIC and AVIF photos
 
 A photo that is uploaded unchanged can be a HEIC or an AVIF (a motion photo, or one that would not get
