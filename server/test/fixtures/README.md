@@ -21,3 +21,14 @@ orientations, an HDR transfer function and damaged files.
 
 `quadrants.avif` (302 x 202) is made from the same kind of picture with ffmpeg:
 `ffmpeg -i quadrants-302x202.png -c:v libaom-av1 -crf 40 -cpu-used 8 -frames:v 1 quadrants.avif`.
+
+## More files
+
+- `p3-grid.heic` (1101 x 517, a grid) and `p3-single.avif` (300 x 200): four flat colours, stored as Display P3
+  numbers with the Display P3 profile. Made by giving a picture of the colours (230, 120, 60), (60, 180, 90),
+  (50, 90, 200) and (200, 180, 40) to `sharp` with `.withIccProfile("p3")`, then `sips -s format heic` for the
+  grid and `sharp`'s `.avif()` for the single picture. The tests read them back as those four sRGB colours.
+- `hdr-pq.avif` (1400 x 1000, 10 bit): a PQ (HDR10) picture made with ffmpeg and libaom from a test pattern.
+- `tiles/`: single pictures of 256 x 256 (and one 128 x 256 and one 512 x 512) of one colour, made with `sips` as
+  above. `test/helpers/heif-builder.ts` builds HEIF files from their picture data and decoder settings, with the
+  items, references, properties and sizes a test needs (shuffled tiles, overlays, tiles too large, crops).

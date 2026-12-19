@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { afterEach, describe, expect, it } from "vitest";
+import { makeDerivatives } from "../src/processing/images.js";
 import { createJobQueue } from "../src/processing/queue.js";
 import {
   createMediaHandlers,
@@ -230,6 +231,15 @@ describe("media jobs", { timeout: 60_000 }, () => {
     await expect(runPhotoJob(handlers, "odd", "library/alice/odd.heic")).rejects.toThrow();
     await expect(runPhotoJob(handlers, "ok", "library/alice/ok.jpg")).resolves.toBeUndefined();
     expect(await storage.stat("cache/odd/thumb.webp")).toBeUndefined();
+  });
+
+  it("does not let sharp decode a whole AVIF itself: only ffmpeg reads these formats", async () => {
+    const avif = await sharp({
+      create: { width: 16, height: 16, channels: 3, background: "#336699" },
+    })
+      .avif()
+      .toBuffer();
+    await expect(makeDerivatives(avif)).rejects.toThrow();
   });
 
   it("refuses an image with more pixels than the limit", async () => {

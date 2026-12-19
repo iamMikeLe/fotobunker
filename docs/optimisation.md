@@ -53,18 +53,25 @@ backups.
 ### HEIC and AVIF photos
 
 A photo that is uploaded unchanged can be a HEIC or an AVIF (a motion photo, or one that would not get
-smaller). `sharp` can't decode these, so the server asks `ffmpeg` (version 8, the one in the Docker image) for
-the picture and gives it to `sharp` like any other photo, so the thumbnail and preview match the other formats.
-The stored file is never changed.
+smaller). `sharp` is not allowed to decode these, so the server asks `ffmpeg` (version 8, the one in the Docker
+image) for the picture and gives it to `sharp` like any other photo, so the thumbnail and preview match the
+other formats. The stored file is never changed.
 
-- A photo stored as a grid of tiles, as phones do, is put together whole. The rotation and mirroring in the
-  file (`irot`, `imir`) and a crop (`clap`) are applied once; the EXIF orientation is not used for these formats.
-- HDR (PQ or HLG) is tone mapped to SDR, as for video posters.
-- The job is bounded like the others: at most 268 million pixels (checked before decoding), 2 minutes, one job
-  at a time. `ffmpeg` shrinks the picture to the preview size before the server reads it, and the temporary file is
-  removed in every case.
-- When the tiles, the orientation or the crop can't be established, or the file is damaged, the job fails and the
-  library shows "No preview" rather than a wrong picture.
+- A photo stored as a grid of tiles, as phones do, is put together whole, each tile in the place the file gives
+  it. The rotation, mirroring and crop in the file (`irot`, `imir`, `clap`) are applied once, in the file's
+  order; the EXIF orientation is not used for these formats.
+- The colour profile of the file is attached, so Display P3 photos get the right colours. When a file only
+  names its colours (an `nclx` box), wide gamut ones are converted to sRGB. HDR (PQ or HLG) is tone mapped to
+  SDR, as for video posters. A profile that is not valid is ignored; the picture is still made.
+- The job is bounded like the others: 120 million pixels at most (the picture, and all its tiles added up),
+  checked on what the file states and on what ffmpeg decodes, 2 minutes, one job at a time, one decoder thread
+  per tile. `ffmpeg` shrinks the picture to the preview size before the server reads it, and the temporary
+  file is removed in every case.
+- Memory is the cost of decoding all tiles at once: measured with 512 px tiles, a 12 MP photo needs about
+  0.2 GB, a 50 MP photo 0.7 GB and a 108 MP photo 1.5 GB; 900 tiles of 320 px (92 MP) took 2.1 GB. Allow 3 GB for
+  a server that keeps photos near the limit. A larger photo fails and the library shows "No preview".
+- When the tiles, the orientation, the crop or the sizes can't be established, or the file is damaged, the job
+  fails and the library shows "No preview" rather than a wrong picture.
 - AVIF photos are accepted by the server, so the app can upload them unchanged.
 
 ## What this means for you

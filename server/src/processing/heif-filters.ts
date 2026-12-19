@@ -1,50 +1,146 @@
+import type { Colour, Transform } from "./heif-layout.js";
 import { toneMapFilter } from "./video.js";
-import type { Transform } from "./heif-layout.js";
 
 export interface GridLayout {
-  /** The size of the picture, and where it starts inside the stacked tiles. */
+  /** True for a grid, whose picture is cut out of the top left of the stacked tiles. */
+  isGrid: boolean;
   width: number;
   height: number;
-  left: number;
-  top: number;
-  tiles: { stream_index: number; tile_horizontal_offset: number; tile_vertical_offset: number }[];
+  /** `index` is the stream's index in the file. */
+  tiles: { index: number; x: number; y: number }[];
 }
+
+export interface FilterGraph {
+  graph: string;
+  /** The size the picture has at the end, before shrinking. */
+  width: number;
+  height: number;
+}
+
+interface FilterOptions {
+  longSide: number;
+  hdr: boolean;
+  colour: Colour;
+}
+
+const primaryNames = new Map([
+  [1, "bt709"],
+  [5, "bt470bg"],
+  [6, "smpte170m"],
+  [9, "bt2020"],
+  [11, "smpte431"],
+  [12, "smpte432"],
+]);
+const transferNames = new Map([
+  [1, "bt709"],
+  [6, "smpte170m"],
+  [13, "srgb"],
+  [16, "smpte2084"],
+  [18, "arib-std-b67"],
+]);
+const matrixNames = new Map([
+  [1, "bt709"],
+  [5, "bt470bg"],
+  [6, "smpte170m"],
+  [9, "bt2020nc"],
+  [10, "bt2020c"],
+]);
+/** The colour filters work on whole pairs of pixels (the colour is half the size). */
+const evenSize = "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0";
+const hdrTransfers = new Set([16, 18]);
+/** BT.2020, DCI P3 and Display P3. */
+const wideGamut = new Set([9, 11, 12]);
 
 /**
  * The ffmpeg filter graph that stacks the tiles, cuts the picture out of them, applies the orientation once,
  * shrinks it to `longSide` (never enlarges) and, for HDR, tone maps it to SDR. Its output is labelled `picture`.
+ * Without a crop in the file's steps, the picture is shrunk first, so that turning and mirroring work on
+ * the small picture.
  */
 export function heifFilterChain(
   layout: GridLayout,
-  transforms: Transform[],
-  longSide: number,
-  hdr: boolean,
-): string {
-  const inputs = layout.tiles.map((tile) => `[0:${String(tile.stream_index)}]`).join("");
-  const positions = layout.tiles
-    .map((tile) => [tile.tile_horizontal_offset, tile.tile_vertical_offset].join("_"))
-    .join("|");
+  steps: Transform[],
+  options: FilterOptions,
+): FilterGraph {
+  const inputs = layout.tiles.map((tile) => `[0:${String(tile.index)}]`).join("");
+  const positions = layout.tiles.map((tile) => [tile.x, tile.y].join("_")).join("|");
   const stack =
     layout.tiles.length === 1
       ? `${inputs}null`
       : `${inputs}xstack=inputs=${String(layout.tiles.length)}:layout=${positions}`;
-  const steps = [
+  // ffmpeg has already cropped a single picture by its clean aperture
+  const {
+    transforms,
+    width: startWidth,
+    height: startHeight,
+  } = layout.isGrid
+    ? { transforms: steps, width: layout.width, height: layout.height }
+    : withoutLeadingCrops(steps, layout);
+  const shrink = `scale='min(${String(options.longSide)},iw)':'min(${String(options.longSide)},ih)':force_original_aspect_ratio=decrease:flags=lanczos`;
+  const hasCrop = transforms.some((transform) => transform.kind === "crop");
+  const oriented = orientation(transforms, startWidth, startHeight);
+  const filters = [
     stack,
-    cropFilter(layout.width, layout.height, layout.left, layout.top),
-    ...orientationFilters(transforms, layout.width, layout.height),
-    `scale='min(${String(longSide)},iw)':'min(${String(longSide)},ih)':force_original_aspect_ratio=decrease:flags=lanczos`,
-    ...(hdr ? [toneMapFilter] : []),
+    ...(layout.isGrid ? [cropFilter(layout.width, layout.height, 0, 0)] : []),
+    ...(hasCrop ? [...oriented.filters, shrink] : [shrink, ...oriented.filters]),
+    ...colourFilters(options),
   ];
-  return `${steps.join(",")}[picture]`;
+  return { graph: `${filters.join(",")}[picture]`, width: oriented.width, height: oriented.height };
+}
+
+/** The crops at the start are done by ffmpeg; one after a turn or mirror could not be told apart, so it fails. */
+function withoutLeadingCrops(steps: Transform[], layout: GridLayout) {
+  let [width, height] = [layout.width, layout.height];
+  let cut = 0;
+  for (const step of steps) {
+    if (step.kind !== "crop") break;
+    [width, height] = [Math.round(step.width), Math.round(step.height)];
+    cut += 1;
+  }
+  const transforms = steps.slice(cut);
+  if (transforms.some((step) => step.kind === "crop")) {
+    throw new Error("A crop after a turn or mirror is not supported");
+  }
+  return { transforms, width, height };
+}
+
+/**
+ * What makes the colours right. HDR is tone mapped to SDR (ffmpeg doesn't read an `nclx` box of a grid, so the
+ * frames are tagged from it first), and wide gamut colours named by `nclx` are converted to sRGB. A profile the
+ * file carries is attached to the picture afterwards instead and decides.
+ */
+function colourFilters({ hdr, colour }: FilterOptions): string[] {
+  const nclx = colour.nclx;
+  if (!nclx) return hdr ? [toneMapFilter] : [];
+  const primaries = primaryNames.get(nclx.primaries);
+  const transfer = transferNames.get(nclx.transfer);
+  const matrix = matrixNames.get(nclx.matrix);
+  const range = nclx.fullRange ? "pc" : "tv";
+  if (hdr || hdrTransfers.has(nclx.transfer)) {
+    const tags = [
+      // HDR that doesn't name its primaries is BT.2020
+      `color_primaries=${primaries ?? "bt2020"}`,
+      transfer && `color_trc=${transfer}`,
+      matrix && `colorspace=${matrix}`,
+      `range=${range}`,
+    ].filter((tag) => typeof tag === "string");
+    return [evenSize, `setparams=${tags.join(":")}`, toneMapFilter];
+  }
+  if (colour.profile || !wideGamut.has(nclx.primaries)) return [];
+  if (!primaries || !transfer || !matrix) throw new Error("The colours are not supported");
+  return [
+    evenSize,
+    `colorspace=ispace=${matrix}:iprimaries=${primaries}:itrc=${transfer}:irange=${range}:space=bt709:primaries=bt709:trc=srgb:range=pc`,
+  ];
 }
 
 /**
  * Counter-clockwise quarter turns, mirrors (axis 0 flips top to bottom, as libheif and ffmpeg read it) and
  * crops, in the file's order. A crop that does not fit the picture at that step is an error.
  */
-function orientationFilters(transforms: Transform[], startWidth: number, startHeight: number) {
+function orientation(transforms: Transform[], startWidth: number, startHeight: number) {
   let [width, height] = [startWidth, startHeight];
-  return transforms.flatMap((transform) => {
+  const filters = transforms.flatMap((transform) => {
     if (transform.kind === "mirror") return [transform.axis === 0 ? "vflip" : "hflip"];
     if (transform.kind === "crop") {
       const left = Math.round((width - transform.width) / 2 + transform.centreOffsetX);
@@ -68,6 +164,7 @@ function orientationFilters(transforms: Transform[], startWidth: number, startHe
     if (turns === 1) return ["transpose=2"];
     return turns === 2 ? ["hflip", "vflip"] : ["transpose=1"];
   });
+  return { filters, width, height };
 }
 
 /** `exact` lets the picture have an odd size although the pixel format is subsampled. */
