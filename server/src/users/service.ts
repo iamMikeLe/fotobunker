@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { HttpError } from "../api/errors.js";
 import { hashPassword } from "../auth/passwords.js";
 import type { User } from "../database/types.js";
+import { binCutoff } from "./removal.js";
 import type { UserChange, UserStore } from "./store.js";
 
 export interface NewUserRequest {
@@ -22,9 +23,19 @@ export interface UserService {
   list: () => Promise<User[]>;
   create: (request: NewUserRequest) => Promise<User>;
   update: (id: string, request: UserUpdateRequest) => Promise<User>;
+  /** Puts the user in the bin for 30 days and signs them out everywhere. Nothing is deleted yet. */
+  remove: (id: string, actingUserId: string) => Promise<User>;
+  /** Brings a user back from the bin, with their library as it was. */
+  restore: (id: string) => Promise<User>;
 }
 
 export function createUserService(store: UserStore, now = () => new Date()): UserService {
+  async function reload(id: string): Promise<User> {
+    const user = await store.findUserById(id);
+    if (user === undefined) throw new HttpError(404, "No such user");
+    return user;
+  }
+
   return {
     list: () => store.listUsers(),
 
@@ -37,6 +48,8 @@ export function createUserService(store: UserStore, now = () => new Date()): Use
         quotaBytes: request.quotaBytes ?? null,
         createdAt: now(),
         disabledAt: null,
+        removedAt: null,
+        purgeStartedAt: null,
       };
       // The unique username decides, so two requests for the same name cannot both succeed.
       if (!(await store.insertUser(user))) throw new HttpError(409, "That username is taken");
@@ -58,9 +71,30 @@ export function createUserService(store: UserStore, now = () => new Date()): Use
       if (result === "last_admin")
         throw new HttpError(409, "There must be at least one active admin");
       if (result === "missing") throw new HttpError(404, "No such user");
-      const updated = await store.findUserById(id);
-      if (updated === undefined) throw new HttpError(404, "No such user");
-      return updated;
+      if (result === "removed") throw new HttpError(409, "Restore the user before changing them");
+      return reload(id);
+    },
+
+    async remove(id, actingUserId) {
+      const result = await store.removeUser(id, actingUserId, now());
+      if (result === "missing") throw new HttpError(404, "No such user");
+      if (result === "self") throw new HttpError(409, "You cannot remove your own account");
+      if (result === "last_admin")
+        throw new HttpError(409, "There must be at least one active admin");
+      if (result === "already_removed") throw new HttpError(409, "That user is already removed");
+      return reload(id);
+    },
+
+    async restore(id) {
+      const result = await store.restoreUser(id, now(), binCutoff(now()));
+      if (result === "missing") throw new HttpError(404, "No such user");
+      if (result === "not_removed") throw new HttpError(409, "That user is not removed");
+      if (result === "expired")
+        throw new HttpError(
+          409,
+          "That user was removed more than 30 days ago and can no longer be restored",
+        );
+      return reload(id);
     },
   };
 }

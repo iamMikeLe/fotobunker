@@ -33,6 +33,9 @@ import { removeStaleTemporaryFiles } from "./storage/stale-temporary-files.js";
 import { streamingRoutes } from "./streaming/routes.js";
 import { storageRoutes } from "./storage/routes.js";
 import { uploadRoutes } from "./uploads/routes.js";
+import { removeUploadsOf } from "./uploads/user-uploads.js";
+import { startPurgeSweep } from "./users/purge.js";
+import { createPurgeStore } from "./users/purge-store.js";
 import { userRoutes } from "./users/routes.js";
 
 declare module "fastify" {
@@ -118,6 +121,23 @@ export function buildApp(config: Config, logStream?: Writable) {
       },
     );
   });
+  let stopPurgeSweep: (() => Promise<void>) | undefined;
+  app.addHook("onReady", () => {
+    stopPurgeSweep = startPurgeSweep(
+      {
+        store: createPurgeStore(database),
+        storage,
+        removeUploads: (userId) => removeUploadsOf(join(config.dataDirectory, "uploads"), userId),
+        // Ids and the error code only: messages can hold a path
+        onFailed: (userId, code) => {
+          app.log.warn({ userId, code }, "deleting a removed user failed");
+        },
+      },
+      (error) => {
+        app.log.error({ err: error }, "deleting removed users failed");
+      },
+    );
+  });
   let stopSessionSweep: (() => Promise<void>) | undefined;
   app.addHook("onReady", () => {
     stopSessionSweep = startSessionSweep(authStore, (error) => {
@@ -128,6 +148,7 @@ export function buildApp(config: Config, logStream?: Writable) {
   app.addHook("onClose", () => database.close());
   app.addHook("onClose", () => stopTrashSweep?.());
   app.addHook("onClose", () => stopSessionSweep?.());
+  app.addHook("onClose", () => stopPurgeSweep?.());
   app.addHook("onClose", () => jobQueue.stop());
   app.setValidatorCompiler(TypeBoxValidatorCompiler);
 

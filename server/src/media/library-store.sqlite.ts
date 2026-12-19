@@ -1,6 +1,6 @@
-import { and, asc, desc, eq, gt, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
-import { media } from "../database/schema.sqlite.js";
+import { media, users } from "../database/schema.sqlite.js";
 import type { LibraryStore } from "./library-store.js";
 
 // Keep in step with library-store.postgres.ts.
@@ -83,7 +83,16 @@ export function createSqliteLibraryStore(db: BetterSQLite3Database): LibraryStor
         db
           .select({ id: media.id, userId: media.userId, path: media.path })
           .from(media)
-          .where(lte(media.deletedAt, retainedSince))
+          .where(
+            and(
+              lte(media.deletedAt, retainedSince),
+              // A user in the bin keeps their trash as it was until they are restored or deleted.
+              inArray(
+                media.userId,
+                db.select({ id: users.id }).from(users).where(isNull(users.removedAt)),
+              ),
+            ),
+          )
           .orderBy(asc(media.deletedAt), asc(media.id))
           .limit(limit)
           .offset(offset)
