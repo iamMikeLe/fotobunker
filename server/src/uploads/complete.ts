@@ -34,8 +34,20 @@ export interface CompletionDependencies {
   photoLimitBytes?: number;
 }
 
-/** Ids of the uploads being completed right now, so a second request for one is refused. */
-const completing = new Set<string>();
+/** Ids of the uploads being completed or removed right now, so a second request for one is refused. */
+const claimed = new Set<string>();
+
+/**
+ * Claims an upload for the work that follows: completing it, or removing it when it is stale.
+ * Returns the function that gives it back, or undefined when someone else holds it.
+ */
+export function claimUpload(id: string): (() => void) | undefined {
+  if (claimed.has(id)) return undefined;
+  claimed.add(id);
+  return () => {
+    claimed.delete(id);
+  };
+}
 
 async function sha256Of(path: string): Promise<string> {
   const hash = createHash("sha256");
@@ -63,10 +75,10 @@ export async function completeUpload(
   dependencies: CompletionDependencies,
   upload: Upload,
 ): Promise<string> {
-  if (completing.has(upload.id)) {
+  const release = claimUpload(upload.id);
+  if (release === undefined) {
     throw new UploadRejection(409, "conflict", "This upload is already being completed");
   }
-  completing.add(upload.id);
   try {
     const mediaId = await fileUpload(dependencies, upload);
     await dependencies.discard(upload.id).catch(() => undefined);
@@ -78,7 +90,7 @@ export async function completeUpload(
     }
     throw error;
   } finally {
-    completing.delete(upload.id);
+    release();
   }
 }
 

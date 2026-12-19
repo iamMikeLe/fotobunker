@@ -1,6 +1,7 @@
 import { Type } from "typebox";
 import { component } from "../api/components.js";
 import { Bytes, Id, Timestamp } from "../api/shared-schemas.js";
+import { maximumPasswordLength, minimumPasswordLength } from "../auth/password-limits.js";
 
 // Requests use the plain schema; responses use the named reference.
 const RoleSchema = Type.Union([Type.Literal("admin"), Type.Literal("user")]);
@@ -34,7 +35,10 @@ export const UsernameSchema = Type.String({
 export const CreateUserBody = Type.Object(
   {
     username: UsernameSchema,
-    password: Type.String({ minLength: 12, maxLength: 1024 }),
+    password: Type.String({
+      minLength: minimumPasswordLength,
+      maxLength: maximumPasswordLength,
+    }),
     role: Type.Optional(RoleSchema),
     quotaBytes: Type.Optional(Type.Union([Bytes, Type.Null()])),
   },
@@ -46,8 +50,8 @@ export const UpdateUserBody = Type.Object(
     disabled: Type.Optional(Type.Boolean({ description: "Disabling revokes the user's sessions" })),
     password: Type.Optional(
       Type.String({
-        minLength: 12,
-        maxLength: 1024,
+        minLength: minimumPasswordLength,
+        maxLength: maximumPasswordLength,
         description: "Resets the password and revokes sessions",
       }),
     ),

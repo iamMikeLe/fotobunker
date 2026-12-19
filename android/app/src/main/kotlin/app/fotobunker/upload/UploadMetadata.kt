@@ -2,6 +2,9 @@ package app.fotobunker.upload
 
 import java.time.Instant
 
+/** The largest duration the server accepts, in milliseconds (a 32-bit column). */
+private const val MAX_DURATION_MILLIS = Int.MAX_VALUE.toLong()
+
 /** The tus `Upload-Metadata` the server requires and accepts (snake_case keys, see `openapi/api.yaml`). */
 fun uploadMetadata(
     item: UploadItem,
@@ -18,10 +21,13 @@ fun uploadMetadata(
         item.timezone?.let { put("timezone", it) }
         put("kind", item.kind.name.lowercase())
         put("mime", item.mime)
-        put("width", checkNotNull(item.width).toString())
-        put("height", checkNotNull(item.height).toString())
+        // The server needs both, at least 1, and does not check them against the file: a zero or
+        // negative value from a broken header becomes 1 so the file still uploads.
+        put("width", checkNotNull(item.width).coerceAtLeast(1).toString())
+        put("height", checkNotNull(item.height).coerceAtLeast(1).toString())
         put("original_bytes", item.originalBytes.toString())
-        item.durationMillis?.let { put("duration_ms", it.toString()) }
+        // Optional: left out when the server would refuse it.
+        item.durationMillis?.takeIf { it in 0..MAX_DURATION_MILLIS }?.let { put("duration_ms", it.toString()) }
         if (item.hdr) put("hdr", "true")
         preset?.let { put("preset", it) }
         val latitude = item.latitude

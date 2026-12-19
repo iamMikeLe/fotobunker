@@ -46,6 +46,8 @@ const kindSchema = Type.Union([Type.Literal("photo"), Type.Literal("video")]);
 // Only an instant: an offset or `Z` is required, so local time is never read as UTC.
 const instantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 const wholeNumber = /^\d{1,15}$/;
+/** The largest value of the 32-bit integer columns (width, height, duration). */
+const largestColumnValue = 2_147_483_647;
 
 function fail(message: string): never {
   throw new HttpError(400, `Upload-Metadata: ${message}`);
@@ -60,11 +62,17 @@ function required(raw: Record<string, string | null>, key: string): string {
   return text(raw, key) ?? fail(`\`${key}\` is required`);
 }
 
-function whole(raw: Record<string, string | null>, key: string): number | undefined {
+function whole(
+  raw: Record<string, string | null>,
+  key: string,
+  limit = Number.MAX_SAFE_INTEGER,
+): number | undefined {
   const value = text(raw, key);
   if (value === undefined) return undefined;
   if (!wholeNumber.test(value)) fail(`\`${key}\` must be a whole number`);
-  return Number(value);
+  const number = Number(value);
+  if (number > limit) fail(`\`${key}\` is too large`);
+  return number;
 }
 
 function decimal(
@@ -121,8 +129,8 @@ export function parseUploadMetadata(raw: Record<string, string | null>): UploadM
   if (!Value.Check(kindSchema, kind)) fail("`kind` must be photo or video");
   const preset = text(raw, "preset");
   if (preset !== undefined && !Value.Check(PresetNameSchema, preset)) fail("unknown `preset`");
-  const width = whole(raw, "width");
-  const height = whole(raw, "height");
+  const width = whole(raw, "width", largestColumnValue);
+  const height = whole(raw, "height", largestColumnValue);
   const originalBytes = whole(raw, "original_bytes");
   if (!width || !height) fail("`width` and `height` are required and at least 1");
   if (originalBytes === undefined) fail("`original_bytes` is required");
@@ -135,7 +143,7 @@ export function parseUploadMetadata(raw: Record<string, string | null>): UploadM
     mime: required(raw, "mime"),
     width,
     height,
-    durationMs: whole(raw, "duration_ms") ?? null,
+    durationMs: whole(raw, "duration_ms", largestColumnValue) ?? null,
     hdr: text(raw, "hdr") === "true",
     preset: preset ?? null,
     originalBytes,

@@ -100,4 +100,16 @@ class TimelineRepositoryTest {
             assertEquals(StorageSummary(usedBytes = 900, savedBytes = 300, quotaBytes = null), storage)
             assertEquals("/api/v1/me/storage", server.takeRequest().path)
         }
+
+    @Test
+    fun `a storage reply that is not Fotobunker JSON is an IOException`() =
+        runTest {
+            listOf("<html>sign in to the network</html>", """{"hello":"world"}""", "").forEach { body ->
+                server.enqueue(MockResponse().setBody(body))
+
+                val failure = runCatching { repository.storage() }.exceptionOrNull()
+
+                assertTrue("$body gave $failure", failure is java.io.IOException)
+            }
+        }
 }

@@ -55,8 +55,11 @@ fun VideoPage(
     dataSourceFactory: DataSource.Factory,
     description: String,
     isCurrent: Boolean,
+    resume: VideoResume?,
+    onResume: (VideoResume?) -> Unit,
 ) {
-    val playback = if (isCurrent) rememberVideoPlayback("$serverAddress/api/v1/media/${item.id}/file", dataSourceFactory) else null
+    val url = "$serverAddress/api/v1/media/${item.id}/file"
+    val playback = if (isCurrent) rememberVideoPlayback(url, dataSourceFactory, resume, onResume) else null
     Column(Modifier.fillMaxSize().semantics { contentDescription = description }) {
         Box(Modifier.weight(1f).fillMaxWidth().background(FotobunkerTheme.colors.tiles[0]), contentAlignment = Alignment.Center) {
             if (playback != null) VideoSurface(playback)

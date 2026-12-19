@@ -36,6 +36,11 @@ function createMemoryStore(): AuthStore & { users: User[]; sessions: Session[] }
       if (index >= 0) sessions.splice(index, 1);
       return Promise.resolve();
     },
+    deleteExpiredSessions: (now) => {
+      const before = sessions.length;
+      sessions.splice(0, sessions.length, ...sessions.filter((s) => s.expiresAt > now));
+      return Promise.resolve(before - sessions.length);
+    },
   };
 }
 
