@@ -32,6 +32,8 @@ class FreeSpaceViewModelTest {
     private val phone = mutableMapOf<String, ByteArray>()
     private val stamps = mutableMapOf<String, FileStamp>()
     private val prompts = mutableListOf<List<String>>()
+    private var asksOnce = true
+    private var singleRemoval: (String) -> SingleRemoval = { SingleRemoval.Refused }
 
     private val media =
         object : MediaAccess {
@@ -54,7 +56,7 @@ class FreeSpaceViewModelTest {
 
     private val removal =
         object : PhoneRemoval {
-            override val canAskOnce = true
+            override val canAskOnce get() = asksOnce
 
             override fun batchPrompt(
                 uris: List<String>,
@@ -64,7 +66,7 @@ class FreeSpaceViewModelTest {
                 return SystemPrompt { error("not used") }
             }
 
-            override fun removeOne(uri: String) = SingleRemoval.Refused
+            override fun removeOne(uri: String): SingleRemoval = singleRemoval(uri)
 
             override fun stateOf(uri: String) = if (uri in phone) PhoneFileState.PRESENT else PhoneFileState.GONE
 
@@ -228,5 +230,67 @@ class FreeSpaceViewModelTest {
             val values = saved.keys().mapNotNull { saved.get<Any>(it) }
             assertTrue(values.all { it is LongArray || it is Int || it is String })
             assertTrue(values.filterIsInstance<LongArray>().sumOf { it.size } <= 1000)
+        }
+
+    @Test
+    fun onAndroid10TheApprovalIsAskedOnceAndThenTheFilesAreRemoved() =
+        runTest {
+            asksOnce = false
+            listOf("1", "2").forEach { uploaded(it) }
+            var approved = false
+            var approvals = 0
+            singleRemoval = { uri ->
+                if (approved) {
+                    phone.remove(uri)
+                    SingleRemoval.Removed
+                } else {
+                    approvals++
+                    SingleRemoval.NeedsApproval { error("not used") }
+                }
+            }
+            val viewModel = viewModel()
+            backgroundScope.launch { viewModel.state.collect {} }
+
+            viewModel.check()
+            viewModel.state.first { it.step is FreeSpaceStep.Offer }
+            viewModel.confirm(RemovalMode.DELETE)
+            viewModel.state.first { it.prompt != null }
+            approved = true
+            viewModel.onPromptStarted()
+            viewModel.onPromptResult(approved = true)
+
+            val finished = viewModel.state.first { it.step is FreeSpaceStep.Finished }.step as FreeSpaceStep.Finished
+            assertEquals(1, approvals)
+            assertEquals(2, finished.freed.removed)
+            assertEquals(0, finished.freed.kept)
+            assertEquals(listOf(true, true), dao.items.map { it.phoneCopyRemoved })
+        }
+
+    @Test
+    fun onAndroid10ARefusedApprovalRemovesNothing() =
+        runTest {
+            asksOnce = false
+            listOf("1", "2").forEach { uploaded(it) }
+            val asked = mutableListOf<String>()
+            singleRemoval = { uri ->
+                asked += uri
+                SingleRemoval.NeedsApproval { error("not used") }
+            }
+            val viewModel = viewModel()
+            backgroundScope.launch { viewModel.state.collect {} }
+
+            viewModel.check()
+            viewModel.state.first { it.step is FreeSpaceStep.Offer }
+            viewModel.confirm(RemovalMode.DELETE)
+            viewModel.state.first { it.prompt != null }
+            viewModel.onPromptStarted()
+            viewModel.onPromptResult(approved = false)
+
+            val finished = viewModel.state.first { it.step is FreeSpaceStep.Finished }.step as FreeSpaceStep.Finished
+            assertEquals(0, finished.freed.removed)
+            assertEquals(2, finished.freed.kept)
+            assertEquals(1, asked.size)
+            assertTrue(dao.items.none { it.phoneCopyRemoved })
+            assertEquals(2, phone.size)
         }
 }

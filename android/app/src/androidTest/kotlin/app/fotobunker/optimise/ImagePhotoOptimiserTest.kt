@@ -261,6 +261,28 @@ class ImagePhotoOptimiserTest {
         assertTrue(File(work, "out").listFiles().orEmpty().isEmpty())
     }
 
+    @Test
+    fun aSmallStronglyCompressedPhotoComesBackAsTheOriginalWithNoFileLeft() {
+        val original = tinyJpeg()
+        val output = optimise(original, preset = balanced.copy(photoWebpQuality = 100))
+
+        assertTrue(output.isOriginal)
+        assertEquals("image/jpeg", output.mime)
+        assertEquals(original.length(), output.source.length)
+        assertTrue(original.readBytes().contentEquals(outputFile(output).readBytes()))
+        assertTrue(File(work, "out").listFiles().orEmpty().isEmpty())
+    }
+
+    // A small noisy picture saved as a JPEG at a low quality: the lossy WebP of its pixels at full quality is bigger.
+    private fun tinyJpeg(): File {
+        val random = Random(7)
+        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        bitmap.setPixels(IntArray(64 * 64) { 0xFF000000.toInt() or random.nextInt(0x1000000) }, 0, 64, 0, 0, 64, 64)
+        return File(work, "tiny.jpg").also { file ->
+            FileOutputStream(file).use { assertTrue(bitmap.compress(Bitmap.CompressFormat.JPEG, 20, it)) }
+        }
+    }
+
     private fun littleEndian(
         size: Int,
         fill: ByteBuffer.() -> Unit,
