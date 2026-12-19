@@ -28,6 +28,7 @@ class TusUploaderTest {
     private val lookedUp = mutableListOf<String>()
     private val savedUrls = mutableListOf<String>()
     private val progress = mutableListOf<Long>()
+    private val confirmed = mutableListOf<Long>()
 
     @Before
     fun start() = server.start()
@@ -57,7 +58,7 @@ class TusUploaderTest {
     private suspend fun run(
         saved: String? = null,
         chunkBytes: Int = 4,
-    ) = uploader(chunkBytes).upload(request(), source, saved, { savedUrls += it }, { progress += it })
+    ) = uploader(chunkBytes).upload(request(), source, saved, { savedUrls += it }, { progress += it }, { confirmed += it })
 
     private fun offsetReply(offset: Int) =
         MockResponse().setResponseCode(200).addHeader("Upload-Offset", offset).addHeader("Upload-Length", 10)
@@ -98,6 +99,7 @@ class TusUploaderTest {
             assertEquals(listOf("0123", "4567", "89"), patches.map { it.body.readUtf8() })
             assertEquals("application/offset+octet-stream", patches[0].getHeader("Content-Type"))
             assertEquals(10L, progress.last())
+            assertEquals(listOf(0L, 4L, 8L, 10L), confirmed)
         }
 
     @Test
@@ -113,6 +115,7 @@ class TusUploaderTest {
             assertEquals(listOf("HEAD", "PATCH", "PATCH"), List(3) { server.takeRequest() }.map { it.method })
             assertEquals(3, server.requestCount)
             assertTrue(savedUrls.isEmpty())
+            assertEquals(listOf(4L, 8L, 10L), confirmed)
         }
 
     @Test
@@ -130,6 +133,7 @@ class TusUploaderTest {
             assertEquals(listOf("HEAD", "PATCH", "HEAD", "PATCH"), requests.map { it.method })
             assertEquals("6", requests[3].getHeader("Upload-Offset"))
             assertEquals("6789", requests[3].body.readUtf8())
+            assertEquals(listOf(0L, 6L, 10L), confirmed)
         }
 
     @Test
@@ -179,6 +183,42 @@ class TusUploaderTest {
             server.enqueue(MockResponse().setResponseCode(503))
 
             assertThrows(UploadUnavailable::class.java) { kotlinx.coroutines.runBlocking { run(saved = url(ID)) } }
+        }
+
+    @Test
+    fun `a last chunk answered without a Media-Id is stored only when the server says so`() =
+        runTest {
+            existing = "m5"
+            server.enqueue(offsetReply(6))
+            server.enqueue(chunkReply(10))
+
+            assertEquals(UploadResult.Stored("m5"), run(saved = url(ID), chunkBytes = 6))
+        }
+
+    @Test
+    fun `a last chunk answered without a Media-Id is not stored when the server does not have the file`() =
+        runTest {
+            existing = null
+            server.enqueue(offsetReply(6))
+            server.enqueue(chunkReply(10))
+
+            assertThrows(UploadUnavailable::class.java) { kotlinx.coroutines.runBlocking { run(saved = url(ID), chunkBytes = 6) } }
+        }
+
+    @Test
+    fun `a file that cannot be read is not mistaken for a lost connection`() =
+        runTest {
+            val shorter =
+                object : ByteSource {
+                    override val length = 10L
+
+                    override fun open(offset: Long): InputStream = ByteArrayInputStream(ByteArray(3))
+                }
+            server.enqueue(offsetReply(0))
+
+            assertThrows(SourceUnavailableException::class.java) {
+                kotlinx.coroutines.runBlocking { uploader().upload(request(), shorter, url(ID), {}, {}) }
+            }
         }
 
     @Test

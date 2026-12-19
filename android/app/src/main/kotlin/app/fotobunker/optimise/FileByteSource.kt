@@ -7,7 +7,7 @@ import java.io.InputStream
 
 /** A file an optimiser made, offered to the upload; reads again from any position. */
 class FileByteSource(
-    private val file: File,
+    val file: File,
 ) : ByteSource {
     override val length: Long = file.length()
 
