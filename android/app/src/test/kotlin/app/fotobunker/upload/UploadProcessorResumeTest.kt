@@ -19,17 +19,29 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
+import java.security.MessageDigest
 import java.time.Instant
 
 class UploadProcessorResumeTest {
     @get:Rule val folder = TemporaryFolder()
 
     private val dao = FakeUploadDao()
-    private val bytes = "abc".toByteArray()
+    private var bytes = "abc".toByteArray()
     private var presetNow = "balanced"
     private var existing: String? = null
     private var sending: suspend (UploadItem, UploadProgress) -> UploadResult = { _, _ -> UploadResult.Stored("new-id") }
     private val sentUrls = mutableListOf<String?>()
+    private val sent = mutableListOf<Sent>()
+
+    /** What reached the server's side of a send: the bytes, their checksum and the details that describe them. */
+    private data class Sent(
+        val bytes: String,
+        val sha256: String?,
+        val mime: String,
+        val width: Int?,
+        val height: Int?,
+    )
+
     private val directory by lazy { folder.newFolder("optimise") }
     private val files by lazy { OptimisedFiles(directory) }
     private val optimiser = FileOptimiser()
@@ -43,7 +55,15 @@ class UploadProcessorResumeTest {
             onProgress: (Float) -> Unit,
         ): OptimiserOutput {
             val file = File(directory, "photo-${++calls}.webp").apply { writeText("xy") }
-            return OptimiserOutput(FileByteSource(file), "image/webp", isOriginal = false, preset = presetNow, cleanup = { file.delete() })
+            return OptimiserOutput(
+                FileByteSource(file),
+                "image/webp",
+                isOriginal = false,
+                width = 2000,
+                height = 1500,
+                preset = presetNow,
+                cleanup = { file.delete() },
+            )
         }
     }
 
@@ -73,18 +93,19 @@ class UploadProcessorResumeTest {
             videoOptimiser = PassThroughOptimiser(),
             files = files,
             presetName = { presetNow },
-            send = { item, _, progress, _ ->
+            send = { item, source, progress, _ ->
                 sentUrls += item.uploadUrl
+                sent += Sent(source.open(0).use { String(it.readBytes()) }, item.uploadSha256, item.mime, item.width, item.height)
                 sending(item, progress)
             },
         )
 
-    private suspend fun queued(): UploadItem {
+    private suspend fun queued(name: String = "a"): UploadItem {
         val id =
             dao.insert(
                 UploadItem(
-                    sourceUri = "content://a",
-                    displayName = "a.jpg",
+                    sourceUri = "content://$name",
+                    displayName = "$name.jpg",
                     kind = MediaKind.PHOTO,
                     mime = "image/jpeg",
                     originalBytes = 3,
@@ -97,11 +118,15 @@ class UploadProcessorResumeTest {
         offset: Long,
         url: String = ADDRESS,
     ): suspend (UploadItem, UploadProgress) -> UploadResult =
-        { _, progress ->
-            progress.onUrl(url)
+        { item, progress ->
+            // An upload that is resumed keeps its address; only a new one is announced.
+            if (item.uploadUrl == null) progress.onUrl(url)
             progress.onConfirmed(offset)
             throw UploadUnavailable("The server could not be reached", IOException("reset"))
         }
+
+    private fun sha256Of(text: String) =
+        MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
     private fun fileOf(item: UploadItem) = File(directory, checkNotNull(item.optimisedFile))
 
@@ -109,7 +134,7 @@ class UploadProcessorResumeTest {
     fun `a drop after progress resumes the same file and address without optimising again`() =
         runTest {
             sending = lostConnectionAfter(1)
-            assertEquals(ProcessOutcome.NoConnection, processor().process(queued()))
+            assertEquals(ProcessOutcome.ConnectionDropped, processor().process(queued()))
             val saved = dao.items.single()
             val file = fileOf(saved)
             assertTrue(file.exists())
@@ -120,6 +145,9 @@ class UploadProcessorResumeTest {
 
             assertEquals(1, optimiser.calls)
             assertEquals(listOf<String?>(null, ADDRESS), sentUrls)
+            // Both sends carry the optimised bytes with their own checksum and mime, never the original's.
+            val optimised = Sent("xy", sha256Of("xy"), "image/webp", 2000, 1500)
+            assertEquals(listOf(optimised, optimised), sent)
             val done = dao.items.single()
             assertEquals(UploadStatus.DONE, done.status)
             assertEquals(2L, done.optimisedBytes)
@@ -176,17 +204,17 @@ class UploadProcessorResumeTest {
         }
 
     @Test
-    fun `a file the system clears while uploading is optimised again and the item does not fail`() =
+    fun `a file the system clears while uploading is optimised again and the item is not failed for good`() =
         runTest {
             sending = { _, progress ->
                 progress.onUrl(ADDRESS)
                 directory.listFiles().orEmpty().forEach { it.delete() }
                 throw UploadUnavailable("The server could not be reached", FileNotFoundException("gone"))
             }
-            assertEquals(ProcessOutcome.Finished, processor().process(queued()))
+            assertEquals(ProcessOutcome.ItemFailed, processor().process(queued()))
             val requeued = dao.items.single()
             assertEquals(UploadStatus.QUEUED, requeued.status)
-            assertEquals(0, requeued.attempts)
+            assertEquals(1, requeued.attempts)
             assertNull(requeued.failure)
             assertNull(requeued.optimisedFile)
             assertNull(requeued.uploadUrl)
@@ -255,7 +283,7 @@ class UploadProcessorResumeTest {
                 item = dao.items.single()
             }
 
-            assertEquals(List(UploadProcessor.MAX_ATTEMPTS - 1) { ProcessOutcome.RetryLater } + ProcessOutcome.Finished, outcomes)
+            assertEquals(List(UploadProcessor.MAX_ATTEMPTS - 1) { ProcessOutcome.ItemFailed } + ProcessOutcome.Finished, outcomes)
             assertEquals(UploadStatus.FAILED, item.status)
             assertEquals(FailureReason.TOO_MANY_RETRIES, item.failure)
             assertNull(item.optimisedFile)
@@ -271,7 +299,7 @@ class UploadProcessorResumeTest {
             }
             var item = queued()
             repeat(UploadProcessor.MAX_ATTEMPTS * 3) {
-                assertEquals(ProcessOutcome.NoConnection, processor().process(item))
+                assertEquals(ProcessOutcome.ConnectionDropped, processor().process(item))
                 item = dao.items.single()
             }
 
@@ -293,7 +321,112 @@ class UploadProcessorResumeTest {
             assertEquals(FailureReason.TOO_MANY_RETRIES, item.failure)
         }
 
+    @Test
+    fun `a dropped file puts the original's size back when the photo is then uploaded unchanged`() =
+        runTest {
+            sending = lostConnectionAfter(1)
+            processor().process(queued())
+            assertEquals(2000, dao.items.single().width)
+
+            presetNow = "space_saver"
+            sending = { _, _ -> UploadResult.Stored("new-id") }
+            processor(PassThroughOptimiser()).process(dao.items.single())
+
+            assertEquals(Sent("abc", sha256Of("abc"), "image/jpeg", 4000, 3000), sent.last())
+        }
+
+    @Test
+    fun `a file that changed on the phone is hashed again and leaves nothing behind`() =
+        runTest {
+            sending = lostConnectionAfter(1)
+            processor().process(queued())
+            val file = fileOf(dao.items.single())
+
+            sending = { _, _ -> throw UploadRefused(422, FailureReason.REJECTED, "x", code = "checksum_mismatch") }
+            processor().process(dao.items.single())
+
+            val requeued = dao.items.single()
+            assertTrue(requeued.rehashed)
+            assertNull(requeued.optimisedFile)
+            assertNull(requeued.uploadUrl)
+            assertFalse(file.exists())
+        }
+
+    @Test
+    fun `an original that got shorter is hashed again and never resumed through the old address`() =
+        runTest {
+            sending = lostConnectionAfter(1)
+            processor(PassThroughOptimiser()).process(queued())
+
+            bytes = "ab".toByteArray()
+            sending = { _, _ -> UploadResult.Stored("new-id") }
+            processor(PassThroughOptimiser()).process(dao.items.single())
+
+            assertEquals(listOf<String?>(null, null), sentUrls)
+            assertEquals(Sent("ab", sha256Of("ab"), "image/jpeg", 4000, 3000), sent.last())
+            assertEquals(2L, dao.items.single().originalBytes)
+        }
+
+    @Test
+    fun `an original that got shorter drops the kept file and optimises again`() =
+        runTest {
+            sending = lostConnectionAfter(1)
+            processor().process(queued())
+            val file = fileOf(dao.items.single())
+
+            bytes = "ab".toByteArray()
+            sending = { _, _ -> UploadResult.Stored("new-id") }
+            processor().process(dao.items.single())
+
+            assertEquals(2, optimiser.calls)
+            assertEquals(listOf<String?>(null, null), sentUrls)
+            assertFalse(file.exists())
+            assertEquals(Sent("xy", sha256Of("xy"), "image/webp", 2000, 1500), sent.last())
+        }
+
+    @Test
+    fun `a new address replaces a lost one and what was confirmed for the old one is forgotten`() =
+        runTest {
+            sending = { _, progress ->
+                progress.onUrl(ADDRESS)
+                progress.onConfirmed(100)
+                progress.onUrl(OTHER_ADDRESS)
+                progress.onConfirmed(10)
+                throw UploadUnavailable("The server could not be reached", IOException("reset"))
+            }
+
+            processor().process(queued())
+
+            val saved = dao.items.single()
+            assertEquals(OTHER_ADDRESS, saved.uploadUrl)
+            assertEquals(10L, saved.furthestOffset)
+            assertEquals(1, saved.attempts)
+        }
+
+    @Test
+    fun `a file that disappears counts as a failure, and the item behind it is still uploaded`() =
+        runTest {
+            queued("lost")
+            queued("fine")
+            sending = { item, _ ->
+                if (item.sourceUri == "content://lost") {
+                    directory.listFiles().orEmpty().forEach { it.delete() }
+                    throw UploadUnavailable("The server could not be reached", FileNotFoundException("gone"))
+                }
+                UploadResult.Stored("new-id")
+            }
+            val loop = UploadQueueLoop(dao, { true }) { item, count -> processor().process(item, count) }
+
+            repeat(UploadProcessor.MAX_ATTEMPTS) { loop.run() }
+
+            val byUri = dao.items.associateBy { it.sourceUri }
+            assertEquals(UploadStatus.DONE, byUri.getValue("content://fine").status)
+            assertEquals(UploadStatus.FAILED, byUri.getValue("content://lost").status)
+            assertEquals(FailureReason.TOO_MANY_RETRIES, byUri.getValue("content://lost").failure)
+        }
+
     private companion object {
         const val ADDRESS = "http://localhost/api/v1/uploads/0123456789abcdef0123456789abcdef"
+        const val OTHER_ADDRESS = "http://localhost/api/v1/uploads/fedcba9876543210fedcba9876543210"
     }
 }

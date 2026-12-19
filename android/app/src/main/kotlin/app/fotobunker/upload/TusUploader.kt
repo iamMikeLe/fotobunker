@@ -8,9 +8,9 @@ data class UploadRequest(
 )
 
 sealed interface UploadResult {
-    /** The server stored the file; [mediaId] is its id, from the `Media-Id` header. */
+    /** The server stored the file; [mediaId] is its id, from the `Media-Id` header or, failing that, `GET /media/check`. */
     data class Stored(
-        val mediaId: String?,
+        val mediaId: String,
     ) : UploadResult
 
     /** The upload was gone, but the server already has this file. */
@@ -57,7 +57,7 @@ class TusUploader(
             val created = if (url == null) client.create(request.serverUrl, source.length, request.metadata).also { onUrl(it) } else null
             val current = created ?: checkNotNull(url)
             when (val transfer = transfer(current, source, startOffset = if (created != null) 0L else null, onProgress, onConfirmed)) {
-                is Transfer.Complete -> return UploadResult.Stored(transfer.mediaId)
+                is Transfer.Complete -> return UploadResult.Stored(transfer.mediaId ?: confirmedStored(request))
                 Transfer.Gone -> {
                     lookup.existingMediaId(request.sha256)?.let { return UploadResult.AlreadyOnServer(it) }
                     url = null
@@ -66,6 +66,10 @@ class TusUploader(
         }
         throw UploadUnavailable("The server keeps losing the upload", null)
     }
+
+    // The last chunk was accepted but the answer has no Media-Id: only the server's own word says the file is stored.
+    private suspend fun confirmedStored(request: UploadRequest): String =
+        lookup.existingMediaId(request.sha256) ?: throw UploadUnavailable("The server did not confirm that it stored the file", null)
 
     private sealed interface Transfer {
         data class Complete(

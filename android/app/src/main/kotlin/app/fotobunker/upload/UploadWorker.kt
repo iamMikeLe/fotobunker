@@ -74,7 +74,7 @@ class UploadWorker
                 UploadQueueLoop(
                     queue,
                     videosAllowed = { !settings.current().chargingOnlyForVideos || conditions.isCharging() },
-                ) { item -> UploadItemRun(sessions, guard, processor::process).run(account, item) }
+                ) { item, countAttempt -> UploadItemRun(sessions, guard, processor::process).run(account, item, countAttempt) }
             return when (loop.run()) {
                 QueueEnd.AccountGone -> Result.success() // another account, or none: this worker's account is gone
                 QueueEnd.RetryLater -> Result.retry()

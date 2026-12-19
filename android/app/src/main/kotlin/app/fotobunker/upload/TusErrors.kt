@@ -19,15 +19,23 @@ class UploadRefused(
 }
 
 /**
- * The server or the network did not answer well: try again later. A failed connection ([connectionLost]) says nothing
- * about this file, a server that answered with an error does.
+ * The server or the network did not answer well: try again later. [status] is the HTTP status of an error answer,
+ * null when there was no answer or it could not be read. What it says about the item is decided in `Setback`.
  */
 class UploadUnavailable(
     message: String,
     cause: Throwable?,
+    val status: Int? = null,
 ) : Exception(message, cause) {
-    /** No answer came at all (offline, reset, timed out), as opposed to an answer saying the server failed. */
+    /** No answer came at all (offline, reset, timed out). */
     val connectionLost: Boolean get() = cause is IOException
+
+    /** The answer says the server cannot be used right now (not signed in, busy, a gateway error), whatever the item. */
+    val serverBusy: Boolean get() = status in BUSY_STATUSES
+
+    private companion object {
+        val BUSY_STATUSES = setOf(401, 408, 429, 502, 503, 504)
+    }
 }
 
 private const val HTTP_UNAUTHORIZED = 401
@@ -46,7 +54,7 @@ internal fun failureFor(
     val code = fieldOf(body, "code")
     val retryable = status >= HTTP_SERVER_ERROR || status in setOf(HTTP_UNAUTHORIZED, HTTP_REQUEST_TIMEOUT, HTTP_TOO_MANY_REQUESTS)
     return when {
-        retryable -> UploadUnavailable(message, null)
+        retryable -> UploadUnavailable(message, null, status)
         status == HTTP_TOO_LARGE -> UploadRefused(status, FailureReason.TOO_LARGE, message, code)
         status == HTTP_UNSUPPORTED -> UploadRefused(status, FailureReason.UNSUPPORTED, message, code)
         else -> UploadRefused(status, FailureReason.REJECTED, message, code)

@@ -23,7 +23,7 @@ class UploadItemRunTest {
         UploadItem(sourceUri = "content://a", displayName = "a.jpg", kind = MediaKind.PHOTO, mime = "image/jpeg", originalBytes = 1)
 
     private fun run() =
-        UploadItemRun(sessions, guard) {
+        UploadItemRun(sessions, guard) { it, _ ->
             processed += it
             ProcessOutcome.Finished
         }

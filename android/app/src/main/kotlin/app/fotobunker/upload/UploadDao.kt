@@ -39,16 +39,16 @@ interface UploadDao {
     fun observeTotalCount(): Flow<Int>
 
     /**
-     * The oldest item the worker still has to handle; videos only when [includeVideos] (charging rule), and never one
-     * of [excludedIds], the items that failed earlier in this run.
+     * The oldest item after [afterId] the worker still has to handle; videos only when [includeVideos] (charging rule).
+     * The worker goes by id and passes the last item that failed in this run, so the queue's size never matters.
      */
     @Query(
         "SELECT * FROM upload_item WHERE status IN ('QUEUED', 'HASHING', 'OPTIMISING', 'UPLOADING') " +
-            "AND (:includeVideos OR kind = 'PHOTO') AND id NOT IN (:excludedIds) ORDER BY id LIMIT 1",
+            "AND (:includeVideos OR kind = 'PHOTO') AND id > :afterId ORDER BY id LIMIT 1",
     )
     suspend fun next(
         includeVideos: Boolean,
-        excludedIds: List<Long>,
+        afterId: Long,
     ): UploadItem?
 
     /** The optimised files that unfinished items still use. */

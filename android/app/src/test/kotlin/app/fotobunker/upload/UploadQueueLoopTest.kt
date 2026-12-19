@@ -7,6 +7,7 @@ import org.junit.Test
 class UploadQueueLoopTest {
     private val dao = FakeUploadDao()
     private val processed = mutableListOf<String>()
+    private val counted = mutableListOf<Boolean>()
     private var outcomeFor: (UploadItem) -> ProcessOutcome? = { ProcessOutcome.Finished }
 
     private suspend fun queue(vararg names: String) =
@@ -16,20 +17,22 @@ class UploadQueueLoopTest {
             )
         }
 
-    private fun loop() =
-        UploadQueueLoop(dao, videosAllowed = { true }) { item ->
+    private fun loop(afterEach: suspend () -> Unit = {}) =
+        UploadQueueLoop(dao, videosAllowed = { true }) { item, countAttempt ->
             processed += item.displayName
+            counted += countAttempt
             outcomeFor(item).also { outcome ->
                 // Like the processor: an item that finished is no longer waiting.
                 if (outcome == ProcessOutcome.Finished) dao.update(item.copy(status = UploadStatus.DONE))
+                afterEach()
             }
         }
 
     @Test
-    fun `an item the server keeps refusing does not hold up the items behind it`() =
+    fun `an item that failed does not hold up the items behind it`() =
         runTest {
             queue("bad", "good-1", "good-2")
-            outcomeFor = { if (it.displayName == "bad") ProcessOutcome.RetryLater else ProcessOutcome.Finished }
+            outcomeFor = { if (it.displayName == "bad") ProcessOutcome.ItemFailed else ProcessOutcome.Finished }
 
             val end = loop().run()
 
@@ -41,7 +44,7 @@ class UploadQueueLoopTest {
     fun `an item that just failed is not tried again in the same run`() =
         runTest {
             queue("bad")
-            outcomeFor = { ProcessOutcome.RetryLater }
+            outcomeFor = { ProcessOutcome.ItemFailed }
 
             assertEquals(QueueEnd.RetryLater, loop().run())
 
@@ -49,15 +52,59 @@ class UploadQueueLoopTest {
         }
 
     @Test
-    fun `no connection stops the run so the other items keep their attempts`() =
+    fun `a dropped connection and an unavailable server stop the run`() =
         runTest {
-            queue("first", "second", "third")
-            outcomeFor = { ProcessOutcome.NoConnection }
+            for (outcome in listOf(ProcessOutcome.ConnectionDropped, ProcessOutcome.ServerUnavailable)) {
+                processed.clear()
+                dao.deleteAll()
+                queue("first", "second", "third")
+                outcomeFor = { outcome }
+
+                assertEquals(QueueEnd.RetryLater, loop().run())
+
+                assertEquals(listOf("first"), processed)
+            }
+        }
+
+    @Test
+    fun `only the first of a row of failures counts, and the run stops after three`() =
+        runTest {
+            queue("a", "b", "c", "d")
+            outcomeFor = { ProcessOutcome.ItemFailed }
 
             assertEquals(QueueEnd.RetryLater, loop().run())
 
-            assertEquals(listOf("first"), processed)
-            assertEquals(listOf(0, 0, 0), dao.items.map { it.attempts })
+            assertEquals(listOf("a", "b", "c"), processed)
+            assertEquals(listOf(true, false, false), counted)
+        }
+
+    @Test
+    fun `a success ends a row of failures`() =
+        runTest {
+            queue("bad-1", "good", "bad-2", "bad-3")
+            outcomeFor = { if (it.displayName.startsWith("bad")) ProcessOutcome.ItemFailed else ProcessOutcome.Finished }
+
+            loop().run()
+
+            assertEquals(listOf("bad-1", "good", "bad-2", "bad-3"), processed)
+            assertEquals(listOf(true, false, true, false), counted)
+        }
+
+    @Test
+    fun `an item added during the run is reached`() =
+        runTest {
+            queue("bad", "first")
+            outcomeFor = { if (it.displayName == "bad") ProcessOutcome.ItemFailed else ProcessOutcome.Finished }
+            var added = false
+
+            loop {
+                if (!added) {
+                    added = true
+                    queue("late")
+                }
+            }.run()
+
+            assertEquals(listOf("bad", "first", "late"), processed)
         }
 
     @Test

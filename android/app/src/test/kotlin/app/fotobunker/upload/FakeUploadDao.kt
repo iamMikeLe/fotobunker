@@ -35,8 +35,8 @@ class FakeUploadDao : UploadDao {
 
     override suspend fun next(
         includeVideos: Boolean,
-        excludedIds: List<Long>,
-    ): UploadItem? = items.firstOrNull { it.status.isWaiting && (includeVideos || it.kind == MediaKind.PHOTO) && it.id !in excludedIds }
+        afterId: Long,
+    ): UploadItem? = items.firstOrNull { it.status.isWaiting && (includeVideos || it.kind == MediaKind.PHOTO) && it.id > afterId }
 
     override suspend fun optimisedFilesInUse(): List<String> = items.filter { it.status.isWaiting }.mapNotNull { it.optimisedFile }
 

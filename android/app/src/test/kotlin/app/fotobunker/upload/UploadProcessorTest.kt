@@ -127,7 +127,7 @@ class UploadProcessorTest {
 
             val outcome = processor().process(queued())
 
-            assertEquals(ProcessOutcome.RetryLater, outcome)
+            assertEquals(ProcessOutcome.ItemFailed, outcome)
             val item = dao.items.single()
             assertEquals(UploadStatus.QUEUED, item.status)
             assertEquals(1, item.attempts)
@@ -155,7 +155,7 @@ class UploadProcessorTest {
             queued("content://good")
 
             while (true) {
-                val next = dao.next(includeVideos = true, excludedIds = emptyList()) ?: break
+                val next = dao.next(includeVideos = true, afterId = 0) ?: break
                 assertEquals(ProcessOutcome.Finished, processor().process(next))
             }
 
@@ -171,10 +171,11 @@ class UploadProcessorTest {
             lookupFailure = UploadUnavailable("offline", null)
             val item = queued()
 
-            assertEquals(ProcessOutcome.RetryLater, processor().process(item))
+            assertEquals(ProcessOutcome.ServerUnavailable, processor().process(item))
 
             val saved = dao.items.single()
             assertEquals(UploadStatus.QUEUED, saved.status)
+            assertEquals(0, saved.attempts)
             assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", saved.sha256)
             assertEquals(4000, saved.width)
             assertEquals(1, inspections)
