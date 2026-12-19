@@ -1,5 +1,6 @@
 package app.fotobunker.viewer
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,8 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -143,4 +146,28 @@ internal fun ConfirmDelete(
         },
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.viewer_delete_cancel)) } },
     )
+}
+
+/** A page of the list did not load. Announced politely; one line with the retry beside it, so it stays small in landscape. */
+@Composable
+internal fun LoadErrorBar(onRetry: () -> Unit) {
+    val colors = FotobunkerTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(colors.scrim)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.library_error_title),
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onTile,
+        )
+        TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text(stringResource(R.string.library_retry), color = colors.accentOnDark)
+        }
+    }
 }

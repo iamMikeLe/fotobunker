@@ -26,6 +26,8 @@ fun ViewerRoute(
         state = state,
         imageLoader = media.imageLoader,
         dataSourceFactory = media.dataSourceFactory,
+        videoResume = viewModel::videoResume,
+        onVideoResume = viewModel::saveVideoResume,
         onDelete = { id -> viewModel.delete(id, onDeleted) },
         onDismissDeleteFailure = viewModel::dismissDeleteFailure,
         onClose = onClose,
