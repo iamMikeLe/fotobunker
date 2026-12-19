@@ -14,6 +14,7 @@ describe("loadConfig", () => {
       host: "0.0.0.0",
       port: 3000,
       uploadLimitBytes: 4 * 1024 ** 3,
+      logLevel: "info",
     });
   });
 
@@ -93,5 +94,10 @@ describe("the admin account", () => {
     expect(() => loadConfig({ ...valid, ADMIN_USERNAME: "bad name", ADMIN_PASSWORD: "x" })).toThrow(
       /ADMIN_USERNAME/,
     );
+  });
+
+  it("reads LOG_LEVEL and refuses an unknown level", () => {
+    expect(loadConfig({ ...valid, LOG_LEVEL: "debug" }).logLevel).toBe("debug");
+    expect(() => loadConfig({ ...valid, LOG_LEVEL: "loud" })).toThrow(/LOG_LEVEL/);
   });
 });
