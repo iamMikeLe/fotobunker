@@ -73,12 +73,10 @@ describe("HEIC and AVIF colours", { timeout: 60_000 }, () => {
     unnamed.write("cdef", unnamed.indexOf("colr"), "latin1");
     const named = await derive(hdr, "named.avif");
     const bare = await derive(unnamed, "bare.avif");
-    const [namedPixels, barePixels] = [named, bare].map(async ({ preview }) =>
-      cornerPixels(preview),
-    );
-    expectClose(await barePixels, await namedPixels, 3);
+    const namedPixels = await cornerPixels(named.preview);
+    expectClose(await cornerPixels(bare.preview), namedPixels, 3);
     // Tone mapped: the red of the picture is red, not the near black a PQ signal read as SDR gives
-    expect((await namedPixels)[0]?.[0]).toBeGreaterThan(120);
+    expect(namedPixels[0]?.[0]).toBeGreaterThan(120);
   });
 
   const brokenProfile = (size: number, damaged: boolean) => {
