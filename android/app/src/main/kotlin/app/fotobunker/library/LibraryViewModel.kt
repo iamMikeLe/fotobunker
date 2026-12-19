@@ -72,15 +72,16 @@ class LibraryViewModel
 
         val rows: Flow<PagingData<TimelineRow>> = items.map { it.withMonthHeaders() }.cachedIn(viewModelScope)
 
-        /** An item was moved to the trash from the viewer: the grid drops it at once, the storage card and any open album are read again. */
+        /** An item was moved to the trash from the viewer: the grid drops it at once, the storage card is read again. */
         fun itemDeleted(id: String) {
             removedIds.update { it + id }
             selection.remove(id)
-            libraryRefresh.requestAlbums()
             refreshStorage()
         }
 
         init {
+            // Deleted from an album: hide it and drop it from the selection, without reloading from the newest photo.
+            viewModelScope.launch { libraryRefresh.deleted.collect(::itemDeleted) }
             viewModelScope.launch {
                 val address =
                     try {

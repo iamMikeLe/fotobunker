@@ -86,7 +86,16 @@ class AddToAlbumViewModel
                     mutableState.update { it.copy(working = false, addFailure = created.exceptionOrNull()?.let(::albumFailure)) }
                     return@launch
                 }
-                mutableState.update { it.copy(albums = listOf(album) + it.albums.orEmpty(), createdAlbumId = album.id) }
+                mutableState.update {
+                    it.copy(
+                        albums =
+                            listOf(album) +
+                                it.albums.orEmpty().filter { other ->
+                                    other.id != album.id
+                                },
+                        createdAlbumId = album.id,
+                    )
+                }
                 add(album.id, mediaIds)
             }
         }

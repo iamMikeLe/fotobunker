@@ -89,29 +89,16 @@ class AlbumDetailViewModel
 
         val rows: Flow<PagingData<TimelineRow>> = items.map { it.withMonthHeaders() }.cachedIn(viewModelScope)
 
-        // The albums version this screen has dealt with.
-        private var seenAlbumsVersion = libraryRefresh.albumsVersion.value
-
-        /** An item was moved to the trash from the viewer: the grid drops it at once, the count and cover are read again, and the library grid is told. */
+        /** An item was moved to the trash from the viewer: the grid drops it at once, the count and cover are read again, and the library is told. */
         fun itemDeleted(id: String) {
             removedIds.update { it + id }
             selection.remove(id)
-            libraryRefresh.request()
+            libraryRefresh.itemDeleted(id)
             refresh()
         }
 
         init {
             refresh()
-            // A photo moved to the trash from the library, or restored from it, changes this album too.
-            viewModelScope.launch {
-                libraryRefresh.albumsVersion.collect { version ->
-                    if (version != seenAlbumsVersion) {
-                        seenAlbumsVersion = version
-                        generation.update { it + 1 }
-                        refresh()
-                    }
-                }
-            }
         }
 
         fun refresh() {

@@ -2,8 +2,10 @@ package app.fotobunker.albums
 
 import androidx.lifecycle.SavedStateHandle
 import app.fotobunker.library.LibraryRefresh
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -100,18 +102,21 @@ class AlbumDetailViewModelTest {
         AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server), refresh) { error("no images") }
 
     @Test
-    fun `an item moved to the trash asks the library to refresh and reads the album again`() {
+    fun `an item moved to the trash is passed on to the library and the album is read again`() {
         server.enqueue(albumResponse(count = 2))
         server.enqueue(albumResponse(count = 1))
         val refresh = LibraryRefresh()
+        val passedOn = mutableListOf<String>()
+        val collecting = CoroutineScope(Dispatchers.Unconfined).launch { refresh.deleted.collect { passedOn += it } }
         val viewModel = viewModel(refresh)
         viewModel.state.await { it.album?.mediaCount == 2 }
 
         viewModel.itemDeleted(MEDIA_A)
 
-        assertEquals(1, refresh.version.value)
+        assertEquals(listOf(MEDIA_A), passedOn)
+        assertEquals(0, refresh.version.value)
         viewModel.state.await { it.album?.mediaCount == 1 }
-        assertEquals(2, server.requestCount)
+        collecting.cancel()
     }
 
     @Test
@@ -125,20 +130,5 @@ class AlbumDetailViewModelTest {
         viewModel.itemDeleted(MEDIA_A)
 
         assertEquals(setOf(MEDIA_B), viewModel.selection.ids.value)
-    }
-
-    @Test
-    fun `a change made elsewhere reads the album again, once`() {
-        server.enqueue(albumResponse(count = 2))
-        server.enqueue(albumResponse(count = 1))
-        val refresh = LibraryRefresh()
-        val viewModel = viewModel(refresh)
-        viewModel.state.await { it.album?.mediaCount == 2 }
-
-        refresh.requestAlbums()
-
-        viewModel.state.await { it.album?.mediaCount == 1 }
-        assertEquals(2, server.requestCount)
-        assertEquals(0, refresh.version.value)
     }
 }

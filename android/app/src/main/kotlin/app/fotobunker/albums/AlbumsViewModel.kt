@@ -54,7 +54,7 @@ class AlbumsViewModel
 
         /** Creates the album; [AlbumsUiState.created] turns true once it exists. A failure stays in the state for the dialog. */
         fun create(name: String) {
-            if (state.value.creating) return
+            if (state.value.creating || state.value.created) return
             mutableState.update { it.copy(creating = true, createFailure = null) }
             viewModelScope.launch {
                 val created = albumCall { repository.create(name) }
@@ -63,7 +63,11 @@ class AlbumsViewModel
                         creating = false,
                         created = created.isSuccess,
                         createFailure = created.exceptionOrNull()?.let(::albumFailure),
-                        albums = created.getOrNull()?.let { album -> listOf(album) + it.albums.orEmpty() } ?: it.albums,
+                        albums =
+                            created.getOrNull()?.let { album ->
+                                listOf(album) + it.albums.orEmpty().filter { other -> other.id != album.id }
+                            }
+                                ?: it.albums,
                     )
                 }
             }

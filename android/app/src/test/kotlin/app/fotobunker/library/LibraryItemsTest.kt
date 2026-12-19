@@ -79,9 +79,9 @@ class LibraryItemsTest {
             assertEquals(listOf(first, second), viewModel.items.asSnapshot().map { it.id })
             viewModel.selection.toggle(first)
             viewModel.selection.toggle(second)
-            viewModel.itemDeleted(first)
+            // Deleted from an album: the library hides it and drops it from the selection, without a reload.
+            refresh.itemDeleted(first)
             assertEquals(setOf(second), viewModel.selection.ids.value)
-            assertEquals(1, refresh.albumsVersion.value)
             assertEquals(0, refresh.version.value)
             assertEquals(listOf(second), viewModel.items.asSnapshot().map { it.id })
         }
