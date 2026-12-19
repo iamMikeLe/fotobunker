@@ -13,7 +13,7 @@ export const authRoutes: FastifyPluginAsyncTypebox = async (app) => {
     "/auth/login",
     {
       config: { auth: "public" },
-      preHandler: limit,
+      preHandler: limit.check,
       schema: {
         tags: ["auth"],
         operationId: "login",
@@ -32,6 +32,7 @@ export const authRoutes: FastifyPluginAsyncTypebox = async (app) => {
       const { username, password, deviceName } = request.body;
       const tokens = await app.auth.login(username, password, deviceName ?? unknownDeviceName);
       if (tokens === undefined) throw new HttpError(401, "Wrong username or password");
+      limit.remember(request);
       return tokens;
     },
   );
