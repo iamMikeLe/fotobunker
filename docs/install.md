@@ -91,7 +91,9 @@ Your proxy must:
 
 When the last chunk of a file arrives the server checks its size, type and SHA-256 and files it before it
 answers, so the answer to the last chunk of a large file can take a while. The read timeouts below cover
-this. Unfinished uploads are removed 24 hours after they were created.
+this. Unfinished uploads are removed 24 hours after they were created. An upload that arrived in full but
+could not be completed is removed 24 hours after its last byte. A phone that asks for a removed upload
+gets 404 or 410 and starts the upload again.
 
 Each example gets a certificate for you (Caddy and Traefik) or leaves it to certbot (nginx). Set
 `TRUST_PROXY` to the proxy's address as the container sees it, see

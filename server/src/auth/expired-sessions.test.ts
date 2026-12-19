@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { startSessionSweep } from "./expired-sessions.js";
 import type { AuthStore } from "./store.js";
 
@@ -33,5 +33,27 @@ describe("startSessionSweep", () => {
     const stop = startSessionSweep(store, (error) => errors.push(error));
     await stop();
     expect(errors).toEqual([failure]);
+  });
+
+  it("reports a store that throws before it returns a promise, and tries again on the next run", async () => {
+    const failure = new Error("database is locked");
+    let calls = 0;
+    const store = {
+      deleteExpiredSessions: () => {
+        calls += 1;
+        throw failure;
+      },
+    } as unknown as AuthStore; // a partial mock: the sweep uses only this one query
+    const errors: unknown[] = [];
+    vi.useFakeTimers();
+    try {
+      const stop = startSessionSweep(store, (error) => errors.push(error));
+      await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+      await stop();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(calls).toBe(2);
+    expect(errors).toEqual([failure, failure]);
   });
 });

@@ -16,8 +16,14 @@ export interface StaleUploadOptions {
   onFailed: (id: string, code: string | undefined) => void;
 }
 
+/** The modification time, or undefined when the file does not exist. Any other error is thrown. */
 async function modifiedAt(path: string): Promise<number | undefined> {
-  return (await stat(path).catch(() => undefined))?.mtimeMs;
+  try {
+    return (await stat(path)).mtimeMs;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
+    throw error;
+  }
 }
 
 /**
@@ -25,7 +31,8 @@ async function modifiedAt(path: string): Promise<number | undefined> {
  * - bytes and info file, all bytes received: the later of its creation and the arrival of the last
  *   byte (the bytes file's modification time), so a slow upload that only just arrived in full
  *   keeps its 24 hours for the client's retry of the completion;
- * - bytes and info file, not all received: tus expires it, not this;
+ * - bytes and info file, not all received: tus expires it, not this (a phone that comes back after
+ *   24 hours since creation gets 410 and starts over);
  * - bytes without an info file, or an info file without bytes (or one tus cannot read): the
  *   later modification time of what is there.
  */
@@ -46,7 +53,8 @@ async function lastChance(options: StaleUploadOptions, id: string): Promise<numb
  * Removes the uploads a client can no longer finish and tus does not expire: those received in
  * full but never completed, and files left without their partner. The bytes and the info file go
  * together, the bytes first. An upload being completed right now is skipped. A removal that fails
- * is reported and the others go on. Resolves to the number of uploads removed.
+ * is reported and the others go on; so does a file that cannot be inspected (any error but a missing
+ * file), which is left alone. Resolves to the number of uploads removed.
  */
 export async function removeStaleUploads(options: StaleUploadOptions): Promise<number> {
   const ids = new Set<string>();

@@ -38,20 +38,29 @@ export const uploadRoutes: RoutePlugin = (app, _options, done) => {
     parsed(null, "");
   });
 
-  /** Removes what tus expires, then the uploads it does not (received in full, never completed). */
+  /**
+   * Removes what tus expires, and the uploads it does not (received in full, never completed). One
+   * failing does not skip the other. Failures are logged and never thrown, at start too: a clean-up
+   * that cannot run is no reason to refuse to serve.
+   */
   async function cleanUp() {
-    await tus.cleanUpExpiredUploads();
-    await removeStaleUploads((uploadId, code) => {
-      app.log.warn({ uploadId, code }, "removing a stale upload failed");
-    });
+    const results = await Promise.allSettled([
+      tus.cleanUpExpiredUploads(),
+      removeStaleUploads((uploadId, code) => {
+        app.log.warn({ uploadId, code }, "removing a stale upload failed");
+      }),
+    ]);
+    for (const result of results) {
+      if (result.status === "rejected") {
+        app.log.error({ err: result.reason }, "removing expired uploads failed");
+      }
+    }
   }
 
   app.addHook("onReady", async () => {
     await cleanUp();
     cleanupTimer = setInterval(() => {
-      cleanUp().catch((error: unknown) => {
-        app.log.error({ err: error }, "removing expired uploads failed");
-      });
+      void cleanUp();
     }, cleanupIntervalMs);
     cleanupTimer.unref();
   });

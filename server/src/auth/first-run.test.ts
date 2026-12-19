@@ -51,4 +51,15 @@ describe("createFirstAdmin", () => {
     }
     expect(inserted).toEqual([]);
   });
+
+  it("counts characters, not UTF-16 units: emoji passwords", async () => {
+    const accepted = storeWith(0);
+    const longest = "\u{1F600}".repeat(maximumPasswordLength);
+    expect(await failureOf(accepted.store, longest)).toBe("");
+    expect(
+      await failureOf(storeWith(0).store, "\u{1F600}".repeat(maximumPasswordLength + 1)),
+    ).toMatch(/at most 1024/);
+    expect(await failureOf(storeWith(0).store, "\u{1F600}".repeat(11))).toMatch(/at least 12/);
+    expect(await failureOf(storeWith(0).store, "\u{1F600}".repeat(12))).toBe("");
+  });
 });

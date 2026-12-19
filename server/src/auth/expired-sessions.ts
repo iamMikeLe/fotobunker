@@ -14,8 +14,11 @@ export function startSessionSweep(
   now: () => Date = () => new Date(),
 ): () => Promise<void> {
   let running: Promise<unknown> = Promise.resolve();
+  // In an async function, so a store that throws before it returns a promise is caught too.
   const run = () => {
-    running = store.deleteExpiredSessions(now()).catch(onError);
+    running = (async () => {
+      await store.deleteExpiredSessions(now());
+    })().catch(onError);
   };
   run();
   const timer = setInterval(run, sweepIntervalMs);

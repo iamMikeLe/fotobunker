@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FileStore } from "@tus/file-store";
@@ -76,6 +76,25 @@ describe("removeStaleUploads", () => {
       idOf("b"),
       `${idOf("b")}.json`,
     ]);
+  });
+
+  it("counts from the upload's creation when its bytes are older than that", async () => {
+    await addUpload(idOf("a"), { size: 10, received: 10, created: 3, arrived: 40 });
+    await addUpload(idOf("b"), { size: 10, received: 10, created: 26, arrived: 40 });
+    expect(await run()).toBe(1);
+    expect(await stored()).toEqual([idOf("a"), `${idOf("a")}.json`]);
+  });
+
+  it("leaves an upload alone, and reports it, when a file cannot be inspected", async () => {
+    // A link that points at itself: the file exists but cannot be read (not "missing").
+    await symlink(idOf("a"), join(directory, idOf("a")));
+    await writeFile(join(directory, `${idOf("a")}.json`), "{}");
+    await utimes(join(directory, `${idOf("a")}.json`), ago(30), ago(30));
+    await addUpload(idOf("b"), { size: 10, received: 10, created: 30, arrived: 30 });
+    const failures: { id: string; code: string | undefined }[] = [];
+    expect(await run(failures)).toBe(1);
+    expect(failures).toEqual([{ id: idOf("a"), code: "ELOOP" }]);
+    expect(await stored()).toEqual([idOf("a"), `${idOf("a")}.json`]);
   });
 
   it("leaves an unfinished upload to tus", async () => {
