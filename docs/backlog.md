@@ -146,4 +146,4 @@ Issue 18 (a server-side fallback optimiser) was dropped from version 1; numbers 
 stay valid. See [decisions.md](decisions.md#decisions).
 
 Left for after the first release: web viewer, iOS app, search, map view, S3-compatible storage, public
-share links, AVIF photos, F-Droid metadata and submission.
+share links, F-Droid metadata and submission.

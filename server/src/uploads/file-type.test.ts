@@ -22,6 +22,15 @@ describe("detectFileType", () => {
     expect(detectFileType(ftyp("heic"))).toMatchObject({ kind: "photo", mime: "image/heic" });
   });
 
+  it("accepts an AVIF photo by its ftyp brand", () => {
+    expect(detectFileType(ftyp("avif"))).toMatchObject({
+      kind: "photo",
+      mime: "image/avif",
+      extension: "avif",
+    });
+    expect(detectFileType(ftyp("avis"))).toMatchObject({ kind: "photo", mime: "image/avif" });
+  });
+
   it("refuses text, scripts and files that are too short", () => {
     expect(detectFileType(Buffer.from("<?php echo 1; ?>   "))).toBeUndefined();
     expect(detectFileType(Buffer.from([0xff, 0xd8]))).toBeUndefined();
