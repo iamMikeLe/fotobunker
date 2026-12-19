@@ -2,12 +2,13 @@ import { Type } from "typebox";
 import { component } from "../api/components.js";
 import { Id } from "../api/shared-schemas.js";
 import { Role } from "../users/schemas.js";
+import { maximumPasswordLength } from "./password-limits.js";
 
 // Request bodies use plain schemas; the title names the generated client type.
 export const LoginBody = Type.Object(
   {
     username: Type.String({ minLength: 1, maxLength: 64 }),
-    password: Type.String({ minLength: 1, maxLength: 1024 }),
+    password: Type.String({ minLength: 1, maxLength: maximumPasswordLength }),
     deviceName: Type.Optional(
       Type.String({ maxLength: 100, description: "Shown in the session list" }),
     ),

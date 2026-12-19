@@ -71,6 +71,33 @@ function describeStore(
       expect((await store.findSession(sessionId))?.refreshTokenHash).toBe("hash-2");
     });
 
+    it("deletes the sessions that expired and keeps the others", async () => {
+      const expired = await addUserWithSession("hash-expired");
+      const expiring = await addUserWithSession("hash-expiring");
+      const active = await addUserWithSession("hash-active");
+      const rotation = (expiresAt: Date) => ({
+        refreshTokenHash: "next",
+        expiresAt,
+        lastUsedAt: now,
+      });
+      // A session that was refreshed has a later expiry and stays.
+      await store.rotateSession(active.sessionId, "hash-active", {
+        ...rotation(new Date(now.getTime() + 1000)),
+        refreshTokenHash: "hash-active-2",
+      });
+      await store.rotateSession(expiring.sessionId, "hash-expiring", {
+        ...rotation(new Date(now.getTime() - 1)),
+        refreshTokenHash: "hash-expiring-2",
+      });
+
+      // `addUserWithSession` sessions expire at `now`, so they are expired at `now` exactly.
+      expect(await store.deleteExpiredSessions(now)).toBe(2);
+      expect(await store.findSession(expired.sessionId)).toBeUndefined();
+      expect(await store.findSession(expiring.sessionId)).toBeUndefined();
+      expect(await store.findSession(active.sessionId)).toBeDefined();
+      expect(await store.deleteExpiredSessions(now)).toBe(0);
+    });
+
     it("deletes a session only for its own user when a user is named", async () => {
       const { userId, sessionId } = await addUserWithSession();
       await store.deleteSession(sessionId, randomUUID());

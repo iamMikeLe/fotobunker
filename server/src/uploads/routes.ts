@@ -26,7 +26,7 @@ const tusIdPattern = /^[0-9a-f]{32}$/;
 const cleanupIntervalMs = 60 * 60 * 1000;
 
 export const uploadRoutes: RoutePlugin = (app, _options, done) => {
-  const { server: tus, unfinishedBytes } = createTusServer(app);
+  const { server: tus, unfinishedBytes, removeStaleUploads } = createTusServer(app);
   const mediaStore = createMediaStore(app.database);
   let cleanupTimer: NodeJS.Timeout | undefined;
 
@@ -38,12 +38,29 @@ export const uploadRoutes: RoutePlugin = (app, _options, done) => {
     parsed(null, "");
   });
 
+  /**
+   * Removes what tus expires, and the uploads it does not (received in full, never completed). One
+   * failing does not skip the other. Failures are logged and never thrown, at start too: a clean-up
+   * that cannot run is no reason to refuse to serve.
+   */
+  async function cleanUp() {
+    const results = await Promise.allSettled([
+      tus.cleanUpExpiredUploads(),
+      removeStaleUploads((uploadId, code) => {
+        app.log.warn({ uploadId, code }, "removing a stale upload failed");
+      }),
+    ]);
+    for (const result of results) {
+      if (result.status === "rejected") {
+        app.log.error({ err: result.reason }, "removing expired uploads failed");
+      }
+    }
+  }
+
   app.addHook("onReady", async () => {
-    await tus.cleanUpExpiredUploads();
+    await cleanUp();
     cleanupTimer = setInterval(() => {
-      tus.cleanUpExpiredUploads().catch((error: unknown) => {
-        app.log.error({ err: error }, "removing expired uploads failed");
-      });
+      void cleanUp();
     }, cleanupIntervalMs);
     cleanupTimer.unref();
   });
@@ -123,7 +140,7 @@ export const uploadRoutes: RoutePlugin = (app, _options, done) => {
         operationId: "getUploadOffset",
         summary: "How many bytes of the upload the server has (tus offset)",
         description:
-          "Unfinished uploads are removed 24 hours after they were created. A 404 or 410 answer after the whole file was sent means the upload is gone: call `GET /media/check?sha256=`; when it returns a `mediaId` the file is done, otherwise start the upload again.",
+          "Unfinished uploads are removed 24 hours after they were created, and one that arrived in full but could not be completed 24 hours after its last byte. A 404 or 410 answer after the whole file was sent means the upload is gone: call `GET /media/check?sha256=`; when it returns a `mediaId` the file is done, otherwise start the upload again.",
         params: UploadParameters,
         headers: OffsetHeaders,
         response: { 200: UploadOffset, 404: ErrorResponse, ...authenticatedErrors },

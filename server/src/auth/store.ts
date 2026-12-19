@@ -22,6 +22,8 @@ export interface AuthStore {
   rotateSession: (id: string, expectedHash: string, change: SessionRotation) => Promise<boolean>;
   /** Deletes a session; with `userId`, only if it belongs to that user. */
   deleteSession: (id: string, userId?: string) => Promise<void>;
+  /** Deletes every session that expired at or before `now`, in one statement; resolves to how many. */
+  deleteExpiredSessions: (now: Date) => Promise<number>;
 }
 
 export function createAuthStore(database: Database): AuthStore {
