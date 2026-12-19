@@ -5,6 +5,8 @@ import app.fotobunker.optimise.OptimiserInput
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
@@ -90,7 +92,15 @@ class UploadProcessor(
         onItem(item)
         if (item.sha256 == null) {
             val source = media.open(item.sourceUri)
-            val hash = source.open(0).use { stream -> Sha256Hasher.hex(stream) { reporter.report(it, source.length) } }
+            val context = currentCoroutineContext()
+            // Checked at every piece, so cancelling stops the reading of a large file too.
+            val hash =
+                source.open(0).use { stream ->
+                    Sha256Hasher.hex(stream) {
+                        context.ensureActive()
+                        reporter.report(it, source.length)
+                    }
+                }
             val details = media.inspect(item.sourceUri, item.kind)
             item =
                 save(
@@ -124,11 +134,19 @@ class UploadProcessor(
         var item = save(checked.moveTo(UploadStatus.OPTIMISING))
         onItem(item)
         val original = media.open(item.sourceUri)
+        val context = currentCoroutineContext()
         val optimiser = if (item.kind == MediaKind.PHOTO) photoOptimiser else videoOptimiser
         val output = optimiser.optimise(OptimiserInput(original, item.mime)) { reporter.report(it) }
         try {
             // A new file cannot continue an upload of an earlier one, and has its own checksum.
-            val sha = if (output.isOriginal) item.sha256 else output.source.open(0).use { Sha256Hasher.hex(it) }
+            val sha =
+                if (output.isOriginal) {
+                    item.sha256
+                } else {
+                    output.source.open(0).use { stream ->
+                        Sha256Hasher.hex(stream) { context.ensureActive() }
+                    }
+                }
             item =
                 save(
                     item.copy(

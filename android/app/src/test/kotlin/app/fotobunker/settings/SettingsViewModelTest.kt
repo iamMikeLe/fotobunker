@@ -56,6 +56,8 @@ class SettingsViewModelTest {
             id: Long,
         ) = Unit
 
+        override suspend fun resetBackup() = Unit
+
         override suspend fun backupVersion(): String? = null
 
         override suspend fun setBackupVersion(version: String) = Unit

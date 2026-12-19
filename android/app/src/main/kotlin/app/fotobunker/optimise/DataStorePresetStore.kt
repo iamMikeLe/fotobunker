@@ -46,6 +46,14 @@ class DataStorePresetStore(
         }
     }
 
+    override suspend fun clear() {
+        dataStore.edit {
+            it.remove(SELECTED)
+            it.remove(CACHED)
+            it.remove(CACHED_DEFAULT)
+        }
+    }
+
     private companion object {
         val SELECTED = stringPreferencesKey("selected_preset")
         val CACHED = stringPreferencesKey("cached_presets")

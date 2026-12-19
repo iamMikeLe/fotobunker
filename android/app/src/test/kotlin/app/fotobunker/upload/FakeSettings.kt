@@ -32,6 +32,11 @@ class FakeSettings(
         watermarks[collection] = id
     }
 
+    override suspend fun resetBackup() {
+        state.value = state.value.copy(autoBackup = false)
+        watermarks.clear()
+    }
+
     override suspend fun backupVersion(): String? = null
 
     override suspend fun setBackupVersion(version: String) = Unit

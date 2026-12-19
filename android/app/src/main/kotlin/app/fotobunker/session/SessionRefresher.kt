@@ -30,11 +30,12 @@ class SessionRefresher(
     private val lock = Any()
 
     /** Forgets the stored session, but only when it is still [account]'s: a newer sign-in stays. */
-    fun signOutIfCurrent(account: Account) =
+    fun signOutIfCurrent(account: Account) {
         synchronized(lock) {
-            val session = runBlocking { store.current() }
-            if (session != null && session.account.sharesOriginAndUserWith(account)) runBlocking { store.clear() }
+            val session = runBlocking { store.current() } ?: return
+            if (session.account.sharesOriginAndUserWith(account)) runBlocking { store.replaceIfCurrent(session, null) }
         }
+    }
 
     /**
      * Returns the session to retry with after a call made for [account] using [failedToken] got 401, or null
@@ -65,7 +66,7 @@ class SessionRefresher(
                     ).build()
             client.newCall(request).execute().use { reply ->
                 if (reply.code in REFUSED_CODES) {
-                    if (stillCurrent(session)) runBlocking { store.clear() }
+                    runBlocking { store.replaceIfCurrent(session, null) }
                     return null
                 }
                 if (!reply.isSuccessful) return null
@@ -76,10 +77,9 @@ class SessionRefresher(
                         return null // a proxy error page, say: fail this call, keep the session
                     }
                 val renewed = Session(session.serverUrl, tokens.accessToken, tokens.refreshToken, tokens.userId, tokens.role)
-                // Someone signed out or in while the server answered: their session stays as it is.
-                if (!stillCurrent(session)) return null
                 try {
-                    runBlocking { store.save(renewed) }
+                    // Someone signed out or in while the server answered: their session stays as it is.
+                    if (!runBlocking { store.replaceIfCurrent(session, renewed) }) return null
                 } catch (error: IOException) {
                     return abandon(session)
                 } catch (error: GeneralSecurityException) {
@@ -93,8 +93,6 @@ class SessionRefresher(
 
     // The new tokens could not be stored and the old refresh token is spent, so the session is over.
     private fun abandon(session: Session): Session? = null.also { signOutIfCurrent(session.account) }
-
-    private fun stillCurrent(session: Session) = runBlocking { store.current() } == session
 
     private companion object {
         val JSON = "application/json".toMediaType()

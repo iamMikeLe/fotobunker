@@ -20,7 +20,14 @@ class UploadAccountDataTest {
     private var resumed = 0
     private var presetsForgotten = 0
     private val accountData =
-        UploadAccountData(dao, settings, guard, cancelWork = { cancelled++ }, resumeWork = { resumed++ }, forgetPresets = { presetsForgotten++ })
+        UploadAccountData(
+            dao,
+            settings,
+            guard,
+            cancelWork = { cancelled++ },
+            resumeWork = { resumed++ },
+            forgetPresets = { presetsForgotten++ },
+        )
 
     private suspend fun queueOne() {
         dao.insert(

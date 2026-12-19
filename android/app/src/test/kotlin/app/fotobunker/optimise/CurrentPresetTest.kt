@@ -23,7 +23,7 @@ class CurrentPresetTest {
             store.selected = "space_saver"
             val current = currentPreset()
             current.get()
-            serverDefault = "quality"
+            serverDefault = "high_quality"
             store.selected = "space_saver"
 
             current.reset()
@@ -31,7 +31,7 @@ class CurrentPresetTest {
             assertEquals(null, store.selected)
             assertEquals(null, store.cachedList)
             // The next read asks the server again instead of using the copy kept for a few minutes.
-            assertEquals("quality", current.get().name)
+            assertEquals("high_quality", current.get().name)
         }
 
     @Test

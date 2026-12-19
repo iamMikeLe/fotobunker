@@ -11,6 +11,7 @@ import android.provider.MediaStore
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import app.fotobunker.session.SessionStore
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
@@ -119,12 +120,29 @@ class CameraBackupWorker
         @Assisted params: WorkerParameters,
         private val backup: CameraBackup,
         private val settings: UploadSettingsStore,
+        private val sessions: SessionStore,
+        private val guard: UploadItemGuard,
         private val scheduler: UploadScheduler,
     ) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result {
-            if (!settings.current().autoBackup) return Result.success()
-            backup.scan()
-            scheduler.schedule()
+            if (CameraBackupRun(settings, sessions, guard, backup::scan).run() != null) scheduler.schedule()
             return Result.success()
         }
     }
+
+/**
+ * One scan of the camera folder. The checks and the scan happen while holding the [UploadItemGuard], so a scan that
+ * waited for an account change finds backup off or nobody signed in and queues nothing.
+ */
+class CameraBackupRun(
+    private val settings: UploadSettingsStore,
+    private val sessions: SessionStore,
+    private val guard: UploadItemGuard,
+    private val scan: suspend () -> Int,
+) {
+    /** How many items were queued, or null when no scan was made. */
+    suspend fun run(): Int? =
+        guard.hold {
+            if (!settings.current().autoBackup || sessions.current() == null) null else scan()
+        }
+}

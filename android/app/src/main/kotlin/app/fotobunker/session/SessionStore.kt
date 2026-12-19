@@ -11,4 +11,13 @@ interface SessionStore {
     suspend fun save(session: Session)
 
     suspend fun clear()
+
+    /**
+     * Stores [new] (or signs out, for null) only if the stored session is still [expected]; false when it
+     * is not. Checked and written as one step, so a sign-in that happened meanwhile is never overwritten.
+     */
+    suspend fun replaceIfCurrent(
+        expected: Session,
+        new: Session?,
+    ): Boolean
 }

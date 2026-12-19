@@ -8,8 +8,12 @@ class UploadAccountData(
     private val settings: UploadSettingsStore,
     private val guard: UploadItemGuard,
     private val cancelWork: () -> Unit,
+    private val resumeWork: suspend () -> Unit,
+    private val forgetPresets: suspend () -> Unit,
 ) : AccountData {
     override fun stopWork() = cancelWork()
+
+    override suspend fun resumeWork() = resumeWork.invoke()
 
     override suspend fun clearForNewAccount() {
         cancelWork()
@@ -17,5 +21,6 @@ class UploadAccountData(
             queue.deleteAll()
             settings.resetBackup()
         }
+        forgetPresets()
     }
 }

@@ -8,6 +8,7 @@ import app.fotobunker.signin.ServerAddressError
 import app.fotobunker.signin.ServerAddressResult
 import app.fotobunker.signin.parseServerAddress
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
@@ -94,12 +95,16 @@ class ServerSessionRepository(
     private suspend fun saveSession(session: Session): SignInResult =
         try {
             val account = session.account
-            if (lastAccount.get() != account) {
+            val sameAccount = lastAccount.get() == account
+            if (!sameAccount) {
+                // Forgotten first: if the process dies part-way, the next sign-in clears again.
+                lastAccount.clear()
                 store.clear()
                 accountData.clearForNewAccount()
                 lastAccount.set(account)
             }
             store.save(session)
+            if (sameAccount) accountData.resumeWork()
             SignInResult.Success
         } catch (error: IOException) {
             SignInResult.StorageError
@@ -118,7 +123,8 @@ class ServerSessionRepository(
         } catch (error: IOException) {
             // Offline: the server session expires on its own.
         } finally {
-            store.clear()
+            // Only the session that was signed out: one that signed in meanwhile stays.
+            withContext(NonCancellable + Dispatchers.IO) { refresher.signOutIfCurrent(session.account) }
         }
     }
 

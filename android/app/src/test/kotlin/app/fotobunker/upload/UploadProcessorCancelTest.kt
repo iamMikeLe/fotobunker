@@ -47,8 +47,18 @@ class UploadProcessorCancelTest {
     @Test
     fun `hashing a large file stops soon after the work is cancelled`() =
         runTest {
-            val id = dao.insert(UploadItem(sourceUri = "content://a", displayName = "a.mp4", kind = MediaKind.VIDEO, mime = "video/mp4", originalBytes = 1))
-            val processor = UploadProcessor(dao, media, { null }, PassThroughOptimiser(), PassThroughOptimiser()) { _, _, _, _ -> error("not used") }
+            val id =
+                dao.insert(
+                    UploadItem(
+                        sourceUri = "content://a",
+                        displayName = "a.mp4",
+                        kind = MediaKind.VIDEO,
+                        mime = "video/mp4",
+                        originalBytes = 1,
+                    ),
+                )
+            val processor =
+                UploadProcessor(dao, media, { null }, PassThroughOptimiser(), PassThroughOptimiser()) { _, _, _, _ -> error("not used") }
             job = launch(start = CoroutineStart.LAZY) { processor.process(checkNotNull(dao.get(id))) }
 
             job.start()

@@ -50,25 +50,44 @@ class DataStoreSessionStore(
     // One lock for the first read, save and clear, so a slow first read cannot overwrite a newer session.
     private val mutex = Mutex()
 
-    override suspend fun current(): Session? {
-        val known = cached ?: mutex.withLock { cached ?: Optional.ofNullable(session.first()).also { cached = it } }
-        return known.orElse(null)
-    }
+    override suspend fun current(): Session? = (cached ?: mutex.withLock { loaded() }).orElse(null)
+
+    // Call with the mutex held.
+    private suspend fun loaded(): Optional<Session> = cached ?: Optional.ofNullable(session.first()).also { cached = it }
 
     override suspend fun save(session: Session) {
+        val encoded = encode(session)
+        mutex.withLock { write(session, encoded) }
+    }
+
+    // Encrypts first, so a failing Keystore changes nothing.
+    private fun encode(session: Session): String {
         val stored = Stored(session.serverUrl, session.accessToken, session.refreshToken, session.userId.toString(), session.role.value)
-        val encrypted = cipher.encrypt(Json.encodeToString(Stored.serializer(), stored).toByteArray())
-        mutex.withLock {
-            dataStore.edit { it[KEY] = Base64.getEncoder().encodeToString(encrypted) }
-            cached = Optional.of(session)
+        return Base64.getEncoder().encodeToString(cipher.encrypt(Json.encodeToString(Stored.serializer(), stored).toByteArray()))
+    }
+
+    private suspend fun write(
+        session: Session?,
+        encoded: String?,
+    ) {
+        dataStore.edit { if (encoded == null) it.remove(KEY) else it[KEY] = encoded }
+        cached = Optional.ofNullable(session)
+    }
+
+    override suspend fun replaceIfCurrent(
+        expected: Session,
+        new: Session?,
+    ): Boolean {
+        val encoded = new?.let(::encode)
+        return mutex.withLock {
+            if (loaded().orElse(null) != expected) return false
+            write(new, encoded)
+            true
         }
     }
 
     override suspend fun clear() {
-        mutex.withLock {
-            dataStore.edit { it.remove(KEY) }
-            cached = Optional.empty()
-        }
+        mutex.withLock { write(null, null) }
     }
 
     // A value that cannot be decrypted counts as signed out for that read. The key is deleted only when it is

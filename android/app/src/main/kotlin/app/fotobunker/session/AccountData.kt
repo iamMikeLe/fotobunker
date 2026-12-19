@@ -5,7 +5,10 @@ interface AccountData {
     /** Cancels the running and scheduled upload and camera-backup work. Anything queued stays. */
     fun stopWork()
 
-    /** Forgets the previous account's queue and turns camera backup off. Runs before a new session is saved. */
+    /** Starts the work again for the signed-in account: queued uploads and, when it is on, camera backup. */
+    suspend fun resumeWork()
+
+    /** Forgets the previous account's queue turns camera backup off and drops its preset choice. Runs before a new session is saved. */
     suspend fun clearForNewAccount()
 }
 
@@ -14,4 +17,6 @@ interface LastAccountStore {
     suspend fun get(): Account?
 
     suspend fun set(account: Account)
+
+    suspend fun clear()
 }
