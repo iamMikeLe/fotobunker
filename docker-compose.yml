@@ -5,11 +5,14 @@ services:
   fotobunker:
     image: ghcr.io/iammikele/fotobunker-server:latest
     restart: unless-stopped
+    # A tiny init process passes the stop signal on to the server and cleans up its child processes
+    init: true
     environment:
       PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL in .env}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
       TRUST_PROXY: ${TRUST_PROXY:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
     volumes:
       - ${DATA_PATH:-./data}:/data
     ports:

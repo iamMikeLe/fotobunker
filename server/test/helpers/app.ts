@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Writable } from "node:stream";
 import { buildApp } from "../../src/app.js";
 import { loadConfig } from "../../src/config/config.js";
 
@@ -21,6 +22,8 @@ export interface TestApp {
 export interface TestAppOptions {
   /** Overrides for the environment variables; `undefined` removes one. By default the first admin is `admin` / `correct-horse`. */
   environment?: Record<string, string | undefined>;
+  /** Where the log goes. The log is off (`LOG_LEVEL=silent`) unless the test sets a level. */
+  logStream?: Writable;
 }
 
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
@@ -33,8 +36,10 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       DATABASE_URL: databasePath,
       ADMIN_USERNAME: "admin",
       ADMIN_PASSWORD: "correct-horse",
+      LOG_LEVEL: "silent",
       ...options.environment,
     }),
+    options.logStream,
   );
   return {
     app,

@@ -51,13 +51,17 @@ export const codesByStatus: Record<number, string> = {
 
 /** Makes validation failures, unknown routes and thrown errors all answer with the error shape. */
 export function registerErrorHandling(app: FastifyInstance): void {
-  app.setErrorHandler((error: FastifyError, _request, reply) => {
+  app.setErrorHandler((error: FastifyError, request, reply) => {
     if (error.validation !== undefined) {
       return reply.code(400).send({ code: "validation_failed", message: error.message });
     }
     if (error instanceof HttpError) void reply.headers(error.headers);
     const statusCode = error.statusCode ?? 500;
     if (statusCode >= 500) {
+      request.log.error(
+        { err: error, method: request.method, route: request.routeOptions.url },
+        "request failed",
+      );
       return reply
         .code(statusCode)
         .send({ code: "internal_error", message: "Something went wrong on the server" });

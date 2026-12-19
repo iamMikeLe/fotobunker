@@ -5,7 +5,7 @@ The server reads its settings from environment variables. With the compose files
 the variable.
 
 The compose files pass only some variables to the container: `PUBLIC_URL`, `ADMIN_USERNAME`,
-`ADMIN_PASSWORD` and `TRUST_PROXY`, plus `DATABASE_URL` in the PostgreSQL file. Any other variable in
+`ADMIN_PASSWORD`, `TRUST_PROXY` and `LOG_LEVEL`, plus `DATABASE_URL` in the PostgreSQL file. Any other variable in
 the table (`UPLOAD_LIMIT_BYTES`, `HOST`, `PORT`, `DATA_DIR`, and so on) is not read from `.env`: add it
 under `environment:` of the `fotobunker` service in the compose file. Changing `PORT` also means changing
 the port mapping and the proxy.
@@ -21,6 +21,7 @@ the port mapping and the proxy.
 | `HOST` | No | `0.0.0.0` | Address the server listens on inside the container. |
 | `PORT` | No | `3000` | Port the server listens on, 1 to 65535. |
 | `UPLOAD_LIMIT_BYTES` | No | `4294967296` (4 GiB) | The largest file one upload may have, in bytes. An upload that declares a larger size is refused with 413 when it is created, before any data is sent. A photo is also limited to 200 MiB, whatever this is set to. |
+| `LOG_LEVEL` | No | `info` | How much the server writes to its log, which you read with `docker compose logs fotobunker`: `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent`. Errors are logged with their message, code and stack. Requests are not logged at any level, and passwords, tokens, request bodies and query values are never part of a log line. A storage or connection error can still show the path of a library file or the host of the database, so look through a log before you share it. |
 | `DATA_PATH` | No | `./data` | Compose only, not read by the server: the host folder mounted at `/data`. |
 | `POSTGRES_PASSWORD` | Postgres compose only | none | Compose only, not read by the server: the password of the `postgres` container, used in `DATABASE_URL`. |
 

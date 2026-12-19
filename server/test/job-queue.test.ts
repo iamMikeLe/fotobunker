@@ -1,7 +1,8 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openDatabase, type Database } from "../src/database/connection.js";
 import { migrateDatabase } from "../src/database/migrate.js";
 import { jobs } from "../src/database/schema.sqlite.js";
@@ -149,5 +150,83 @@ describe("job queue", () => {
     await until(async () => (await queue.find(id))?.status === "running");
     await queue.stop();
     expect((await queue.find(id))?.status).toBe("running");
+  });
+
+  describe("logging", () => {
+    function fakeLog() {
+      return { error: vi.fn(), warn: vi.fn(), info: vi.fn() };
+    }
+
+    it("logs the final failure of a job with its type and media id, without paths", async () => {
+      const log = fakeLog();
+      const failing: JobHandler = () =>
+        Promise.reject(
+          Object.assign(new Error("Command failed: ffmpeg -i /data/library/secret-marker.mp4"), {
+            cmd: "ffmpeg -i /data/library/secret-marker.mp4",
+            code: 1,
+          }),
+        );
+      const queue = createJobQueue({
+        database,
+        handlers: { failing },
+        log,
+        retryPolicy: { maxAttempts: 2, baseDelayMs: 0, maxDelayMs: 0 },
+        pollIntervalMs: 10,
+      });
+      await queue.start();
+      await queue.enqueue("failing", {
+        mediaId: "media-1",
+        sourceKey: "library/secret-marker.mp4",
+      });
+      await until(() => Promise.resolve(log.error.mock.calls.length > 0));
+      await queue.stop();
+      expect(log.warn).toHaveBeenCalledTimes(1);
+      expect(log.error).toHaveBeenCalledTimes(1);
+      expect(log.error).toHaveBeenCalledWith(
+        expect.objectContaining({ jobType: "failing", mediaId: "media-1" }),
+        expect.any(String),
+      );
+      expect(JSON.stringify(log.error.mock.calls)).not.toContain("secret-marker");
+    });
+
+    it("logs a database error once until the database works again", async () => {
+      const log = fakeLog();
+      const queue = createJobQueue({ database, handlers: {}, log, pollIntervalMs: 5 });
+      await queue.start();
+      await database.close();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      await queue.stop();
+      expect(log.error).toHaveBeenCalledTimes(1);
+    });
+
+    it("logs a job with no handler", async () => {
+      const log = fakeLog();
+      const queue = createJobQueue({ database, handlers: {}, log, pollIntervalMs: 10 });
+      await queue.start();
+      await queue.enqueue("unknown-type", { mediaId: "media-2" });
+      await until(() => Promise.resolve(log.error.mock.calls.length > 0));
+      await queue.stop();
+      expect(log.error).toHaveBeenCalledWith(
+        expect.objectContaining({ jobType: "unknown-type", mediaId: "media-2" }),
+        expect.any(String),
+      );
+    });
+
+    it("logs a database error again when it fails again after recovering", async () => {
+      if (database.dialect !== "sqlite") throw new Error("tests use SQLite");
+      const { db } = database;
+      const log = fakeLog();
+      const queue = createJobQueue({ database, handlers: {}, log, pollIntervalMs: 5 });
+      await queue.start();
+      db.run(sql`ALTER TABLE jobs RENAME TO jobs_away`);
+      await until(() => Promise.resolve(log.error.mock.calls.length === 1));
+      db.run(sql`ALTER TABLE jobs_away RENAME TO jobs`);
+      await until(() => Promise.resolve(log.info.mock.calls.length === 1));
+      db.run(sql`ALTER TABLE jobs RENAME TO jobs_away`);
+      await until(() => Promise.resolve(log.error.mock.calls.length === 2));
+      db.run(sql`ALTER TABLE jobs_away RENAME TO jobs`);
+      await queue.stop();
+      expect(log.error).toHaveBeenCalledTimes(2);
+    });
   });
 });

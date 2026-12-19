@@ -154,7 +154,10 @@ describe("the trash", () => {
         key === stuck.path ? Promise.reject(new Error("disk error")) : app.storage.delete(key),
     };
     const later = new Date(deletedAt.getTime() + trashRetentionMs + 5000);
-    expect(await purgeExpiredMedia({ library, storage, now: later })).toBe(1);
+    const failed: { id: string; error: unknown }[] = [];
+    const onItemFailed = (item: { id: string }, error: unknown) => failed.push({ ...item, error });
+    expect(await purgeExpiredMedia({ library, storage, now: later, onItemFailed })).toBe(1);
+    expect(failed).toMatchObject([{ id: stuck.id, error: { message: "disk error" } }]);
     expect(await library.find(alice.id, fine.id)).toBeUndefined();
     expect(await library.find(alice.id, stuck.id)).toBeDefined();
     expect(await purgeExpiredMedia({ library, storage: app.storage, now: later })).toBe(1);
