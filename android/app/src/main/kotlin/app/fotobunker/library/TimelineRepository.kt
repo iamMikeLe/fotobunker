@@ -5,6 +5,7 @@ import app.fotobunker.api.generated.api.MediaApi
 import app.fotobunker.api.generated.api.StorageApi
 import app.fotobunker.api.generated.model.MediaItem
 import app.fotobunker.session.SessionStore
+import kotlinx.serialization.SerializationException
 import java.io.IOException
 import java.time.Instant
 
@@ -43,7 +44,13 @@ class TimelineRepository(
     }
 
     suspend fun storage(): StorageSummary {
-        val reply = factory.create(serverAddress(), StorageApi::class.java).getMyStorage()
+        // A reply that is not Fotobunker JSON (a sign-in page, say) is the same to the person as an unreachable server.
+        val reply =
+            try {
+                factory.create(serverAddress(), StorageApi::class.java).getMyStorage()
+            } catch (error: SerializationException) {
+                throw IOException("The server answered with something unexpected", error)
+            }
         val body = reply.body()
         if (!reply.isSuccessful || body == null) throw LibraryRequestException(reply.code())
         return StorageSummary(body.usedBytes, body.savedBytes, body.quotaBytes)

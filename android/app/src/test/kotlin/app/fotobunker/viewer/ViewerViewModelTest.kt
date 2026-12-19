@@ -63,4 +63,30 @@ class ViewerViewModelTest {
     fun `the server address is read for the image requests`() {
         assertEquals("http://localhost:3000", ViewerViewModel(FakeRepository()).state.value.serverAddress)
     }
+
+    @Test
+    fun `each video keeps its own place`() {
+        val viewModel = ViewerViewModel(FakeRepository())
+        viewModel.saveVideoResume("a", VideoResume(12_000, playing = true))
+        viewModel.saveVideoResume("b", VideoResume(3_000, playing = false))
+        assertEquals(VideoResume(12_000, playing = true), viewModel.videoResume("a"))
+        assertEquals(VideoResume(3_000, playing = false), viewModel.videoResume("b"))
+        assertNull(viewModel.videoResume("c"))
+    }
+
+    @Test
+    fun `a video that was swiped away starts from the beginning next time`() {
+        val viewModel = ViewerViewModel(FakeRepository())
+        viewModel.saveVideoResume("a", VideoResume(12_000, playing = true))
+        viewModel.saveVideoResume("a", null)
+        assertNull(viewModel.videoResume("a"))
+    }
+
+    @Test
+    fun `a deleted video is forgotten`() {
+        val viewModel = ViewerViewModel(FakeRepository())
+        viewModel.saveVideoResume("a", VideoResume(12_000, playing = true))
+        viewModel.delete("a") {}
+        assertNull(viewModel.videoResume("a"))
+    }
 }

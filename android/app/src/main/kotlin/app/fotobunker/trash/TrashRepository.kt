@@ -6,6 +6,7 @@ import app.fotobunker.api.generated.model.MediaItem
 import app.fotobunker.library.LibraryRequestException
 import app.fotobunker.library.TimelineItem
 import app.fotobunker.session.SessionStore
+import kotlinx.serialization.SerializationException
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
@@ -53,7 +54,13 @@ class TrashRepository(
     }
 
     suspend fun restore(id: String) {
-        val reply = factory.create(serverAddress(), MediaApi::class.java).restoreMedia(UUID.fromString(id))
+        // A reply that is not Fotobunker JSON (a sign-in page, say) is the same to the person as an unreachable server.
+        val reply =
+            try {
+                factory.create(serverAddress(), MediaApi::class.java).restoreMedia(UUID.fromString(id))
+            } catch (error: SerializationException) {
+                throw IOException("The server answered with something unexpected", error)
+            }
         if (!reply.isSuccessful) throw LibraryRequestException(reply.code())
     }
 

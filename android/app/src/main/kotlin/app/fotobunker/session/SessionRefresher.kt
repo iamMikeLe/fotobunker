@@ -10,6 +10,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.ProviderException
@@ -45,10 +46,14 @@ class SessionRefresher(
         }
     }
 
+    /** Whether [response] is the server's own 401, as opposed to one from something in front of it. */
+    fun isRefusal(response: Response): Boolean = response.isServerRefusal(json)
+
     /**
      * Returns the session to retry with after a call made for [account] using [failedToken] got 401, or null
-     * when there is none, which includes a stored session of another account. A refusal from the server (400 to 403) signs out; a network failure throws, and the session
-     * stays; so does a server error or an answer that is not a Fotobunker one.
+     * when there is none, which includes a stored session of another account. Only the server's own
+     * refusal (see [isServerRefusal]) signs out. A network failure throws and the session stays; so does any
+     * other answer: a proxy's 401 or 403, a server error, an answer that is not a Fotobunker one.
      */
     fun refreshAfterFailure(
         failedToken: String,
@@ -73,7 +78,7 @@ class SessionRefresher(
                             .toRequestBody(JSON),
                     ).build()
             client.newCall(request).execute().use { reply ->
-                if (reply.code in REFUSED_CODES) {
+                if (reply.isServerRefusal(json)) {
                     runBlocking { store.replaceIfCurrent(session, null) }
                     return null
                 }
@@ -104,6 +109,5 @@ class SessionRefresher(
 
     private companion object {
         val JSON = "application/json".toMediaType()
-        val REFUSED_CODES = 400..403
     }
 }

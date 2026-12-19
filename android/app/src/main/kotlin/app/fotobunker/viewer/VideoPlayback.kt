@@ -1,6 +1,8 @@
 package app.fotobunker.viewer
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -28,9 +30,10 @@ private const val POSITION_POLL_MILLIS = 250L
 @Stable
 class VideoPlayback(
     val player: ExoPlayer,
+    startPositionMillis: Long = 0L,
 ) {
     var isPlaying by mutableStateOf(false)
-    var positionMillis by mutableLongStateOf(0L)
+    var positionMillis by mutableLongStateOf(startPositionMillis)
     var durationMillis by mutableLongStateOf(0L)
 
     /** True once playing has started and a frame is on screen; until then the poster stays, which looks the same and is never empty. */
@@ -70,6 +73,9 @@ class VideoPlayback(
         positionMillis = millis
     }
 
+    /** Where the video is and whether it should be playing, for rebuilding the screen. */
+    fun resume() = videoResumeOf(player.currentPosition, player.playWhenReady, player.playbackState == Player.STATE_ENDED)
+
     fun retry() {
         failed = false
         player.prepare()
@@ -77,10 +83,11 @@ class VideoPlayback(
 }
 
 @androidx.annotation.OptIn(UnstableApi::class) // DefaultMediaSourceFactory is Media3's unstable API
-private fun newPlayer(
+internal fun newPlayer(
     context: Context,
     url: String,
     dataSourceFactory: DataSource.Factory,
+    resume: VideoResume?,
 ): ExoPlayer =
     ExoPlayer
         .Builder(context)
@@ -88,28 +95,36 @@ private fun newPlayer(
         .build()
         .apply {
             setMediaItem(MediaItem.fromUri(url))
+            restore(resume)
             prepare()
         }
 
 /**
  * A player for [url] that lives while this is composed: it is released when the page leaves the screen, and paused
- * whenever the app goes to the background. It starts paused, with the poster shown until playback starts.
+ * whenever the app goes to the background. It starts paused, with the poster shown until playback starts, unless the screen
+ * is being rebuilt (a rotation): then [resume] puts it back where it was, and [onResume] gets where it is when it goes.
  */
 @Composable
 fun rememberVideoPlayback(
     url: String,
     dataSourceFactory: DataSource.Factory,
+    resume: VideoResume?,
+    onResume: (VideoResume?) -> Unit,
 ): VideoPlayback {
     val context = LocalContext.current
-    val playback = remember(url) { VideoPlayback(newPlayer(context, url, dataSourceFactory)) }
+    val playback = remember(url) { VideoPlayback(newPlayer(context, url, dataSourceFactory, resume), resume?.positionMillis ?: 0L) }
+    val activity = remember(context) { context.findActivity() }
     DisposableEffect(playback) {
         playback.player.addListener(playback.listener)
         onDispose {
+            // Only a rotation keeps the place; swiping away or closing starts the video from the beginning next time.
+            onResume(resumeToKeep(activity?.isChangingConfigurations == true, playback.resume()))
             playback.player.removeListener(playback.listener)
             playback.player.release()
         }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { playback.player.pause() }
+    // A rotation stops the activity too, and the new one picks the video up where it was; going to the background pauses it.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (pausesOnStop(activity?.isChangingConfigurations == true)) playback.player.pause() }
     LaunchedEffect(playback, playback.isPlaying) {
         while (playback.isPlaying) {
             playback.positionMillis = playback.player.currentPosition
@@ -118,3 +133,10 @@ fun rememberVideoPlayback(
     }
     return playback
 }
+
+private tailrec fun Context.findActivity(): Activity? =
+    when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }
