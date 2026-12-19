@@ -121,6 +121,7 @@ class AlbumsViewModelTest {
 
         viewModel.create("Summer")
 
+        assertFalse(viewModel.state.value.creating)
         assertEquals(1, server.requestCount)
     }
 }
