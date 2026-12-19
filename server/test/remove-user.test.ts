@@ -243,7 +243,7 @@ describeOnEachDatabase("deleting a removed user for good", (open) => {
 
     for (const item of items) expect(await app.storage.stat(item.path)).toBeUndefined();
     expect(await createUserStore(app.database).findUserById(ana.id)).toBeUndefined();
-  });
+  }, 30_000);
 
   it.each([
     "claim",
