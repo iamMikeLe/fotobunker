@@ -11,7 +11,6 @@ import {
   closeOpened,
   day,
   fillLibrary,
-  opened,
   purgeAt,
   setup,
   start,
@@ -246,16 +245,16 @@ describeOnEachDatabase("deleting a removed user for good", (open) => {
     expect(await createUserStore(app.database).findUserById(ana.id)).toBeUndefined();
   });
 
-  it("finishes later after a failure at any step, and never leaves a file without its row", async () => {
-    const steps = [
-      "claim",
-      "deleteSessions",
-      "listMedia",
-      "deleteMedia",
-      "deleteAlbums",
-      "deleteUser",
-    ] as const;
-    for (const step of steps) {
+  it.each([
+    "claim",
+    "deleteSessions",
+    "listMedia",
+    "deleteMedia",
+    "deleteAlbums",
+    "deleteUser",
+  ] as const)(
+    "finishes later after a failure at %s, and never leaves a file without its row",
+    async (step) => {
       const { app, ana, remove } = await setup(open);
       const library = await fillLibrary(app, ana, "c".repeat(32));
       await remove(ana);
@@ -279,9 +278,8 @@ describeOnEachDatabase("deleting a removed user for good", (open) => {
         userExists: false,
         uploads: [],
       });
-      await opened.pop()?.close();
-    }
-  });
+    },
+  );
 
   it("finishes after a file or an upload step fails, with every file still owned by a row", async () => {
     const { app, ana, remove } = await setup(open);
