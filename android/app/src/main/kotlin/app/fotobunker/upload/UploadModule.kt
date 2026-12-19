@@ -6,6 +6,7 @@ import app.fotobunker.api.ApiClientFactory
 import app.fotobunker.optimise.Optimiser
 import app.fotobunker.optimise.PhotoOptimiser
 import app.fotobunker.optimise.VideoOptimiser
+import app.fotobunker.session.AccountData
 import app.fotobunker.session.AuthenticatedApi
 import app.fotobunker.session.SessionStore
 import dagger.Module
@@ -58,6 +59,19 @@ object UploadModule {
         dao: UploadDao,
         settings: UploadSettingsStore,
     ): UploadScheduler = UploadScheduler(WorkManager.getInstance(context), dao, settings)
+
+    @Provides
+    @Singleton
+    fun provideItemGuard(): UploadItemGuard = UploadItemGuard()
+
+    @Provides
+    @Singleton
+    fun provideAccountData(
+        dao: UploadDao,
+        settings: UploadSettingsStore,
+        guard: UploadItemGuard,
+        scheduler: UploadScheduler,
+    ): AccountData = UploadAccountData(dao, settings, guard, scheduler::cancelAll)
 
     @Provides
     @Singleton

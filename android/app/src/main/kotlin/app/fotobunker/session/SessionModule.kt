@@ -11,6 +11,9 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import javax.inject.Qualifier
@@ -66,7 +69,7 @@ object SessionModule {
         client
             .newBuilder()
             .addInterceptor(BearerInterceptor(store))
-            .authenticator(TokenAuthenticator(store, refresher))
+            .authenticator(TokenAuthenticator(refresher))
             .build()
 
     @Provides
@@ -79,11 +82,20 @@ object SessionModule {
 
     @Provides
     @Singleton
+    fun provideSessionLossWatcher(
+        store: SessionStore,
+        accountData: AccountData,
+    ): SessionLossWatcher = SessionLossWatcher(store, accountData, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+
+    @Provides
+    @Singleton
     fun provideSessionRepository(
         store: SessionStore,
         plainFactory: ApiClientFactory,
         @BearerOnlyApi bearerFactory: ApiClientFactory,
         refresher: SessionRefresher,
+        accountData: AccountData,
+        @ApplicationContext context: Context,
     ): SessionRepository =
         ServerSessionRepository(
             store = store,
@@ -92,5 +104,12 @@ object SessionModule {
             refresher = refresher,
             allowLocalHttp = BuildConfig.DEBUG,
             deviceName = Build.MODEL,
+            lastAccount =
+                DataStoreLastAccountStore(
+                    PreferenceDataStoreFactory.create(produceFile = {
+                        context.preferencesDataStoreFile("last_account")
+                    }),
+                ),
+            accountData = accountData,
         )
 }

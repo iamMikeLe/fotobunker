@@ -61,6 +61,11 @@ class UploadScheduler(
         workManager.enqueueUniqueWork(BACKUP_NOW_WORK, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<CameraBackupWorker>().build())
     }
 
+    /** Stops the upload worker and the camera scans. */
+    fun cancelAll() {
+        listOf(UPLOAD_WORK, BACKUP_WORK, BACKUP_NOW_WORK).forEach(workManager::cancelUniqueWork)
+    }
+
     private companion object {
         const val UPLOAD_WORK = "upload-queue"
         const val BACKUP_WORK = "camera-backup"

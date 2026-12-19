@@ -42,6 +42,13 @@ interface UploadSettingsStore {
     suspend fun backupVersion(): String?
 
     suspend fun setBackupVersion(version: String)
+
+    /** Turns camera backup off and forgets the bookmarks, so a later backup starts from the camera folder's start. */
+    suspend fun resetBackup() {
+        setAutoBackup(false)
+        setBackupWatermark("images", 0)
+        setBackupWatermark("video", 0)
+    }
 }
 
 private val Context.uploadSettingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "upload_settings")

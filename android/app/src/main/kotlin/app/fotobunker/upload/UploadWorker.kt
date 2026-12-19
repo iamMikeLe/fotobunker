@@ -6,7 +6,9 @@ import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import app.fotobunker.session.Account
 import app.fotobunker.session.SessionStore
+import app.fotobunker.session.account
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
@@ -34,10 +36,12 @@ class UploadWorker
         private val notifications: UploadNotifications,
         private val scheduler: UploadScheduler,
         private val sessions: SessionStore,
+        private val guard: UploadItemGuard,
     ) : CoroutineWorker(context, params) {
         @OptIn(FlowPreview::class)
         override suspend fun doWork(): Result {
-            if (sessions.current() == null) return Result.success() // signed out: the items stay queued
+            // Signed out: the items stay queued. The worker only serves the account it started for.
+            val account = sessions.current()?.account ?: return Result.success()
             queue.requeueInterrupted()
             showNotification(0, 0, 0f)
             return coroutineScope {
@@ -51,7 +55,7 @@ class UploadWorker
                             }
                     }
                 try {
-                    runQueue()
+                    runQueue(account)
                 } catch (error: CancellationException) {
                     // The reason tells a lost constraint apart from the Android 15 data-transfer time limit.
                     val reason = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) stopReason else "unknown"
@@ -63,12 +67,16 @@ class UploadWorker
             }
         }
 
-        private suspend fun runQueue(): Result {
+        private suspend fun runQueue(account: Account): Result {
             while (true) {
                 val rules = settings.current()
                 val videosAllowed = !rules.chargingOnlyForVideos || conditions.isCharging()
                 val item = queue.next(videosAllowed) ?: break
-                if (processor.process(item) == ProcessOutcome.RetryLater) return Result.retry()
+                // Holding the guard keeps a switch to another account from happening in the middle of an item.
+                val outcome =
+                    guard.hold { if (sessions.current()?.account == account) processor.process(item) else null }
+                        ?: return Result.success() // another account, or none: this worker's account is gone
+                if (outcome == ProcessOutcome.RetryLater) return Result.retry()
             }
             // What is left are videos waiting for the charger: ask for a worker that runs only while charging.
             scheduler.schedule()

@@ -2,6 +2,7 @@ package app.fotobunker.session
 
 import app.fotobunker.api.generated.model.Role
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals

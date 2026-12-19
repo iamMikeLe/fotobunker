@@ -21,7 +21,14 @@ class UploadAccountDataTest {
 
     private suspend fun queueOne() {
         dao.insert(
-            UploadItem(sourceUri = "content://one", displayName = "one.jpg", kind = MediaKind.PHOTO, mime = "image/jpeg", originalBytes = 1, createdAtMillis = 1),
+            UploadItem(
+                sourceUri = "content://one",
+                displayName = "one.jpg",
+                kind = MediaKind.PHOTO,
+                mime = "image/jpeg",
+                originalBytes = 1,
+                createdAtMillis = 1,
+            ),
         )
     }
 
@@ -56,7 +63,12 @@ class UploadAccountDataTest {
             queueOne()
             val release = CompletableDeferred<Unit>()
             val started = CompletableDeferred<Unit>()
-            launch { guard.hold { started.complete(Unit); release.await() } }
+            launch {
+                guard.hold {
+                    started.complete(Unit)
+                    release.await()
+                }
+            }
             started.await()
 
             val cleared = async { accountData.clearForNewAccount() }

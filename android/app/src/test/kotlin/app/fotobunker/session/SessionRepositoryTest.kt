@@ -154,6 +154,7 @@ class SessionRepositoryTest {
             assertEquals("Bearer access-1", retry.getHeader("Authorization"))
             assertEquals(true, retry.body.readUtf8().contains("refresh-1"))
         }
+
     @Test
     fun `signing in again as the same account keeps the upload queue`() =
         runTest {

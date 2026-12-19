@@ -56,6 +56,8 @@ class ServerSessionRepository(
     private val refresher: SessionRefresher,
     private val allowLocalHttp: Boolean,
     private val deviceName: String?,
+    private val lastAccount: LastAccountStore,
+    private val accountData: AccountData,
 ) : SessionRepository {
     override val session: Flow<Session?> = store.session
 
@@ -88,8 +90,15 @@ class ServerSessionRepository(
     }
 
     // The tokens could not be encrypted or written (a broken Keystore, a full disk): say so instead of crashing.
+    // Another account than the last one starts clean, before its session can be seen by any worker.
     private suspend fun saveSession(session: Session): SignInResult =
         try {
+            val account = session.account
+            if (lastAccount.get() != account) {
+                store.clear()
+                accountData.clearForNewAccount()
+                lastAccount.set(account)
+            }
             store.save(session)
             SignInResult.Success
         } catch (error: IOException) {
@@ -102,6 +111,7 @@ class ServerSessionRepository(
 
     /** Revokes the session on the server when it can, and always forgets it on this phone. */
     override suspend fun signOut() {
+        accountData.stopWork()
         val session = store.current() ?: return
         try {
             withContext(Dispatchers.IO) { revoke(session) }
@@ -116,7 +126,7 @@ class ServerSessionRepository(
     private suspend fun revoke(session: Session) {
         val api = bearerFactory.create(session.serverUrl, AuthApi::class.java)
         if (api.logout(LogoutRequest(session.refreshToken)).code() != HTTP_UNAUTHORIZED) return
-        val renewed = refresher.refreshAfterFailure(session.accessToken) ?: return
+        val renewed = refresher.refreshAfterFailure(session.accessToken, session.account) ?: return
         api.logout(LogoutRequest(renewed.refreshToken))
     }
 

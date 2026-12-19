@@ -69,6 +69,9 @@ interface UploadDao {
     @Query("DELETE FROM upload_item WHERE status IN ('DONE', 'DUPLICATE')")
     suspend fun clearFinished()
 
+    @Query("DELETE FROM upload_item")
+    suspend fun deleteAll()
+
     /** How much the "Free up space" card can talk about, before the files are checked. */
     @Query(
         "SELECT COUNT(*) AS count, COALESCE(SUM(originalBytes), 0) AS bytes FROM upload_item WHERE $FREEABLE_WHERE",

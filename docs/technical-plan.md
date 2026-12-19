@@ -57,7 +57,7 @@ to run.
 | Photo optimisation | Android `Bitmap` / `ImageDecoder`, WebP encode, Jetpack `Gainmap` for Ultra HDR, `ExifInterface` | Built into the platform, no native libraries |
 | Background upload | WorkManager plus a small tus client on OkHttp (the Android tus library is not needed for create, offset and chunk, and this one sends the app's sign-in token and refreshes it) | Survives restarts and resumes after network drops |
 | Network | OkHttp, Retrofit, kotlinx.serialization | Common, well tested, matches the OpenAPI contract |
-| Local data | Room (SQLite) | Upload queue, media cache, sync state |
+| Local data | Room (SQLite) | Upload queue (cleared when a different account signs in), media cache, sync state |
 | Images in the UI | Coil 3 | Thumbnail grid with memory and disk cache |
 | Video playback | Media3 ExoPlayer | HEVC and HDR playback, streams from the server |
 | Dependency injection | Hilt | Standard for Compose apps |
