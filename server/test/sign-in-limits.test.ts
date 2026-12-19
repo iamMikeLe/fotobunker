@@ -26,7 +26,10 @@ type Attempt = Awaited<ReturnType<typeof start>>["attempt"];
 /** Wrong passwords from many different addresses until the account's own count is used up. */
 async function fillAccountCount(attempt: Attempt) {
   for (let index = 0; index < 100; index += 1) {
-    await attempt(`10.20.${String(Math.floor(index / 200))}.${String(index + 1)}`, "wrong-password");
+    await attempt(
+      `10.20.${String(Math.floor(index / 200))}.${String(index + 1)}`,
+      "wrong-password",
+    );
   }
 }
 
@@ -58,7 +61,7 @@ describe("sign-in counts per network and account", () => {
     expect((await attempt("10.9.0.1", "correct-horse")).statusCode).toBe(429);
   }, 60_000);
 
-  it("does not let a known network sign in once the account was only known from a failure", async () => {
+  it("does not treat a network with only failed attempts as known", async () => {
     const { attempt } = await start();
     expect((await attempt("10.9.0.1", "wrong-password")).statusCode).toBe(401);
     await fillAccountCount(attempt);
