@@ -11,6 +11,7 @@ import { StoragePathError, buildMediaPath } from "../storage/paths.js";
 import type { Storage } from "../storage/storage.js";
 import type { UserStore } from "../users/store.js";
 import { detectFileType, fileTypeHeaderBytes } from "./file-type.js";
+import { photoLimitBytes as defaultPhotoLimitBytes } from "./limits.js";
 import { parseUploadMetadata } from "./metadata.js";
 import { UploadRejection } from "./rejection.js";
 
@@ -29,6 +30,8 @@ export interface CompletionDependencies {
   uploadPath: (id: string) => string;
   /** Removes the bytes tus holds for the upload. */
   discard: (id: string) => Promise<void>;
+  /** The largest photo to file, in bytes; the built-in limit when left out. */
+  photoLimitBytes?: number;
 }
 
 /** Ids of the uploads being completed right now, so a second request for one is refused. */
@@ -99,6 +102,16 @@ async function fileUpload(dependencies: CompletionDependencies, upload: Upload):
         415,
         "unsupported_media_type",
         "The file is not the photo or video it was declared to be",
+      );
+    }
+    if (
+      detected.kind === "photo" &&
+      size > (dependencies.photoLimitBytes ?? defaultPhotoLimitBytes)
+    ) {
+      throw new UploadRejection(
+        413,
+        "payload_too_large",
+        "The photo is larger than the server accepts",
       );
     }
     if ((await sha256Of(path)) !== metadata.sha256) {

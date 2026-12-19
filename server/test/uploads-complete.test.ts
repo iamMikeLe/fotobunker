@@ -88,7 +88,6 @@ describe("completing an upload", { timeout: 30_000 }, () => {
           user_id: admin?.id ?? "",
           sha256: createHash("sha256").update(bytes).digest("hex"),
           taken_at: "2024-06-15T08:30:00Z",
-          // Declared as a video: the limit holds on the detected type, which is a photo.
           kind: "photo",
           mime: "image/jpeg",
           width: "4080",

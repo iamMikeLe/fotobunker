@@ -139,19 +139,21 @@ describe("media jobs", { timeout: 60_000 }, () => {
       create: { width: 800, height: 400, channels: 3, background: "#996633" },
     });
     await mkdir(join(testApp.dataDirectory, "library/alice"), { recursive: true });
-    for (const [name, bytes] of [
-      ["flat.png", await picture.clone().png().toBuffer()],
-      ["flat.webp", await picture.clone().webp().toBuffer()],
+    for (const [mediaId, name, bytes] of [
+      ["png1", "flat.png", await picture.clone().png().toBuffer()],
+      ["webp1", "flat.webp", await picture.clone().webp().toBuffer()],
     ] as const) {
       await writeFile(join(testApp.dataDirectory, "library/alice", name), bytes);
-      await addMediaRow(testApp, name);
+      await addMediaRow(testApp, mediaId);
       const id = await enqueueMediaJob(testApp.app.jobQueue, {
-        mediaId: name,
+        mediaId,
         sourceKey: `library/alice/${name}`,
         kind: "photo",
       });
       expect((await waitForJob(testApp, id)).status).toBe("done");
-      const thumb = await sharp(join(testApp.dataDirectory, `cache/${name}/thumb.webp`)).metadata();
+      const thumb = await sharp(
+        join(testApp.dataDirectory, `cache/${mediaId}/thumb.webp`),
+      ).metadata();
       expect(thumb).toMatchObject({ width: 400, height: 200 });
     }
   });

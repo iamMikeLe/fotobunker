@@ -5,15 +5,22 @@ const previewLongSide = 2048;
 
 const quality = 80;
 
+/** 268 MP, enough for a 200 MP phone photo; sharp refuses an image that claims more pixels. */
+const maxInputPixels = 268_402_689;
+
 /**
  * Makes the thumbnail and the screen-size preview of an image (WebP, long side at most 400 and
  * 2048 px, never enlarged). EXIF orientation is applied to the pixels, and the metadata is dropped.
- * The thumbnail is cut from the preview, which is cheaper than decoding a large original twice.
+ * `input` is the image bytes or the path of a file, which is read as a stream and never held whole in
+ * memory. The thumbnail is cut from the preview, which is cheaper than decoding a large original twice.
  */
 export async function makeDerivatives(
-  input: Buffer,
+  input: Buffer | string,
 ): Promise<{ thumbnail: Buffer; preview: Buffer }> {
-  const preview = await resizeToWebp(sharp(input, { failOn: "error" }).rotate(), previewLongSide);
+  const preview = await resizeToWebp(
+    sharp(input, { failOn: "error", limitInputPixels: maxInputPixels }).rotate(),
+    previewLongSide,
+  );
   const thumbnail = await resizeToWebp(sharp(preview), thumbnailLongSide);
   return { thumbnail, preview };
 }

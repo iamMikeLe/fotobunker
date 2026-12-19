@@ -5,6 +5,7 @@ import { HttpError, authenticatedErrors, ErrorResponse } from "../api/errors.js"
 import type { RoutePlugin } from "../api/plugin.js";
 import { signedInUser } from "../api/signed-in-user.js";
 import { createMediaStore } from "../media/store.js";
+import { photoLimitBytes } from "./limits.js";
 import { parseUploadMetadata } from "./metadata.js";
 import { fitsQuota } from "./quota.js";
 import { relayTusResponse } from "./relay.js";
@@ -99,7 +100,10 @@ export const uploadRoutes: RoutePlugin = (app, _options, done) => {
       } catch {
         throw new HttpError(400, "Upload-Metadata is not valid tus metadata");
       }
-      parseUploadMetadata(raw);
+      const { kind } = parseUploadMetadata(raw);
+      if (kind === "photo" && declaredBytes > photoLimitBytes) {
+        throw new HttpError(413, "The photo is larger than the server accepts");
+      }
       const usedBytes = (await mediaStore.usedBytes(user.id)) + (await unfinishedBytes(user.id));
       if (!fitsQuota({ quotaBytes: user.quotaBytes, usedBytes, incomingBytes: declaredBytes })) {
         throw new HttpError(413, "The file does not fit in your quota");
