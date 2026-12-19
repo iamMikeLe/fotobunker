@@ -4,13 +4,18 @@ The phone makes every photo and video smaller before it uploads, so files take l
 and on your server. The server never transcodes: it only makes thumbnails, previews and video poster
 frames.
 
-Two rules hold for every preset:
+These rules hold for every preset:
 
 - **Files are only ever made smaller.** If the optimised file is not smaller than the original, the app
   uploads the original unchanged.
 - **Nothing is lost that you would notice on the phone.** Photos keep their EXIF data. HDR photos stay
   Ultra HDR (Android 14 and newer). Videos keep their frame rate, stay 10-bit when the source is HDR,
   and keep the audio as it was.
+- **Motion photos are uploaded unchanged.** A motion photo is a JPEG with a short video inside; re-encoding
+  would drop the video, and freeing space would then delete the only copy of it. The app detects them from
+  the XMP markers (`GCamera:MotionPhoto`, `GCamera:MicroVideo`, `Camera:MotionPhoto` set to 1) and Samsung's
+  `MotionPhoto_Data` block, reading only the file header and the last 64 KB. HEIC motion photos are found
+  only when their XMP lies in the first megabyte.
 
 The target is a Galaxy S24 Ultra: 3120 x 1440 pixels at its highest setting, 2340 x 1080 as shipped.
 Bigger screens may look softer; that is accepted. Keep your originals somewhere else: Fotobunker holds

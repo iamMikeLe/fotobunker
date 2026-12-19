@@ -151,6 +151,36 @@ class ImagePhotoOptimiserTest {
         output.cleanup()
     }
 
+    @Test
+    fun aMotionPhotoWithXmpMarkersComesBackAsTheOriginal() {
+        val xmp =
+            "http://ns.adobe.com/xap/1.0/\u0000<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF>" +
+                "<rdf:Description GCamera:MotionPhoto=\"1\"/></rdf:RDF></x:xmpmeta>"
+        val payload = xmp.toByteArray(Charsets.ISO_8859_1)
+        val length = payload.size + 2
+        val segment = byteArrayOf(0xFF.toByte(), 0xE1.toByte(), (length shr 8).toByte(), length.toByte()) + payload
+        val sample = sampleCopy().readBytes()
+        val photo = File(work, "motion-xmp.jpg")
+        photo.writeBytes(sample.copyOfRange(0, 2) + segment + sample.copyOfRange(2, sample.size))
+
+        val output = optimise(photo)
+
+        assertTrue(output.isOriginal)
+        assertEquals("image/jpeg", output.mime)
+        assertTrue(photo.readBytes().contentEquals(outputFile(output).readBytes()))
+    }
+
+    @Test
+    fun aSamsungMotionPhotoComesBackAsTheOriginal() {
+        val photo = File(work, "motion-samsung.jpg")
+        photo.writeBytes(sampleCopy().readBytes() + ByteArray(2000) + "MotionPhoto_Data".toByteArray() + ByteArray(100))
+
+        val output = optimise(photo)
+
+        assertTrue(output.isOriginal)
+        assertTrue(photo.readBytes().contentEquals(outputFile(output).readBytes()))
+    }
+
     private fun hasGainmap(file: File): Boolean = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)).hasGainmap()
 
     // A noisy photo with a gain map, saved as an Ultra HDR JPEG at full quality so re-encoding makes it smaller.

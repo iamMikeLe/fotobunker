@@ -31,6 +31,8 @@ Rules for every preset:
 - Photos keep their EXIF data (copied with `ExifInterface`). HDR photos stay Ultra HDR (Android 14+).
 - Videos keep the original frame rate, are 10-bit when the source is HDR, use VBR, and copy the audio
   unchanged.
+- Motion photos (a JPEG with a video inside) are uploaded unchanged, because re-encoding would drop the
+  video and freeing space could then delete the only copy of it.
 - Files are only ever made smaller. If the result is not smaller than the original, the original is
   uploaded unchanged.
 
