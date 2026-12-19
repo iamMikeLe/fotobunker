@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "c8d3710366348f189ab36b82e9a45fdc",
+    "identityHash": "ec7ee4636743e39114b92fc77fdfe02d",
     "entities": [
       {
         "tableName": "upload_item",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sourceUri` TEXT NOT NULL, `displayName` TEXT NOT NULL, `kind` TEXT NOT NULL, `mime` TEXT NOT NULL, `originalBytes` INTEGER NOT NULL, `status` TEXT NOT NULL, `progress` REAL NOT NULL, `attempts` INTEGER NOT NULL, `failure` TEXT, `sha256` TEXT, `uploadSha256` TEXT, `optimisedBytes` INTEGER, `uploadUrl` TEXT, `mediaId` TEXT, `takenAtMillis` INTEGER, `timezone` TEXT, `width` INTEGER, `height` INTEGER, `durationMillis` INTEGER, `hdr` INTEGER NOT NULL, `latitude` REAL, `longitude` REAL, `createdAtMillis` INTEGER NOT NULL, `rehashed` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sourceUri` TEXT NOT NULL, `displayName` TEXT NOT NULL, `kind` TEXT NOT NULL, `mime` TEXT NOT NULL, `originalBytes` INTEGER NOT NULL, `status` TEXT NOT NULL, `progress` REAL NOT NULL, `attempts` INTEGER NOT NULL, `failure` TEXT, `sha256` TEXT, `uploadSha256` TEXT, `optimisedBytes` INTEGER, `optimisedFile` TEXT, `optimisedMime` TEXT, `optimisedPreset` TEXT, `furthestOffset` INTEGER NOT NULL DEFAULT 0, `uploadUrl` TEXT, `mediaId` TEXT, `takenAtMillis` INTEGER, `timezone` TEXT, `width` INTEGER, `height` INTEGER, `durationMillis` INTEGER, `hdr` INTEGER NOT NULL, `latitude` REAL, `longitude` REAL, `createdAtMillis` INTEGER NOT NULL, `rehashed` INTEGER NOT NULL, `phoneCopyRemoved` INTEGER NOT NULL DEFAULT 0, `phoneCopyTrashed` INTEGER NOT NULL DEFAULT 0)",
         "fields": [
           {
             "fieldPath": "id",
@@ -83,6 +83,28 @@
             "affinity": "INTEGER"
           },
           {
+            "fieldPath": "optimisedFile",
+            "columnName": "optimisedFile",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "optimisedMime",
+            "columnName": "optimisedMime",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "optimisedPreset",
+            "columnName": "optimisedPreset",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "furthestOffset",
+            "columnName": "furthestOffset",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
             "fieldPath": "uploadUrl",
             "columnName": "uploadUrl",
             "affinity": "TEXT"
@@ -144,6 +166,20 @@
             "columnName": "rehashed",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "phoneCopyRemoved",
+            "columnName": "phoneCopyRemoved",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "phoneCopyTrashed",
+            "columnName": "phoneCopyTrashed",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -167,7 +203,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c8d3710366348f189ab36b82e9a45fdc')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ec7ee4636743e39114b92fc77fdfe02d')"
     ]
   }
 }

@@ -38,12 +38,25 @@ interface UploadDao {
     @Query("SELECT COUNT(*) FROM upload_item")
     fun observeTotalCount(): Flow<Int>
 
-    /** The oldest item the worker still has to handle; videos only when [includeVideos] (charging rule). */
+    /**
+     * The oldest item after [afterId] the worker still has to handle; videos only when [includeVideos] (charging rule).
+     * The worker goes by id and passes the last item that failed in this run, so the queue's size never matters.
+     */
     @Query(
         "SELECT * FROM upload_item WHERE status IN ('QUEUED', 'HASHING', 'OPTIMISING', 'UPLOADING') " +
-            "AND (:includeVideos OR kind = 'PHOTO') ORDER BY id LIMIT 1",
+            "AND (:includeVideos OR kind = 'PHOTO') AND id > :afterId ORDER BY id LIMIT 1",
     )
-    suspend fun next(includeVideos: Boolean): UploadItem?
+    suspend fun next(
+        includeVideos: Boolean,
+        afterId: Long,
+    ): UploadItem?
+
+    /** The optimised files that unfinished items still use. */
+    @Query(
+        "SELECT optimisedFile FROM upload_item WHERE optimisedFile IS NOT NULL " +
+            "AND status IN ('QUEUED', 'HASHING', 'OPTIMISING', 'UPLOADING')",
+    )
+    suspend fun optimisedFilesInUse(): List<String>
 
     @Query("SELECT COUNT(*) FROM upload_item WHERE status IN ('QUEUED', 'HASHING', 'OPTIMISING', 'UPLOADING')")
     suspend fun waitingCount(): Int
@@ -62,7 +75,7 @@ interface UploadDao {
     suspend fun requeueInterrupted()
 
     @Query(
-        "UPDATE upload_item SET status = 'QUEUED', progress = 0, attempts = 0, failure = NULL, rehashed = 0, sha256 = NULL, uploadSha256 = NULL, optimisedBytes = NULL, uploadUrl = NULL WHERE status = 'FAILED'",
+        "UPDATE upload_item SET status = 'QUEUED', progress = 0, attempts = 0, failure = NULL, rehashed = 0, sha256 = NULL, uploadSha256 = NULL, optimisedBytes = NULL, uploadUrl = NULL, optimisedFile = NULL, optimisedMime = NULL, optimisedPreset = NULL, furthestOffset = 0 WHERE status = 'FAILED'",
     )
     suspend fun retryAllFailed()
 

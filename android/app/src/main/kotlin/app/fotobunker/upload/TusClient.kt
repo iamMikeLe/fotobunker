@@ -131,6 +131,9 @@ class TusClient(
                 withContext(Dispatchers.IO) { call.execute().use(handle) }
             } catch (error: IOException) {
                 if (!isActive) throw CancellationException("The upload was stopped", error)
+                if (generateSequence<Throwable>(error) { it.cause }.any { it is SourceReadFailure }) {
+                    throw SourceUnavailableException("The file could not be read", error)
+                }
                 throw UploadUnavailable("The server could not be reached", error)
             } finally {
                 watcher.cancel()
@@ -150,11 +153,12 @@ class TusClient(
 
         override fun writeTo(sink: BufferedSink) {
             var remaining = count
-            source.open(offset).use { stream ->
+            val opened = failingAsLocal { source.open(offset) }
+            opened.use { stream ->
                 val bytes = stream.source()
                 while (remaining > 0) {
-                    val read = bytes.read(sink.buffer, minOf(remaining, PIECE_BYTES))
-                    if (read < 0) throw EOFException("The file is shorter than it was")
+                    val read = failingAsLocal { bytes.read(sink.buffer, minOf(remaining, PIECE_BYTES)) }
+                    if (read < 0) throw SourceReadFailure(EOFException("The file is shorter than it was"))
                     remaining -= read
                     sink.emitCompleteSegments()
                     onOffset(offset + count - remaining)
@@ -176,6 +180,19 @@ class TusClient(
         val CONTENT_TYPE = "application/offset+octet-stream".toMediaType()
     }
 }
+
+/** Reading the file that is being sent failed: a problem of the file, not of the network. */
+private class SourceReadFailure(
+    cause: IOException,
+) : IOException(cause)
+
+// Only the file is read where this is used; what goes out to the server is written by OkHttp.
+private inline fun <T> failingAsLocal(read: () -> T): T =
+    try {
+        read()
+    } catch (error: IOException) {
+        throw SourceReadFailure(error)
+    }
 
 private val UPLOAD_ID = Regex("^[0-9a-f]{32}$")
 
