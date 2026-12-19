@@ -15,19 +15,32 @@ import java.util.concurrent.TimeUnit
 
 enum class EnqueueDecision { Skip, Append, Replace }
 
+/** A request that is already there: its [state], and whether it only runs while charging. */
+data class ExistingRequest(
+    val state: WorkInfo.State,
+    val needsCharger: Boolean,
+)
+
+fun WorkInfo.asRequest() = ExistingRequest(state, constraints.requiresCharging())
+
 /**
- * What to do with a new upload request given the states of the work already there. Work that is running is
- * followed by the new request so no item is missed; work that only waits is replaced, unless [keepEnqueued]
- * (an app start or a sign-in), which leaves it with its place and its backoff.
+ * What to do with a new upload request, which [needsCharger] when only videos are left, given the work already there.
+ * Work that is running is never stopped, and there is never a second worker beside it: it goes through the queue by
+ * id and reaches the new items, and when it ends it looks once more (see [UploadQueueLoop]). So the new request is
+ * only placed behind it, unless a request is already behind it. Work that only waits (for the charger, or for a
+ * retry, with a request behind it) is replaced, so new photos do not wait with it, unless [keepEnqueued] (an app start
+ * or a sign-in) leaves it with its place and its backoff; a request that needs the charger is not kept for one that
+ * does not.
  */
 fun decideEnqueue(
-    existing: List<WorkInfo.State>,
+    existing: List<ExistingRequest>,
+    needsCharger: Boolean,
     keepEnqueued: Boolean,
 ): EnqueueDecision =
     when {
-        WorkInfo.State.BLOCKED in existing -> EnqueueDecision.Skip
-        WorkInfo.State.RUNNING in existing -> EnqueueDecision.Append
-        keepEnqueued && WorkInfo.State.ENQUEUED in existing -> EnqueueDecision.Skip
+        existing.any { it.state == WorkInfo.State.RUNNING } ->
+            if (existing.any { it.state == WorkInfo.State.BLOCKED }) EnqueueDecision.Skip else EnqueueDecision.Append
+        keepEnqueued && existing.any { it.state == WorkInfo.State.ENQUEUED && (needsCharger || !it.needsCharger) } -> EnqueueDecision.Skip
         else -> EnqueueDecision.Replace
     }
 
@@ -45,22 +58,21 @@ class UploadScheduler(
     suspend fun schedule(keepEnqueued: Boolean = false) {
         if (queue.waitingCount() == 0) return
         val rules = settings.current()
-        val onlyVideosLeft = queue.waitingPhotoCount() == 0
+        val needsCharger = rules.chargingOnlyForVideos && queue.waitingPhotoCount() == 0
         val constraints =
             Constraints
                 .Builder()
                 .setRequiredNetworkType(if (rules.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
-                .setRequiresCharging(rules.chargingOnlyForVideos && onlyVideosLeft)
+                .setRequiresCharging(needsCharger)
                 .build()
         val request =
             OneTimeWorkRequestBuilder<UploadWorker>()
                 .setConstraints(constraints)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
                 .build()
-        val existing = workManager.getWorkInfosForUniqueWorkFlow(UPLOAD_WORK).first()
+        val existing = workManager.getWorkInfosForUniqueWorkFlow(UPLOAD_WORK).first().map { it.asRequest() }
         // A worker that is running loops over the queue; the new request waits behind it so no item is missed.
-        // One that is only waiting (for the charger, say) is replaced, so new photos do not wait with it.
-        when (decideEnqueue(existing.map { it.state }, keepEnqueued)) {
+        when (decideEnqueue(existing, needsCharger, keepEnqueued)) {
             EnqueueDecision.Skip -> Unit
             EnqueueDecision.Append -> workManager.enqueueUniqueWork(UPLOAD_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
             EnqueueDecision.Replace -> workManager.enqueueUniqueWork(UPLOAD_WORK, ExistingWorkPolicy.REPLACE, request)

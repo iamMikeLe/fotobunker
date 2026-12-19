@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.platform.app.InstrumentationRegistry
 import app.fotobunker.optimise.photo.ImagePhotoOptimiser
+import app.fotobunker.optimise.photo.isMotionPhoto
 import app.fotobunker.upload.ByteSource
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -227,18 +228,34 @@ class ImagePhotoOptimiserTest {
     }
 
     @Test
-    fun anOriginalThatCannotBeReadStillFailsInsteadOfBeingUploaded() {
-        val unreadable =
+    fun anOriginalThatCannotBeReadForTheCopyStillFailsInsteadOfBeingUploaded() {
+        val file = sampleCopy()
+        // The motion photo check opens the file a few times first; the copy is the open after those.
+        var opens = 0
+        val counting =
             object : ByteSource {
-                override val length = 1_000L
+                override val length = file.length()
+
+                override fun open(offset: Long): InputStream = sourceOf(file).open(offset).also { opens++ }
+            }
+        isMotionPhoto(counting, "image/jpeg")
+        val opensForTheCheck = opens
+        opens = 0
+        val failingCopy =
+            object : ByteSource {
+                override val length = file.length()
 
                 override fun open(offset: Long): InputStream =
-                    object : InputStream() {
-                        override fun read(): Int = throw IOException("The file cannot be read")
+                    if (++opens <= opensForTheCheck) {
+                        sourceOf(file).open(offset)
+                    } else {
+                        object : InputStream() {
+                            override fun read(): Int = throw IOException("The file cannot be read")
+                        }
                     }
             }
 
-        val error = runCatching { runBlocking { optimiser().optimise(OptimiserInput(unreadable, "image/jpeg")) {} } }.exceptionOrNull()
+        val error = runCatching { runBlocking { optimiser().optimise(OptimiserInput(failingCopy, "image/jpeg")) {} } }.exceptionOrNull()
 
         assertTrue(error is IOException)
         assertTrue(File(work, "out").listFiles().orEmpty().isEmpty())

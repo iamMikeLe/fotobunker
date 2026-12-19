@@ -172,7 +172,7 @@ class FreeSpaceViewModelTest {
             asked.forEach { phone.remove(it) }
 
             val restored = restored(saved)
-            assertTrue(restored.state.value.step is FreeSpaceStep.Removing)
+            restored.state.first { it.step is FreeSpaceStep.Removing }
             restored.onPromptResult(approved = true)
 
             val finished = restored.state.first { it.step is FreeSpaceStep.Finished }.step as FreeSpaceStep.Finished

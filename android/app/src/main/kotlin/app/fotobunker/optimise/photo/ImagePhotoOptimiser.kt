@@ -11,6 +11,7 @@ import app.fotobunker.optimise.OptimisePreset
 import app.fotobunker.optimise.Optimiser
 import app.fotobunker.optimise.OptimiserInput
 import app.fotobunker.optimise.OptimiserOutput
+import app.fotobunker.optimise.copyToCache
 import app.fotobunker.optimise.resultIsSmaller
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -83,7 +84,8 @@ class ImagePhotoOptimiser(
                 val direct = contentResolver?.let { resolver -> input.source.contentUri?.let { UriPhoto(resolver, Uri.parse(it)) } }
                 var attempt = direct?.let { encode(it, settings, onProgress) }
                 if (attempt == null) {
-                    input.source.open(0).use { stream -> FileOutputStream(copy).use { stream.copyTo(it) } }
+                    // A cache that cannot take the copy (a nearly full phone) is no reason to fail: the original goes up.
+                    if (!copyToCache(input.source, copy)) return@withContext original
                     onProgress(COPIED)
                     currentCoroutineContext().ensureActive()
                     attempt = encode(FilePhoto(copy), settings, onProgress)

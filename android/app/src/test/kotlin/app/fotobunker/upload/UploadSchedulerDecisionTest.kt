@@ -26,21 +26,16 @@ class UploadSchedulerDecisionTest {
     @Test
     fun `running work is followed by the new request`() {
         assertEquals(EnqueueDecision.Append, decide(listOf(request(State.RUNNING))))
+        assertEquals(EnqueueDecision.Append, decide(listOf(request(State.RUNNING)), needsCharger = true))
     }
 
     @Test
-    fun `a request behind running work is left when it does not hold photos back`() {
+    fun `running work is never joined by a second request, whatever the one behind it needs`() {
         val running = request(State.RUNNING)
+
         assertEquals(EnqueueDecision.Skip, decide(listOf(running, request(State.BLOCKED))))
-        assertEquals(EnqueueDecision.Skip, decide(listOf(running, request(State.BLOCKED, needsCharger = true)), needsCharger = true))
-    }
-
-    @Test
-    fun `photos added while a charger only request is blocked behind running work do not wait for the charger`() {
-        val existing = listOf(request(State.RUNNING), request(State.BLOCKED, needsCharger = true))
-
-        assertEquals(EnqueueDecision.ReplaceBlocked, decide(existing, needsCharger = false))
-        assertEquals(EnqueueDecision.ReplaceBlocked, decide(existing, needsCharger = false, keepEnqueued = true))
+        // Photos added now are reached by the worker that runs, which looks once more before it ends.
+        assertEquals(EnqueueDecision.Skip, decide(listOf(running, request(State.BLOCKED, needsCharger = true))))
     }
 
     @Test
@@ -53,10 +48,10 @@ class UploadSchedulerDecisionTest {
     }
 
     @Test
-    fun `work that waits for a retry with a request behind it is replaced by new photos`() {
-        val retrying = listOf(request(State.ENQUEUED), request(State.BLOCKED))
+    fun `photos added while work waits for a retry with a request behind it do not wait for the backoff`() {
+        val retrying = listOf(request(State.ENQUEUED), request(State.BLOCKED, needsCharger = true))
 
-        assertEquals(EnqueueDecision.Replace, decide(retrying))
-        assertEquals(EnqueueDecision.Skip, decide(retrying, keepEnqueued = true))
+        assertEquals(EnqueueDecision.Replace, decide(retrying, needsCharger = false))
+        assertEquals(EnqueueDecision.Skip, decide(retrying, needsCharger = false, keepEnqueued = true))
     }
 }

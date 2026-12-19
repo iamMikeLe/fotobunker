@@ -1,7 +1,6 @@
 package app.fotobunker.optimise
 
 import app.fotobunker.upload.ByteSource
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -80,7 +79,7 @@ class CacheCopyTest {
     fun `cancelling stops the copy and leaves no file`() =
         runTest {
             val target = folder.newFile("copy")
-            lateinit var job: Job
+            var job: Job? = null
             val cancelling =
                 object : InputStream() {
                     override fun read(): Int = throw UnsupportedOperationException()
@@ -90,15 +89,16 @@ class CacheCopyTest {
                         offset: Int,
                         length: Int,
                     ): Int {
-                        job.cancel()
+                        job?.cancel()
                         return length
                     }
                 }
-            job = launch(start = CoroutineStart.UNDISPATCHED) { copyToCache(sourceOf { cancelling }, target) }
+            val launched = launch { copyToCache(sourceOf { cancelling }, target) }
+            job = launched
 
-            job.join()
+            launched.join()
 
-            assertTrue(job.isCancelled)
+            assertTrue(launched.isCancelled)
             assertFalse(target.exists())
         }
 }
