@@ -304,6 +304,121 @@ class FreeSpaceViewModelTest {
             assertTrue(media("2") in phone)
         }
 
+    // After a restore the result is shown and dismissed; the person checks and confirms again in the same view model.
+    private suspend fun FreeSpaceViewModel.startAgain() {
+        dismiss()
+        check()
+        state.first { it.step is FreeSpaceStep.Offer }
+        confirm(RemovalMode.DELETE)
+    }
+
+    // Work on the IO dispatcher finishes on a real thread: give anything unwanted time to show.
+    private fun TestScope.letBackgroundWorkFinish() {
+        Thread.sleep(300)
+        runCurrent()
+    }
+
+    @Test
+    fun startingAgainAfterARestoreAsksAboutEveryBatchAndCountsThem() =
+        runTest {
+            val saved = SavedStateHandle()
+            promptOpenFor(saved, listOf("1", "2", "3", "4", "5")).forEach { phone.remove(it) }
+            val restored = restored(saved)
+            restored.onPromptResult(approved = true)
+            assertEquals(2, restored.finished().freed.removed)
+
+            restored.startAgain()
+            restored.state.first { it.prompt != null }
+            assertEquals(listOf(media("3"), media("4")), prompts.last())
+            prompts.last().forEach { phone.remove(it) }
+            restored.onPromptStarted()
+            restored.onPromptResult(approved = true)
+            restored.state.first { it.prompt != null && prompts.size == 3 }
+            assertEquals(listOf(media("5")), prompts.last())
+            phone.remove(media("5"))
+            restored.onPromptStarted()
+            restored.onPromptResult(approved = true)
+
+            restored.state.first { (it.step as? FreeSpaceStep.Finished)?.freed?.removed == 3 }
+        }
+
+    @Test
+    fun onAndroid10StartingAgainAfterARestoreRemovesTheApprovedFile() =
+        runTest {
+            asksOnce = false
+            listOf("1", "2").forEach { uploaded(it) }
+            val approved = mutableSetOf<String>()
+            singleRemoval = { uri ->
+                if (uri in approved) {
+                    phone.remove(uri)
+                    SingleRemoval.Removed
+                } else {
+                    SingleRemoval.NeedsApproval { error("not used") }
+                }
+            }
+            val saved = SavedStateHandle()
+            val first = viewModel(saved)
+            backgroundScope.launch { first.state.collect {} }
+            first.check()
+            first.state.first { it.step is FreeSpaceStep.Offer }
+            first.confirm(RemovalMode.DELETE)
+            first.state.first { it.prompt != null }
+            first.onPromptStarted()
+            phone.remove(media("1"))
+            val restored = restored(saved)
+            restored.onPromptResult(approved = true)
+            assertEquals(1, restored.finished().freed.removed)
+
+            restored.startAgain()
+            restored.state.first { it.prompt != null }
+            approved += media("2")
+            restored.onPromptStarted()
+            restored.onPromptResult(approved = true)
+
+            restored.state.first { (it.step as? FreeSpaceStep.Finished)?.freed?.removed == 1 }
+            assertTrue(media("2") !in phone)
+        }
+
+    @Test
+    fun theTimerOfARestoreDoesNotEndALaterRemoval() =
+        runTest {
+            val saved = SavedStateHandle()
+            promptOpenFor(saved, listOf("1", "2", "3", "4")).forEach { phone.remove(it) }
+            val restored = restored(saved)
+            restored.onPromptResult(approved = true)
+            restored.finished()
+            restored.startAgain()
+            restored.state.first { it.prompt != null }
+
+            advanceTimeBy(130_000)
+            runCurrent()
+            letBackgroundWorkFinish()
+
+            assertTrue(restored.state.value.step is FreeSpaceStep.Removing)
+        }
+
+    @Test
+    fun anAnswerToTheOldPromptThatArrivesAfterStartingAgainIsIgnored() =
+        runTest {
+            val saved = SavedStateHandle()
+            promptOpenFor(saved, listOf("1", "2", "3", "4")).forEach { phone.remove(it) }
+            val restored = restored(saved)
+            restored.state.first { it.step is FreeSpaceStep.Removing }
+            advanceTimeBy(130_000)
+            runCurrent()
+            restored.finished()
+            restored.startAgain()
+            restored.state.first { it.prompt != null }
+
+            // The new prompt has not been shown yet, so this answer cannot be for it.
+            restored.onPromptResult(approved = true)
+            runCurrent()
+            letBackgroundWorkFinish()
+
+            assertEquals(2, prompts.size)
+            assertTrue(restored.state.value.step is FreeSpaceStep.Removing)
+        }
+
     @Test
     fun theSavedStateForAThousandFilesHoldsOnlyTheirIds() =
         runTest {
