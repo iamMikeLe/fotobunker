@@ -109,8 +109,6 @@ android {
         getByName("main").java.srcDir("src/main/kotlin")
         getByName("test").java.srcDir("src/test/kotlin")
         getByName("androidTest").java.srcDir("src/androidTest/kotlin")
-        // The exported schemas, so the migration test can open an old database.
-        getByName("androidTest").assets.srcDir("$projectDir/schemas")
         // The shared sample set (Git LFS) is read by the on-device tests.
         getByName("androidTest").assets.srcDir(rootDir.resolve("../samples"))
     }
@@ -127,7 +125,7 @@ android {
     }
 }
 
-// Room writes each schema version here; the files are committed so migrations can be tested.
+// Room writes each schema version here; the files are committed so later migrations can be tested.
 room {
     schemaDirectory("$projectDir/schemas")
 }

@@ -17,7 +17,7 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(
         @ApplicationContext context: Context,
-    ): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "fotobunker.db").addMigrations(Migrations.ONE_TO_TWO).build()
+    ): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, "fotobunker.db").build()
 
     @Provides
     fun provideUploadDao(database: AppDatabase): UploadDao = database.uploadDao()
