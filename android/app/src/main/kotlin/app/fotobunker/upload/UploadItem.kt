@@ -36,6 +36,18 @@ data class UploadItem(
     val uploadSha256: String? = null,
     /** Size after the optimise step; null before it ran. */
     val optimisedBytes: Long? = null,
+    /**
+     * The file the optimiser made, by name in the optimise folder, kept until the item is finished so a retry
+     * uploads the same bytes. Saved only after the optimiser finished and [uploadSha256] was computed, so a half-written
+     * file has no row pointing at it. Null when the original is uploaded.
+     */
+    val optimisedFile: String? = null,
+    /** The mime type of the optimised file. */
+    val optimisedMime: String? = null,
+    /** The preset the optimised file was made with; the file is reused only while the current preset is the same. */
+    val optimisedPreset: String? = null,
+    /** The furthest offset the server has confirmed for this file, to tell real progress from the same bytes again. */
+    @ColumnInfo(defaultValue = "0") val furthestOffset: Long = 0,
     /** Where the tus upload lives on the server, kept so it resumes after a restart. */
     val uploadUrl: String? = null,
     val mediaId: String? = null,
@@ -67,6 +79,12 @@ data class UploadItem(
     /** A failed item, queued again from the start of its steps; the file is hashed again, as it may have changed. */
     fun retry(): UploadItem = moveTo(UploadStatus.QUEUED).copy(attempts = 0, failure = null, rehashed = false).withoutHash()
 
-    /** Forgets the checksums, the optimised size and the upload address, so the next run starts from the file. */
-    fun withoutHash(): UploadItem = copy(sha256 = null, uploadSha256 = null, optimisedBytes = null, uploadUrl = null)
+    /** Forgets the checksums, the optimised file and the upload address, so the next run starts from the file. */
+    fun withoutHash(): UploadItem = copy(sha256 = null).withoutOptimised()
+
+    /** Forgets the optimised file and everything that belongs to it, including the upload address of its bytes. */
+    fun withoutOptimised(): UploadItem = withoutStoredFile().copy(uploadSha256 = null, optimisedBytes = null, uploadUrl = null)
+
+    /** Forgets which file is kept, but not the size and checksum of what was uploaded (the screen shows the saving). */
+    fun withoutStoredFile(): UploadItem = copy(optimisedFile = null, optimisedMime = null, optimisedPreset = null, furthestOffset = 0)
 }
