@@ -21,7 +21,14 @@ object ApiModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(): OkHttpClient = OkHttpClient()
+    fun provideOkHttpClient(): OkHttpClient =
+        // The plain client carries passwords and refresh tokens in request bodies: a redirect is an answer
+        // to report, never somewhere to send them on.
+        OkHttpClient
+            .Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
 
     @Provides
     @Singleton

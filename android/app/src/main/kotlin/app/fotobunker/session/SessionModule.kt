@@ -68,6 +68,9 @@ object SessionModule {
     ): OkHttpClient =
         client
             .newBuilder()
+            // Unlike the plain client it follows redirects (media, thumbnails); OkHttp drops the Authorization header on another host.
+            .followRedirects(true)
+            .followSslRedirects(true)
             .addInterceptor(BearerInterceptor(store))
             .authenticator(TokenAuthenticator(refresher))
             .build()
