@@ -25,6 +25,9 @@ export function detectFileType(header: Buffer): DetectedType | undefined {
   if (header.toString("latin1", 4, 8) === "ftyp") {
     const brand = header.toString("latin1", 8, 12);
     if (photoBrands.has(brand)) return { kind: "photo", mime: "image/heic", extension: "heic" };
+    if (brand === "avif" || brand === "avis") {
+      return { kind: "photo", mime: "image/avif", extension: "avif" };
+    }
     if (brand === "qt  ") return { kind: "video", mime: "video/quicktime", extension: "mov" };
     if (videoBrands.has(brand)) return { kind: "video", mime: "video/mp4", extension: "mp4" };
   }
