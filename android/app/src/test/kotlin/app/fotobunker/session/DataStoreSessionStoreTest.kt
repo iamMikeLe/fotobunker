@@ -81,6 +81,32 @@ class DataStoreSessionStoreTest {
         }
 
     @Test
+    fun `replace if current changes the session only while it is the expected one`() =
+        runTest {
+            val store = openStore()
+            store.save(session)
+            val renewed = session.copy(accessToken = "access-new")
+
+            assertEquals(true, store.replaceIfCurrent(session, renewed))
+            assertEquals(renewed, openStore().current())
+
+            // A stale caller, holding the old session, changes nothing.
+            assertEquals(false, store.replaceIfCurrent(session, null))
+            assertEquals(renewed, store.current())
+        }
+
+    @Test
+    fun `replace if current with no session signs out when it is current`() =
+        runTest {
+            val store = openStore()
+            store.save(session)
+
+            assertEquals(true, store.replaceIfCurrent(session, null))
+
+            assertNull(openStore().current())
+        }
+
+    @Test
     fun `a value that cannot be decrypted counts as signed out`() =
         runTest {
             openStore().save(session)

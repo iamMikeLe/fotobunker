@@ -17,7 +17,10 @@ class UploadAccountDataTest {
     private val settings = FakeSettings(UploadSettings(autoBackup = true))
     private val guard = UploadItemGuard()
     private var cancelled = 0
-    private val accountData = UploadAccountData(dao, settings, guard) { cancelled++ }
+    private var resumed = 0
+    private var presetsForgotten = 0
+    private val accountData =
+        UploadAccountData(dao, settings, guard, cancelWork = { cancelled++ }, resumeWork = { resumed++ }, forgetPresets = { presetsForgotten++ })
 
     private suspend fun queueOne() {
         dao.insert(
@@ -44,6 +47,19 @@ class UploadAccountDataTest {
             assertFalse(settings.current().autoBackup)
             assertEquals(0L, settings.backupWatermark("images"))
             assertTrue(cancelled > 0)
+            assertEquals(1, presetsForgotten)
+        }
+
+    @Test
+    fun `resuming starts the work again and clears nothing`() =
+        runTest {
+            queueOne()
+
+            accountData.resumeWork()
+
+            assertEquals(1, resumed)
+            assertEquals(1, dao.items.size)
+            assertEquals(0, presetsForgotten)
         }
 
     @Test

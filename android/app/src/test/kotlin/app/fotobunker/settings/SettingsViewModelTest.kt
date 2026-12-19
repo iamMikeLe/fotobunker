@@ -84,6 +84,11 @@ class SettingsViewModelTest {
         override suspend fun cachedCatalog(): PresetCatalog? = remembered
 
         override suspend fun cacheCatalog(catalog: PresetCatalog) = Unit
+
+        override suspend fun clear() {
+            selected = null
+            remembered = null
+        }
     }
 
     private class FakeServer : SettingsServer {

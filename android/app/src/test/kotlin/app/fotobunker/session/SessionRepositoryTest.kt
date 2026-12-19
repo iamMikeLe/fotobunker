@@ -24,7 +24,7 @@ class SessionRepositoryTest {
     private val address get() = "http://localhost:${server.port}"
 
     private val lastAccount = InMemoryLastAccountStore()
-    private val accountData = FakeAccountData(store)
+    private val accountData = FakeAccountData(store, lastAccount)
 
     private fun repository() =
         ServerSessionRepository(
@@ -164,7 +164,8 @@ class SessionRepositoryTest {
             val result = repository().signIn(address, "mike", "secret")
 
             assertEquals(SignInResult.Success, result)
-            assertEquals(emptyList<String>(), accountData.events)
+            assertEquals(listOf("resume"), accountData.events)
+            assertEquals(store.current(), accountData.sessionDuringResume)
         }
 
     @Test
@@ -178,6 +179,7 @@ class SessionRepositoryTest {
             assertEquals(SignInResult.Success, result)
             assertEquals(listOf("clear"), accountData.events)
             assertNull(accountData.sessionDuringClear)
+            assertNull(accountData.lastAccountDuringClear)
             assertEquals(Account(address, userId), lastAccount.account)
         }
 

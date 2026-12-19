@@ -83,6 +83,28 @@ class SignInViewModelTest {
         }
 
     @Test
+    fun `a successful sign in clears the password and keeps the server and username`() =
+        runTest {
+            val viewModel = filled(FakeRepository(SignInResult.Success))
+
+            viewModel.submit()
+
+            assertEquals("", viewModel.state.value.password)
+            assertEquals("example.com", viewModel.state.value.serverAddress)
+            assertEquals("mike", viewModel.state.value.username)
+        }
+
+    @Test
+    fun `a failed sign in keeps the password`() =
+        runTest {
+            val viewModel = filled(FakeRepository(SignInResult.WrongCredentials))
+
+            viewModel.submit()
+
+            assertEquals("secret", viewModel.state.value.password)
+        }
+
+    @Test
     fun `a failure is shown and cleared when the person edits a field`() =
         runTest {
             val viewModel = filled(FakeRepository(SignInResult.WrongCredentials))

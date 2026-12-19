@@ -1,8 +1,13 @@
 package app.fotobunker.upload
 
+import app.fotobunker.api.generated.model.Role
+import app.fotobunker.session.InMemorySessionStore
+import app.fotobunker.session.Session
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.UUID
 
 class UploadQueueTest {
     private val dao = FakeUploadDao()
@@ -28,7 +33,36 @@ class UploadQueueTest {
             ) = error("not used")
         }
 
-    private fun queue() = UploadQueue(dao, media, now = { 10 })
+    private val account = Session("http://localhost:1", "a", "r", UUID.randomUUID(), Role.USER)
+    private val sessions = InMemorySessionStore(account)
+
+    private fun queue() = UploadQueue(dao, media, sessions, UploadItemGuard(), now = { 10 })
+
+    @Test
+    fun `picked files are not queued when another account signed in while they were read`() =
+        runTest {
+            val other = account.copy(userId = UUID.randomUUID())
+            val switching =
+                object : MediaAccess by media {
+                    override fun describe(uri: String): MediaDescription {
+                        runBlocking { sessions.save(other) }
+                        return media.describe(uri)
+                    }
+                }
+
+            val added = UploadQueue(dao, switching, sessions, UploadItemGuard(), now = { 10 }).enqueue(listOf(picked))
+
+            assertEquals(0, added)
+            assertEquals(emptyList<UploadItem>(), dao.items)
+        }
+
+    @Test
+    fun `nothing is queued when nobody is signed in`() =
+        runTest {
+            sessions.clear()
+
+            assertEquals(0, queue().enqueue(listOf(picked)))
+        }
 
     @Test
     fun `a picked file found in the media store is queued from the original with its real name`() =
