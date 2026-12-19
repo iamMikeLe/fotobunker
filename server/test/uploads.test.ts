@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { media } from "../src/database/schema.sqlite.js";
+import { photoLimitBytes } from "../src/uploads/limits.js";
 import { createTestApp, type TestApp } from "./helpers/app.js";
 
 const sample = join(dirname(fileURLToPath(import.meta.url)), "../../samples/photo-sdr.jpg");
@@ -231,6 +232,22 @@ describe("tus uploads", { timeout: 60_000 }, () => {
     const ana = await createUser("ana");
     const bytes = Buffer.alloc(1001, 1);
     expect((await create(ana, bytes.length, metadataFor(bytes))).statusCode).toBe(413);
+  });
+
+  it("refuses a declared photo over the photo size limit before taking data", async () => {
+    const { createUser, create, metadataFor, rows } = await start();
+    const ana = await createUser("ana");
+    const bytes = Buffer.from("not important");
+    const over = await create(ana, photoLimitBytes + 1, metadataFor(bytes));
+    expect(over.statusCode).toBe(413);
+    expect(over.json()).toMatchObject({ code: "payload_too_large" });
+    expect(rows()).toHaveLength(0);
+
+    const exact = await create(ana, photoLimitBytes, metadataFor(bytes));
+    expect(exact.statusCode).toBe(201);
+    // The photo limit does not apply to a video.
+    const video = await create(ana, photoLimitBytes + 1, metadataFor(bytes, { kind: "video" }));
+    expect(video.statusCode).toBe(201);
   });
 
   it("answers a duplicate upload with the existing media and keeps one row and one file", async () => {

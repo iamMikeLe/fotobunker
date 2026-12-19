@@ -69,6 +69,76 @@ describe("completing an upload", { timeout: 30_000 }, () => {
     expect(await createMediaStore(app.database).usedBytes(admin?.id ?? "")).toBe(0);
   });
 
+  describe("the photo size limit", () => {
+    async function completeWithLimit(limit: number) {
+      testApp = await createTestApp();
+      const { app, dataDirectory } = testApp;
+      await app.ready();
+      const userStore = createUserStore(app.database);
+      const mediaStore = createMediaStore(app.database);
+      const [admin] = await userStore.listUsers();
+      const bytes = await readFile(sample);
+      const id = randomUUID().replaceAll("-", "");
+      await writeFile(join(dataDirectory, "uploads", id), bytes);
+      const upload = new Upload({
+        id,
+        size: bytes.length,
+        offset: bytes.length,
+        metadata: {
+          user_id: admin?.id ?? "",
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+          taken_at: "2024-06-15T08:30:00Z",
+          // Declared as a video: the limit holds on the detected type, which is a photo.
+          kind: "photo",
+          mime: "image/jpeg",
+          width: "4080",
+          height: "3060",
+          original_bytes: String(bytes.length),
+        },
+      });
+      let discarded = false;
+      const attempt = completeUpload(
+        {
+          userStore,
+          mediaStore,
+          library: createLibraryStore(app.database),
+          storage: app.storage,
+          queueDerivatives: () => Promise.resolve(),
+          uploadPath: (uploadId) => join(dataDirectory, "uploads", uploadId),
+          discard: () => {
+            discarded = true;
+            return Promise.resolve();
+          },
+          photoLimitBytes: limit,
+        },
+        upload,
+      );
+      return {
+        attempt,
+        size: bytes.length,
+        wasDiscarded: () => discarded,
+        library: () => filesIn(join(dataDirectory, "library")),
+        usedBytes: () => mediaStore.usedBytes(admin?.id ?? ""),
+      };
+    }
+
+    it("refuses a photo over the limit with 413 and leaves no file or row", async () => {
+      const run = await completeWithLimit(1000);
+      await expect(run.attempt).rejects.toMatchObject({ status_code: 413 });
+      await expect(run.attempt).rejects.toThrow("larger");
+      expect(run.wasDiscarded()).toBe(true);
+      expect(await run.library()).toEqual([]);
+      expect(await run.usedBytes()).toBe(0);
+    });
+
+    it("accepts a photo exactly at the limit", async () => {
+      const bytes = await readFile(sample);
+      const run = await completeWithLimit(bytes.length);
+      await expect(run.attempt).resolves.toBeTypeOf("string");
+      expect(await run.library()).toHaveLength(1);
+    });
+  });
+
   it("refuses a second completion of an upload that is being completed", async () => {
     testApp = await createTestApp();
     const { app, dataDirectory } = testApp;

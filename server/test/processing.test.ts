@@ -133,6 +133,62 @@ describe("media jobs", { timeout: 60_000 }, () => {
     expect(await storage.stat("cache/bad/thumb.webp")).toBeUndefined();
   });
 
+  it("makes thumbnails of PNG and WebP photos", async () => {
+    const testApp = await startApp();
+    const picture = sharp({
+      create: { width: 800, height: 400, channels: 3, background: "#996633" },
+    });
+    await mkdir(join(testApp.dataDirectory, "library/alice"), { recursive: true });
+    for (const [name, bytes] of [
+      ["flat.png", await picture.clone().png().toBuffer()],
+      ["flat.webp", await picture.clone().webp().toBuffer()],
+    ] as const) {
+      await writeFile(join(testApp.dataDirectory, "library/alice", name), bytes);
+      await addMediaRow(testApp, name);
+      const id = await enqueueMediaJob(testApp.app.jobQueue, {
+        mediaId: name,
+        sourceKey: `library/alice/${name}`,
+        kind: "photo",
+      });
+      expect((await waitForJob(testApp, id)).status).toBe("done");
+      const thumb = await sharp(join(testApp.dataDirectory, `cache/${name}/thumb.webp`)).metadata();
+      expect(thumb).toMatchObject({ width: 400, height: 200 });
+    }
+  });
+
+  it("fails a file with a JPEG header and garbage, and the next job still works", async () => {
+    const testApp = await startApp();
+    await mkdir(join(testApp.dataDirectory, "library/alice"), { recursive: true });
+    const garbage = Buffer.concat([
+      Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+      Buffer.alloc(5 * 1024 * 1024, 7),
+    ]);
+    await writeFile(join(testApp.dataDirectory, "library/alice/garbage.jpg"), garbage);
+    await copyFile(
+      join(samples, "photo-sdr.jpg"),
+      join(testApp.dataDirectory, "library/alice/good.jpg"),
+    );
+    const storage = createLocalDiskStorage(testApp.dataDirectory);
+    const handlers = createMediaHandlers(storage, join(testApp.dataDirectory, "cache/.tmp"));
+    const run = (mediaId: string, sourceKey: string) =>
+      handlers["photo-derivatives"]?.(
+        {
+          id: mediaId,
+          type: "photo-derivatives",
+          payload: { mediaId, sourceKey },
+          status: "running",
+          attempts: 1,
+          runAfter: new Date(),
+          error: null,
+        },
+        new AbortController().signal,
+      );
+    await expect(run("garbage", "library/alice/garbage.jpg")).rejects.toThrow();
+    await expect(run("good", "library/alice/good.jpg")).resolves.toBeUndefined();
+    expect(await storage.stat("cache/garbage/thumb.webp")).toBeUndefined();
+    expect(await storage.stat("cache/good/thumb.webp")).toBeDefined();
+  });
+
   it("copies a video below cache/.tmp when the storage has no local path", async () => {
     const testApp = await startApp();
     await mkdir(join(testApp.dataDirectory, "library/alice"), { recursive: true });
