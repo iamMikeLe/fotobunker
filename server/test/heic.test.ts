@@ -44,7 +44,10 @@ function oriented(file: Buffer, change: { turns: number } | { mirrorAxis: number
 async function derive(bytes: Buffer) {
   await mkdir(join(dataDirectory, "library"), { recursive: true });
   await writeFile(join(dataDirectory, "library/photo.heic"), bytes);
-  const handlers = createMediaHandlers(createLocalDiskStorage(dataDirectory), join(dataDirectory, "tmp"));
+  const handlers = createMediaHandlers(
+    createLocalDiskStorage(dataDirectory),
+    join(dataDirectory, "tmp"),
+  );
   await handlers["photo-derivatives"]?.(
     {
       id: "job",
@@ -63,38 +66,63 @@ async function derive(bytes: Buffer) {
   };
 }
 
-function nameOf([red, green, blue]: number[]): string {
-  if (red! > 200 && green! < 80 && blue! < 80) return "red";
-  if (green! > 200 && red! < 80 && blue! < 80) return "green";
-  if (blue! > 200 && red! < 80 && green! < 80) return "blue";
-  if (red! > 200 && green! > 200 && blue! < 80) return "yellow";
-  return `other(${red},${green},${blue})`;
+function nameOf(red: number, green: number, blue: number): string {
+  if (red > 200 && green < 80 && blue < 80) return "red";
+  if (green > 200 && red < 80 && blue < 80) return "green";
+  if (blue > 200 && red < 80 && green < 80) return "blue";
+  if (red > 200 && green > 200 && blue < 80) return "yellow";
+  return `other(${[red, green, blue].join(",")})`;
 }
 
 /** The colour names a quarter of the way in from each corner: top left, top right, bottom left, bottom right. */
 async function cornerColours(image: Buffer): Promise<Corners> {
-  const { data, info } = await sharp(image).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { data, info } = await sharp(image)
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
   const at = (x: number, y: number) => {
     const offset = (Math.floor(y) * info.width + Math.floor(x)) * 3;
-    return nameOf([data[offset]!, data[offset + 1]!, data[offset + 2]!]);
+    return nameOf(data.readUInt8(offset), data.readUInt8(offset + 1), data.readUInt8(offset + 2));
   };
   const [w, h] = [info.width, info.height];
-  return [at(w / 4, h / 4), at((3 * w) / 4, h / 4), at(w / 4, (3 * h) / 4), at((3 * w) / 4, (3 * h) / 4)];
+  return [
+    at(w / 4, h / 4),
+    at((3 * w) / 4, h / 4),
+    at(w / 4, (3 * h) / 4),
+    at((3 * w) / 4, (3 * h) / 4),
+  ];
 }
 
 describe("HEIC thumbnails", { timeout: 60_000 }, () => {
   it("puts a grid of tiles together whole, with a last tile that is not full", async () => {
-    const { thumbnail, preview } = await derive(await readFile(join(fixtures, "quadrants-grid.heic")));
-    expect(await sharp(preview).metadata()).toMatchObject({ format: "webp", width: 1101, height: 517 });
+    const { thumbnail, preview } = await derive(
+      await readFile(join(fixtures, "quadrants-grid.heic")),
+    );
+    expect(await sharp(preview).metadata()).toMatchObject({
+      format: "webp",
+      width: 1101,
+      height: 517,
+    });
     expect(await sharp(thumbnail).metadata()).toMatchObject({ width: 400, height: 188 });
     expect(await cornerColours(preview)).toEqual(upright);
     expect(await cornerColours(thumbnail)).toEqual(upright);
   });
 
-  it("decodes a photo that is a single picture, of odd size", async () => {
+  it("decodes a photo that is a single picture", async () => {
     const { preview } = await derive(await readFile(join(fixtures, "quadrants-single.heic")));
-    expect(await sharp(preview).metadata()).toMatchObject({ width: 301, height: 201 });
+    expect(await sharp(preview).metadata()).toMatchObject({ width: 302, height: 202 });
     expect(await cornerColours(preview)).toEqual(upright);
+  });
+
+  it("decodes an AVIF photo", async () => {
+    const { preview } = await derive(await readFile(join(fixtures, "quadrants.avif")));
+    expect(await sharp(preview).metadata()).toMatchObject({ width: 302, height: 202 });
+    expect(await cornerColours(preview)).toEqual(upright);
+  });
+
+  it("fails a single picture whose crop does not fit what ffmpeg decodes, rather than guess", async () => {
+    // 301 x 201 pixels: the file crops 302 x 202 with a clean aperture, ffmpeg's frame is 300 x 200.
+    await expect(derive(await readFile(join(fixtures, "quadrants-odd.heic")))).rejects.toThrow();
   });
 
   const rotations: [number, Corners][] = [
@@ -106,7 +134,9 @@ describe("HEIC thumbnails", { timeout: 60_000 }, () => {
     const grid = await readFile(join(fixtures, "quadrants-grid.heic"));
     const { preview } = await derive(oriented(grid, { turns }));
     const size = await sharp(preview).metadata();
-    expect(turns === 2 ? [size.width, size.height] : [size.height, size.width]).toEqual([1101, 517]);
+    expect(turns === 2 ? [size.width, size.height] : [size.height, size.width]).toEqual([
+      1101, 517,
+    ]);
     expect(await cornerColours(preview)).toEqual(corners);
   });
 
@@ -126,7 +156,16 @@ describe("HEIC thumbnails", { timeout: 60_000 }, () => {
       const bytes = oriented(single, change);
       const reference = join(dataDirectory, "reference.png");
       await writeFile(join(dataDirectory, "reference.heic"), bytes);
-      await run("ffmpeg", ["-v", "error", "-y", "-i", join(dataDirectory, "reference.heic"), "-frames:v", "1", reference]);
+      await run("ffmpeg", [
+        "-v",
+        "error",
+        "-y",
+        "-i",
+        join(dataDirectory, "reference.heic"),
+        "-frames:v",
+        "1",
+        reference,
+      ]);
       const { preview } = await derive(bytes);
       expect(await cornerColours(preview)).toEqual(await cornerColours(await readFile(reference)));
     }
@@ -144,7 +183,12 @@ describe("HEIC thumbnails", { timeout: 60_000 }, () => {
     const grid = await readFile(join(fixtures, "quadrants-grid.heic"));
     const damaged = Buffer.from(grid);
     for (let at = grid.length - 600; at < grid.length - 400; at += 1) damaged.writeUInt8(0xa5, at);
-    const bad = [damaged, grid.subarray(0, grid.length - 700), grid.subarray(0, 200), Buffer.from("ftypheic".padEnd(64, "x"))];
+    const bad = [
+      damaged,
+      grid.subarray(0, grid.length - 700),
+      grid.subarray(0, 200),
+      Buffer.from("ftypheic".padEnd(64, "x")),
+    ];
     for (const bytes of bad) await expect(derive(bytes)).rejects.toThrow();
     expect(await readdir(join(dataDirectory, "tmp")).catch(() => [])).toEqual([]);
     await expect(readdir(join(dataDirectory, "cache/m1"))).rejects.toThrow();

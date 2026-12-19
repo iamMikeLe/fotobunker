@@ -9,7 +9,7 @@ const run = promisify(execFile);
 const hdrTransfers = new Set(["arib-std-b67", "smpte2084"]);
 
 /** Maps HDR (BT.2020, 10-bit) to BT.709 SDR; without it a poster looks flat and washed out. */
-const toneMapFilter =
+export const toneMapFilter =
   "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0," +
   "zscale=t=bt709:m=bt709:r=tv,format=yuv420p";
 
