@@ -20,7 +20,7 @@ class TokenAuthenticator(
         val failedToken = response.request.header("Authorization")?.removePrefix("Bearer ") ?: return null
         val account = response.request.tag(Account::class.java) ?: return null
         if (response.priorResponse?.code == HTTP_UNAUTHORIZED) {
-            refresher.signOutIfCurrent(account)
+            refresher.signOutIfCurrent(account, failedToken)
             return null
         }
         val session = refresher.refreshAfterFailure(failedToken, account) ?: return null

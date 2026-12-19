@@ -72,9 +72,8 @@ class UploadWorker
                 val rules = settings.current()
                 val videosAllowed = !rules.chargingOnlyForVideos || conditions.isCharging()
                 val item = queue.next(videosAllowed) ?: break
-                // Holding the guard keeps a switch to another account from happening in the middle of an item.
                 val outcome =
-                    guard.hold { if (sessions.current()?.account == account) processor.process(item) else null }
+                    UploadItemRun(sessions, guard, processor::process).run(account, item)
                         ?: return Result.success() // another account, or none: this worker's account is gone
                 if (outcome == ProcessOutcome.RetryLater) return Result.retry()
             }

@@ -48,6 +48,19 @@ class SessionLossWatcherTest {
         }
 
     @Test
+    fun `a resume that fails is tried again later and does not end the app`() =
+        runTest {
+            val store = InMemorySessionStore(session)
+            val accountData = FakeAccountData(store).also { it.resumeFailures = 1 }
+            watch(store, accountData)
+            assertEquals(emptyList<String>(), accountData.events)
+
+            advanceTimeBy(60_000)
+
+            assertEquals(listOf("resume"), accountData.events)
+        }
+
+    @Test
     fun `a session flow that ends after a read error is watched again`() =
         runTest {
             val reads = mutableListOf<Session?>(null, session)

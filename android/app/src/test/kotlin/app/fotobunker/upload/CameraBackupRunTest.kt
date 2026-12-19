@@ -17,10 +17,10 @@ class CameraBackupRunTest {
     private val session = Session("http://localhost:1", "a", "r", UUID.randomUUID(), Role.USER)
     private val settings = FakeSettings(UploadSettings(autoBackup = true))
     private val sessions = InMemorySessionStore(session)
-    private val guard = UploadItemGuard()
+    private val queueLock = UploadQueueLock()
     private var scans = 0
 
-    private fun run() = CameraBackupRun(settings, sessions, guard) { ++scans }
+    private fun run() = CameraBackupRun(settings, sessions, queueLock) { ++scans }
 
     @Test
     fun `a scan runs while backup is on and someone is signed in`() =
@@ -35,7 +35,7 @@ class CameraBackupRunTest {
             val release = CompletableDeferred<Unit>()
             val held = CompletableDeferred<Unit>()
             launch {
-                guard.hold {
+                queueLock.hold {
                     held.complete(Unit)
                     release.await()
                     settings.resetBackup()

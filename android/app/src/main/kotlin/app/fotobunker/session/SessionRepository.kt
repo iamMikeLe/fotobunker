@@ -7,6 +7,7 @@ import app.fotobunker.api.generated.model.LogoutRequest
 import app.fotobunker.signin.ServerAddressError
 import app.fotobunker.signin.ServerAddressResult
 import app.fotobunker.signin.parseServerAddress
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -92,27 +93,39 @@ class ServerSessionRepository(
 
     // The tokens could not be encrypted or written (a broken Keystore, a full disk): say so instead of crashing.
     // Another account than the last one starts clean, before its session can be seen by any worker.
-    private suspend fun saveSession(session: Session): SignInResult =
-        try {
-            val account = session.account
-            val sameAccount = lastAccount.get() == account
-            if (!sameAccount) {
-                // Forgotten first: if the process dies part-way, the next sign-in clears again.
-                lastAccount.clear()
-                store.clear()
-                accountData.clearForNewAccount()
-                lastAccount.set(account)
+    private suspend fun saveSession(session: Session): SignInResult {
+        val account = session.account
+        val sameAccount =
+            try {
+                val same = lastAccount.get() == account
+                if (!same) {
+                    // Forgotten first: if the process dies part-way, the next sign-in clears again.
+                    lastAccount.clear()
+                    store.clear()
+                    accountData.clearForNewAccount()
+                    lastAccount.set(account)
+                }
+                store.save(session)
+                same
+            } catch (error: IOException) {
+                return SignInResult.StorageError
+            } catch (error: GeneralSecurityException) {
+                return SignInResult.StorageError
+            } catch (error: ProviderException) {
+                return SignInResult.StorageError
             }
-            store.save(session)
-            if (sameAccount) accountData.resumeWork()
-            SignInResult.Success
-        } catch (error: IOException) {
-            SignInResult.StorageError
-        } catch (error: GeneralSecurityException) {
-            SignInResult.StorageError
-        } catch (error: ProviderException) {
-            SignInResult.StorageError
+        // The person is signed in now; work that cannot be resumed yet is picked up again when the app next starts.
+        if (sameAccount) {
+            try {
+                accountData.resumeWork()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // Not a sign-in failure.
+            }
         }
+        return SignInResult.Success
+    }
 
     /** Revokes the session on the server when it can, and always forgets it on this phone. */
     override suspend fun signOut() {

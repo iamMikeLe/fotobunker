@@ -1,6 +1,8 @@
 package app.fotobunker.session
 
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import app.fotobunker.api.generated.model.Role
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -8,6 +10,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -20,6 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 class DataStoreSessionStoreTest {
@@ -104,6 +109,30 @@ class DataStoreSessionStoreTest {
             assertEquals(true, store.replaceIfCurrent(session, null))
 
             assertNull(openStore().current())
+        }
+
+    @Test
+    fun `a failed first read is not remembered as no session`() =
+        runTest {
+            openStore().save(session)
+            scopes.forEach { it.coroutineContext.job.cancelAndJoin() }
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scopes += it }
+            val real = PreferenceDataStoreFactory.create(scope = scope) { file }
+            var failing = true
+            val flaky =
+                object : DataStore<Preferences> by real {
+                    override val data =
+                        flow {
+                            if (failing) throw IOException("read failed")
+                            emitAll(real.data)
+                        }
+                }
+            val store = DataStoreSessionStore(flaky, ReversingCipher())
+
+            assertNull(store.current())
+            failing = false
+
+            assertEquals(session, store.current())
         }
 
     @Test

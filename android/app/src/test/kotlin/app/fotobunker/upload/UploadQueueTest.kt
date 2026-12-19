@@ -3,8 +3,12 @@ package app.fotobunker.upload
 import app.fotobunker.api.generated.model.Role
 import app.fotobunker.session.InMemorySessionStore
 import app.fotobunker.session.Session
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.util.UUID
@@ -35,8 +39,9 @@ class UploadQueueTest {
 
     private val account = Session("http://localhost:1", "a", "r", UUID.randomUUID(), Role.USER)
     private val sessions = InMemorySessionStore(account)
+    private val queueLock = UploadQueueLock()
 
-    private fun queue() = UploadQueue(dao, media, sessions, UploadItemGuard(), now = { 10 })
+    private fun queue() = UploadQueue(dao, media, sessions, queueLock, now = { 10 })
 
     @Test
     fun `picked files are not queued when another account signed in while they were read`() =
@@ -50,10 +55,51 @@ class UploadQueueTest {
                     }
                 }
 
-            val added = UploadQueue(dao, switching, sessions, UploadItemGuard(), now = { 10 }).enqueue(listOf(picked))
+            val added = UploadQueue(dao, switching, sessions, queueLock, now = { 10 }).enqueue(listOf(picked))
 
             assertEquals(0, added)
             assertEquals(emptyList<UploadItem>(), dao.items)
+        }
+
+    @Test
+    fun `a pick is queued while an item is being processed`() =
+        runTest {
+            val itemGuard = UploadItemGuard()
+            val release = CompletableDeferred<Unit>()
+            val busy = CompletableDeferred<Unit>()
+            launch {
+                itemGuard.hold {
+                    busy.complete(Unit)
+                    release.await()
+                }
+            }
+            busy.await()
+
+            val added = queue().enqueue(listOf(picked))
+            release.complete(Unit)
+
+            assertEquals(1, added)
+        }
+
+    @Test
+    fun `a pick that gets the lock after an account change adds nothing`() =
+        runTest {
+            val held = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            launch {
+                queueLock.hold {
+                    held.complete(Unit)
+                    release.await()
+                }
+            }
+            held.await()
+
+            val added = async { queue().enqueue(listOf(picked)) }
+            yield()
+            sessions.save(account.copy(userId = UUID.randomUUID()))
+            release.complete(Unit)
+
+            assertEquals(0, added.await())
         }
 
     @Test

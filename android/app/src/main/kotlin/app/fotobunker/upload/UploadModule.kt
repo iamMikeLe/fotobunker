@@ -52,8 +52,8 @@ object UploadModule {
         dao: UploadDao,
         media: MediaAccess,
         sessions: SessionStore,
-        guard: UploadItemGuard,
-    ): UploadQueue = UploadQueue(dao, media, sessions, guard)
+        queueLock: UploadQueueLock,
+    ): UploadQueue = UploadQueue(dao, media, sessions, queueLock)
 
     @Provides
     @Singleton
@@ -69,10 +69,15 @@ object UploadModule {
 
     @Provides
     @Singleton
+    fun provideQueueLock(): UploadQueueLock = UploadQueueLock()
+
+    @Provides
+    @Singleton
     fun provideAccountData(
         dao: UploadDao,
         settings: UploadSettingsStore,
         guard: UploadItemGuard,
+        queueLock: UploadQueueLock,
         scheduler: UploadScheduler,
         currentPreset: CurrentPreset,
     ): AccountData =
@@ -80,6 +85,7 @@ object UploadModule {
             dao,
             settings,
             guard,
+            queueLock,
             cancelWork = scheduler::cancelAll,
             resumeWork = scheduler::resume,
             forgetPresets = currentPreset::reset,

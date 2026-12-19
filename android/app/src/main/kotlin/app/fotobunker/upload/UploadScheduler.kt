@@ -9,8 +9,27 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.await
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
+
+enum class EnqueueDecision { Skip, Append, Replace }
+
+/**
+ * What to do with a new upload request given the states of the work already there. Work that is running is
+ * followed by the new request so no item is missed; work that only waits is replaced, unless [keepEnqueued]
+ * (an app start or a sign-in), which leaves it with its place and its backoff.
+ */
+fun decideEnqueue(
+    existing: List<WorkInfo.State>,
+    keepEnqueued: Boolean,
+): EnqueueDecision =
+    when {
+        WorkInfo.State.BLOCKED in existing -> EnqueueDecision.Skip
+        WorkInfo.State.RUNNING in existing -> EnqueueDecision.Append
+        keepEnqueued && WorkInfo.State.ENQUEUED in existing -> EnqueueDecision.Skip
+        else -> EnqueueDecision.Replace
+    }
 
 /**
  * Starts the upload worker. There is one unique piece of work, so only one item uploads at a time. It runs on
@@ -41,13 +60,10 @@ class UploadScheduler(
         val existing = workManager.getWorkInfosForUniqueWorkFlow(UPLOAD_WORK).first()
         // A worker that is running loops over the queue; the new request waits behind it so no item is missed.
         // One that is only waiting (for the charger, say) is replaced, so new photos do not wait with it.
-        when {
-            existing.any { it.state == WorkInfo.State.BLOCKED } -> Unit
-            existing.any { it.state == WorkInfo.State.RUNNING } ->
-                workManager.enqueueUniqueWork(UPLOAD_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
-            // At an app start or a sign-in, work that is already waiting keeps its place and its backoff.
-            keepEnqueued && existing.any { it.state == WorkInfo.State.ENQUEUED } -> Unit
-            else -> workManager.enqueueUniqueWork(UPLOAD_WORK, ExistingWorkPolicy.REPLACE, request)
+        when (decideEnqueue(existing.map { it.state }, keepEnqueued)) {
+            EnqueueDecision.Skip -> Unit
+            EnqueueDecision.Append -> workManager.enqueueUniqueWork(UPLOAD_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+            EnqueueDecision.Replace -> workManager.enqueueUniqueWork(UPLOAD_WORK, ExistingWorkPolicy.REPLACE, request)
         }
     }
 
@@ -77,8 +93,9 @@ class UploadScheduler(
     }
 
     /** Stops the upload worker and the camera scans. */
-    fun cancelAll() {
-        listOf(UPLOAD_WORK, BACKUP_WORK, BACKUP_NOW_WORK).forEach(workManager::cancelUniqueWork)
+    suspend fun cancelAll() {
+        // Awaited, so work enqueued right afterwards does not see the cancelled work as still waiting.
+        listOf(UPLOAD_WORK, BACKUP_WORK, BACKUP_NOW_WORK).forEach { workManager.cancelUniqueWork(it).await() }
     }
 
     private companion object {

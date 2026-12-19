@@ -52,8 +52,17 @@ class DataStoreSessionStore(
 
     override suspend fun current(): Session? = (cached ?: mutex.withLock { loaded() }).orElse(null)
 
-    // Call with the mutex held.
-    private suspend fun loaded(): Optional<Session> = cached ?: Optional.ofNullable(session.first()).also { cached = it }
+    // Call with the mutex held. A read that fails counts as no session for this call only, and is tried again.
+    private suspend fun loaded(): Optional<Session> {
+        cached?.let { return it }
+        val preferences =
+            try {
+                dataStore.data.first()
+            } catch (error: IOException) {
+                return Optional.empty()
+            }
+        return Optional.ofNullable(decode(preferences[KEY])).also { cached = it }
+    }
 
     override suspend fun save(session: Session) {
         val encoded = encode(session)

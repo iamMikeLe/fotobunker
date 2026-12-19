@@ -3,12 +3,12 @@ package app.fotobunker.session
 /** What the app keeps for an account besides the session. The upload feature implements it. */
 interface AccountData {
     /** Cancels the running and scheduled upload and camera-backup work. Anything queued stays. */
-    fun stopWork()
+    suspend fun stopWork()
 
     /** Starts the work again for the signed-in account: queued uploads and, when it is on, camera backup. */
     suspend fun resumeWork()
 
-    /** Forgets the previous account's queue turns camera backup off and drops its preset choice. Runs before a new session is saved. */
+    /** Forgets the previous account's queue, turns camera backup off and drops its preset choice. Runs before a new session is saved. */
     suspend fun clearForNewAccount()
 }
 

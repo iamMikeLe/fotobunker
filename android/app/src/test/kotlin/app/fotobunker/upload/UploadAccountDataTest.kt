@@ -16,6 +16,7 @@ class UploadAccountDataTest {
     private val dao = FakeUploadDao()
     private val settings = FakeSettings(UploadSettings(autoBackup = true))
     private val guard = UploadItemGuard()
+    private val queueLock = UploadQueueLock()
     private var cancelled = 0
     private var resumed = 0
     private var presetsForgotten = 0
@@ -24,6 +25,7 @@ class UploadAccountDataTest {
             dao,
             settings,
             guard,
+            queueLock,
             cancelWork = { cancelled++ },
             resumeWork = { resumed++ },
             forgetPresets = { presetsForgotten++ },

@@ -249,6 +249,44 @@ class TokenAuthenticatorTest {
     }
 
     @Test
+    fun `a late second 401 does not sign out a session that has newer tokens`() {
+        val newer = Session(address, "access-newest", "refresh-newest", userId, Role.USER)
+        serveUnauthorized { call -> if (call == 2) switchTo(newer) }
+
+        val response = get()
+
+        assertEquals(401, response.code)
+        assertEquals(newer, runBlocking { store.current() })
+    }
+
+    @Test
+    fun `a session switched while the refresh is answered keeps the new account`() {
+        val other = Session(address, "access-other", "refresh-other", UUID.randomUUID(), Role.USER)
+        serveRefreshableApi {
+            switchTo(other)
+            MockResponse().setBody(refreshBody())
+        }
+
+        val response = get()
+
+        assertEquals(401, response.code)
+        assertEquals(other, runBlocking { store.current() })
+    }
+
+    @Test
+    fun `a sign out while the refresh is answered stays signed out`() {
+        serveRefreshableApi {
+            runBlocking { store.clear() }
+            MockResponse().setBody(refreshBody())
+        }
+
+        val response = get()
+
+        assertEquals(401, response.code)
+        assertNull(runBlocking { store.current() })
+    }
+
+    @Test
     fun `a second 401 does not sign out an account that replaced the one the call was made with`() {
         val other = Session(address, "access-other", "refresh-other", UUID.randomUUID(), Role.USER)
         serveUnauthorized { call -> if (call == 2) switchTo(other) }

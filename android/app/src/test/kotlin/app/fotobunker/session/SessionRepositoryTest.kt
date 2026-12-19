@@ -4,6 +4,8 @@ import app.fotobunker.api.ApiClientFactory
 import app.fotobunker.api.ApiModule
 import app.fotobunker.api.generated.model.Role
 import app.fotobunker.signin.ServerAddressError
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -166,6 +168,47 @@ class SessionRepositoryTest {
             assertEquals(SignInResult.Success, result)
             assertEquals(listOf("resume"), accountData.events)
             assertEquals(store.current(), accountData.sessionDuringResume)
+        }
+
+    @Test
+    fun `a resume that fails does not fail the sign in`() =
+        runTest {
+            lastAccount.account = Account(address, userId)
+            accountData.resumeFailures = 1
+            server.enqueue(MockResponse().setBody(tokenBody()))
+
+            val result = repository().signIn(address, "mike", "secret")
+
+            assertEquals(SignInResult.Success, result)
+            assertEquals(userId, store.current()?.userId)
+        }
+
+    @Test
+    fun `a sign in during a slow sign out is kept`() =
+        runTest {
+            store.save(Session(address, "access-1", "refresh-1", userId, Role.ADMIN))
+            server.enqueue(MockResponse().setResponseCode(204).setHeadersDelay(500, java.util.concurrent.TimeUnit.MILLISECONDS))
+            val signingOut = async(Dispatchers.Default) { repository().signOut() }
+            server.takeRequest() // the logout call is on its way
+            val other = Session(address, "access-2", "refresh-2", UUID.randomUUID(), Role.USER)
+
+            store.save(other)
+            signingOut.await()
+
+            assertEquals(other, store.current())
+        }
+
+    @Test
+    fun `sign out ends the session whatever tokens it holds`() =
+        runTest {
+            store.save(Session(address, "access-1", "refresh-1", userId, Role.ADMIN))
+            server.enqueue(MockResponse().setResponseCode(401))
+            server.enqueue(MockResponse().setBody(tokenBody()))
+            server.enqueue(MockResponse().setResponseCode(204))
+
+            repository().signOut()
+
+            assertNull(store.current())
         }
 
     @Test

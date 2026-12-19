@@ -17,7 +17,7 @@ class UploadQueue(
     private val dao: UploadDao,
     private val media: MediaAccess,
     private val sessions: SessionStore,
-    private val guard: UploadItemGuard,
+    private val queueLock: UploadQueueLock,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     val items: Flow<List<UploadItem>> = dao.observeVisible(VISIBLE_FINISHED)
@@ -28,8 +28,8 @@ class UploadQueue(
     suspend fun enqueue(uris: List<String>): Int {
         val account = sessions.current()?.account ?: return 0
         val candidates = describePicked(uris)
-        // The files are read without the guard (slow); they are queued only if the account is still the one they were picked for.
-        return guard.hold { if (sessions.current()?.account == account) enqueueDescribed(candidates) else 0 }
+        // The files are read without the lock (slow); they are queued only if the account is still the one they were picked for.
+        return queueLock.hold { if (sessions.current()?.account == account) enqueueDescribed(candidates) else 0 }
     }
 
     // Looking up the original queries the media library and reads file blocks, so it stays off the main thread.

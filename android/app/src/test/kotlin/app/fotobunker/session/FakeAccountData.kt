@@ -10,11 +10,18 @@ class FakeAccountData(
     var sessionDuringResume: Session? = null
     var lastAccountDuringClear: Account? = null
 
-    override fun stopWork() {
+    /** How many of the next resumes fail, as a store or scheduler error would. */
+    var resumeFailures = 0
+
+    override suspend fun stopWork() {
         events += "stop"
     }
 
     override suspend fun resumeWork() {
+        if (resumeFailures > 0) {
+            resumeFailures--
+            throw IllegalStateException("scheduler unavailable")
+        }
         sessionDuringResume = store.current()
         events += "resume"
     }

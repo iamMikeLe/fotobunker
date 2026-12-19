@@ -29,11 +29,19 @@ class SessionRefresher(
 ) {
     private val lock = Any()
 
-    /** Forgets the stored session, but only when it is still [account]'s: a newer sign-in stays. */
-    fun signOutIfCurrent(account: Account) {
+    /**
+     * Forgets the stored session, but only when it is still [account]'s: a newer sign-in stays. With a
+     * [failedToken] it must also still hold that token, so a session that already has newer tokens stays too.
+     */
+    fun signOutIfCurrent(
+        account: Account,
+        failedToken: String? = null,
+    ) {
         synchronized(lock) {
             val session = runBlocking { store.current() } ?: return
-            if (session.account.sharesOriginAndUserWith(account)) runBlocking { store.replaceIfCurrent(session, null) }
+            if (!session.account.sharesOriginAndUserWith(account)) return
+            if (failedToken != null && session.accessToken != failedToken) return
+            runBlocking { store.replaceIfCurrent(session, null) }
         }
     }
 
