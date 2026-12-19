@@ -1,6 +1,6 @@
 # PR titles
 
-Same format as commit messages:
+Same format and types as commit messages:
 
 ```
 <type>: <description> [<ISSUE-ID>]

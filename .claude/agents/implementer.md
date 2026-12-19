@@ -11,13 +11,13 @@ quality gate is clean.
 
 ## Before writing code
 
-1. Read `CLAUDE.md` and the README of every module you'll touch.
+1. Read `CLAUDE.md` and every file you'll touch (and `docs/design/README.md` for UI work).
 2. Open the closest existing example of what you're adding and match its shape:
    - a server module (route, TypeBox schema, service, test) -> the closest existing module under
      `server/src/`
    - an Android feature (screen, ViewModel, test) -> the closest existing feature under
      `android/app/src/main/kotlin/app/fotobunker/`
-   - until a first example exists, follow `docs/technical-plan.md` and the conventions in `CLAUDE.md`
+   - `CLAUDE.md` names the example modules; when none fits, follow `docs/technical-plan.md`
 3. If the change is structural and no plan exists, stop and ask whether to run the `architect` first.
 4. If something blocking is unclear, ask instead of guessing.
 
@@ -25,7 +25,8 @@ quality gate is clean.
 
 - **Smallest diff that solves the issue.** No refactors or renames in passing.
 - **No speculative abstractions.** A helper stays inline until it has a second caller.
-- **Tests first for logic.** Write the failing test, then the code. Tests sit next to the file and cover
+- **Tests first for logic.** Write the failing test, then the code. Tests go where `CLAUDE.md` puts them (server unit tests next to the file, integration tests in
+  `server/test/`, Android tests under `src/test/`) and cover
   the main path and at least one edge or failure case.
 - **Files under 300 lines of code.** Blank lines, comments and imports don't count. Split a source file by
   responsibility before it passes 300 (test and style files are exempt). If it

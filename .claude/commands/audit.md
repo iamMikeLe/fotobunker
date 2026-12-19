@@ -25,7 +25,7 @@ exit code directly.
 
 - The quality gate: `scripts/check.sh`. Failing checks belong to `/backlog`'s `CHORE-CHECK`; note
   them, don't file them again.
-- Known vulnerable dependencies: `npm --prefix server audit --omit=dev` (none until `server/package.json` exists). Only with tools the repo already has;
+- Known vulnerable dependencies: `npm --prefix server audit --omit=dev` Only with tools the repo already has;
   never install a scanner.
 - Source files over 300 lines of code without a `large-file:` reason (`git ls-files`, then
   `node .claude/hooks/code-lines.mjs <files>`; blank lines, comments and imports don't count; test and style

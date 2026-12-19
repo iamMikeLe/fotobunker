@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "DATA_DIR=$(mktemp -d) tsx watch src/main.ts",
+    "dev": "tsx watch scripts/dev.ts",
     "build": "tsc -p tsconfig.build.json && cp -R src/database/migrations dist/database/",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",

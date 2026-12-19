@@ -7,27 +7,34 @@ architecture in `docs/technical-plan.md`; the version 1 task list in `docs/backl
 
 ## Commands
 
-Backlog issue 1 (`FB-1`) creates these commands; until it is merged there is no code and nothing to run.
-
 - `npm --prefix server ci` - install the server's dependencies (npm, Node 24)
-- `npm --prefix server run dev` - run the server locally on port 3000 against a temporary data folder
+- `npm --prefix server run dev` - run the server locally on `127.0.0.1:3000` against a temporary data
+  folder (removed on exit); sign in as `admin` with the password `development-password`. Anything you set
+  in the environment (`PORT`, `HOST`, `DATA_DIR`, `PUBLIC_URL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`) wins;
+  with a `PUBLIC_URL` or `HOST` that is not local, no development admin is created
 - `npm --prefix server run openapi:generate` - regenerate `openapi/api.yaml` from the TypeBox schemas
 - Server checks: `npm --prefix server run typecheck`, `run lint`, `run format:check`, `run openapi:check`
   (regenerates the spec and fails if `openapi/api.yaml` differs), `test`
+- `npm --prefix server run seed` (through `scripts/seed.sh`) - fill a running dev server with demo data
 - Android: open `android/` in Android Studio, or `./gradlew -p android assembleDebug`; checks:
   `./gradlew -p android ktlintCheck lintDebug testDebugUnitTest`
-- `scripts/check.sh` - all of the above in order; must pass before a PR (the `/check` command runs it)
+- `scripts/check.sh` - every server and Android check in order (the Android step also runs the buildSrc
+  checks, `assembleDebug`, `assembleRelease` and `checkNoPlayServices`); must pass before a PR. The
+  `/check` command runs it and reports the first failure
 
 ## Structure
 
 ```text
-server/     Fastify server: src/<module>/ (auth, users, uploads, media, albums, presets, processing,
-            storage, streaming, database, config), test/ for integration tests, Dockerfile
-android/    Android app: app/src/main/kotlin/app/fotobunker/<feature>/ (signin, library, viewer,
-            albums, upload, optimise, settings); the API client is generated into build/
+server/     Fastify server: src/<module>/ (api, auth, users, uploads, media, albums, presets, processing,
+            settings, storage, streaming, health, database, config), scripts/ (dev, seed, openapi),
+            test/ for integration tests, Dockerfile
+android/    Android app: app/src/main/kotlin/app/fotobunker/<feature>/ (signin, session, library, viewer,
+            albums, trash, upload, optimise, settings, admin, navigation, theme, database, api); the
+            API client is generated into build/
 openapi/    api.yaml, generated from the server's TypeBox schemas and committed; never edited by hand
-docs/       decisions, technical plan, backlog, design sketch and theme tokens; later the self-host docs
-scripts/    development helpers (check.sh, seed data)
+docs/       decisions, technical plan, backlog, design sketch and theme tokens, and the self-host docs
+            (install, configuration, backups, optimisation, architecture, seed, releasing)
+scripts/    development helpers (check.sh, seed.sh, release-notes.sh, make-samples.sh)
 .github/    CI workflows, issue and PR templates
 ```
 
@@ -39,9 +46,10 @@ scripts/    development helpers (check.sh, seed data)
   one-line reason.
 - Build cross-layer changes in this order: database migration, TypeBox schema and route, regenerated
   `openapi/api.yaml`, then the Android code that uses it.
-- There is no code yet, so there are no examples to copy. Once they exist, the first module of each
-  kind (a server module under `server/src/`, an Android feature under `android/.../app/fotobunker/`)
-  is the example the next one matches.
+- Examples to match: the server module `server/src/albums/` (routes, TypeBox schemas, a store with a
+  SQLite and a Postgres version, tests in `server/test/`) and the Android feature
+  `android/app/src/main/kotlin/app/fotobunker/albums/` (screen, ViewModel, repository, Hilt module,
+  tests under `src/test/`).
 - Product rules from `docs/decisions.md` and `docs/technical-plan.md`:
   - Transcoding happens only on the phone. The server makes thumbnails and poster frames only.
   - Files are only ever made smaller. If the result is not smaller than the original, the original is

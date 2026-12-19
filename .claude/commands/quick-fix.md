@@ -14,8 +14,8 @@ Nothing is committed, pushed or posted until I reply with the exact word each ch
 Read the task (for an ID: `gh issue list --state all --search "<ID> in:title"` to find the issue number, then `gh issue view <number> --comments`) and only the code
 it points at. Then show, in at most 5 lines: the change, the files, the test.
 
-Stop and suggest `/work-on` instead if any of these holds: more than 3 files, a boundary folder from
-`CLAUDE.md`, a new dependency, a change to a shared type or API contract, or a blocking question.
+Stop and suggest `/work-on` instead if any of these holds: more than 3 files, a change that spans two of the
+layers in `CLAUDE.md`'s build order (database, schema and route, `openapi/api.yaml`, Android), a new dependency, a change to a shared type or API contract, or a blocking question.
 
 Wait for `proceed` (optionally with edits).
 

@@ -13,7 +13,7 @@ at a plan. Writing the code is the implementer's job.
 ## Read before answering
 
 - `CLAUDE.md`
-- The README of every module or package the proposal touches
+- The code of every module or package the proposal touches, and `docs/architecture.md`
 - `docs/decisions.md` (decisions and why) and `docs/technical-plan.md` (stack, data model, API, security)
 - `docs/backlog.md` for the issue being planned and the ones around it
 
