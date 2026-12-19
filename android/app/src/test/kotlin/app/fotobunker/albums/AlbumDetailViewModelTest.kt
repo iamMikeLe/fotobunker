@@ -1,6 +1,7 @@
 package app.fotobunker.albums
 
 import androidx.lifecycle.SavedStateHandle
+import app.fotobunker.library.LibraryRefresh
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -36,7 +37,7 @@ class AlbumDetailViewModelTest {
         server.enqueue(errorResponse(500))
         server.enqueue(albumResponse(count = 2))
         val viewModel =
-            AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server)) { error("no images in this test") }
+            AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server), LibraryRefresh()) { error("no images in this test") }
         viewModel.state.await { it.album?.mediaCount == 3 }
         listOf(MEDIA_A, MEDIA_B, MEDIA_C).forEach(viewModel.selection::toggle)
 
@@ -62,7 +63,7 @@ class AlbumDetailViewModelTest {
         server.enqueue(albumResponse(count = 1))
         server.enqueue(albumResponse(name = "Autumn", count = 1))
         val viewModel =
-            AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server)) { error("no images in this test") }
+            AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server), LibraryRefresh()) { error("no images in this test") }
         viewModel.state.await { it.album != null }
 
         viewModel.rename("Autumn")
@@ -80,12 +81,58 @@ class AlbumDetailViewModelTest {
         server.enqueue(albumResponse(count = 1))
         server.enqueue(errorResponse(500))
         val viewModel =
-            AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server)) { error("no images in this test") }
+            AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server), LibraryRefresh()) { error("no images in this test") }
         viewModel.state.await { it.album != null }
 
         viewModel.rename("Autumn")
         val state = viewModel.state.await { !it.working && it.actionFailure != null }
 
         assertEquals(false, state.renamed)
+    }
+
+    private fun viewModel(refresh: LibraryRefresh) =
+        AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server), refresh) { error("no images") }
+
+    @Test
+    fun `an item moved to the trash asks the library to refresh and reads the album again`() {
+        server.enqueue(albumResponse(count = 2))
+        server.enqueue(albumResponse(count = 1))
+        val refresh = LibraryRefresh()
+        val viewModel = viewModel(refresh)
+        viewModel.state.await { it.album?.mediaCount == 2 }
+
+        viewModel.itemDeleted(MEDIA_A)
+
+        assertEquals(1, refresh.version.value)
+        viewModel.state.await { it.album?.mediaCount == 1 }
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `an item moved to the trash is dropped from the selection`() {
+        server.enqueue(albumResponse(count = 2))
+        server.enqueue(albumResponse(count = 1))
+        val viewModel = viewModel(LibraryRefresh())
+        viewModel.selection.toggle(MEDIA_A)
+        viewModel.selection.toggle(MEDIA_B)
+
+        viewModel.itemDeleted(MEDIA_A)
+
+        assertEquals(setOf(MEDIA_B), viewModel.selection.ids.value)
+    }
+
+    @Test
+    fun `a change made elsewhere reads the album again, once`() {
+        server.enqueue(albumResponse(count = 2))
+        server.enqueue(albumResponse(count = 1))
+        val refresh = LibraryRefresh()
+        val viewModel = viewModel(refresh)
+        viewModel.state.await { it.album?.mediaCount == 2 }
+
+        refresh.requestAlbums()
+
+        viewModel.state.await { it.album?.mediaCount == 1 }
+        assertEquals(2, server.requestCount)
+        assertEquals(0, refresh.version.value)
     }
 }
