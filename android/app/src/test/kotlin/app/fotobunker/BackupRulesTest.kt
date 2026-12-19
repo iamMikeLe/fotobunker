@@ -11,7 +11,12 @@ class BackupRulesTest {
     private val domains = setOf("root", "file", "database", "sharedpref", "external")
 
     private fun parse(path: String): Element =
-        DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(File(path)).documentElement
+        DocumentBuilderFactory
+            .newInstance()
+            .apply { isNamespaceAware = true }
+            .newDocumentBuilder()
+            .parse(File(path))
+            .documentElement
 
     private fun excludedDomains(section: Element): Set<String> {
         val excludes = section.getElementsByTagName("exclude")

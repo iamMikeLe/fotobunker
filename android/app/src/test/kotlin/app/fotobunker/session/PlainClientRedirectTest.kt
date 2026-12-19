@@ -35,7 +35,7 @@ class PlainClientRedirectTest {
     }
 
     // The other server is reached under another host name, so it is another origin.
-    private fun destinations() = listOf("http://127.0.0.1:${elsewhere.port}/api/v1/auth/login", "${address}/moved/api/v1/auth/login")
+    private fun destinations() = listOf("http://127.0.0.1:${elsewhere.port}/api/v1/auth/login", "$address/moved/api/v1/auth/login")
 
     private fun redirect(
         code: Int,
@@ -122,7 +122,14 @@ class PlainClientRedirectTest {
         server.enqueue(redirect(302, "$address/moved"))
         server.enqueue(MockResponse().setBody("ok"))
 
-        val reply = client.newCall(okhttp3.Request.Builder().url("$address/api/v1/media").build()).execute()
+        val reply =
+            client
+                .newCall(
+                    okhttp3.Request
+                        .Builder()
+                        .url("$address/api/v1/media")
+                        .build(),
+                ).execute()
 
         reply.use { assertEquals("ok", it.body.string()) }
         assertEquals(2, server.requestCount)
