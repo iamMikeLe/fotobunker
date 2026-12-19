@@ -50,6 +50,23 @@ or a small VPS is enough. The server's job worker makes small WebP thumbnails an
 and a poster frame for each video with `ffmpeg`; these sit in `cache/`. The server makes them again whenever one is missing, so `cache/` can be left out of
 backups.
 
+### HEIC and AVIF photos
+
+A photo that is uploaded unchanged can be a HEIC or an AVIF (a motion photo, or one that would not get
+smaller). `sharp` can't decode these, so the server asks `ffmpeg` (version 8, the one in the Docker image) for
+the picture and gives it to `sharp` like any other photo, so the thumbnail and preview match the other formats.
+The stored file is never changed.
+
+- A photo stored as a grid of tiles, as phones do, is put together whole. The rotation and mirroring in the
+  file (`irot`, `imir`) and a crop (`clap`) are applied once; the EXIF orientation is not used for these formats.
+- HDR (PQ or HLG) is tone mapped to SDR, as for video posters.
+- The job is bounded like the others: at most 268 million pixels (checked before decoding), 2 minutes, one job
+  at a time. `ffmpeg` shrinks the picture to the preview size before the server reads it, and the temporary file is
+  removed in every case.
+- When the tiles, the orientation or the crop can't be established, or the file is damaged, the job fails and the
+  library shows "No preview" rather than a wrong picture.
+- AVIF photos are accepted by the server, so the app can upload them unchanged.
+
 ## What this means for you
 
 - A video is a large upload even after optimising: set up your proxy for long uploads, see

@@ -47,8 +47,16 @@ jobs:
           key: lfs-${{ hashFiles('.lfs-files-id') }}
       - run: git lfs pull
 
-      # The thumbnail and poster tests run ffmpeg and ffprobe, as the Docker image does
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      # The thumbnail and poster tests run the same ffmpeg and ffprobe as the Docker image (the pinned
+      # static build named in server/Dockerfile): Ubuntu's own ffmpeg can't read HEIC tile grids
+      - name: use the Docker image's ffmpeg
+        run: |
+          image=$(grep -o 'mwader/static-ffmpeg:[^ ]*' server/Dockerfile | head -1)
+          container=$(docker create "$image")
+          sudo docker cp "$container:/ffmpeg" /usr/local/bin/ffmpeg
+          sudo docker cp "$container:/ffprobe" /usr/local/bin/ffprobe
+          docker rm "$container"
+          ffmpeg -version | head -1
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -99,6 +107,11 @@ jobs:
         run: |
           docker run --rm --entrypoint ffmpeg fotobunker-server:ci -hide_banner -filters | grep -q zscale
           docker run --rm --entrypoint ffprobe fotobunker-server:ci -version
+
+      - name: ffmpeg reads HEIC tile grids
+        run: |
+          docker run --rm -v "$PWD/server/test/fixtures:/fixtures:ro" --entrypoint ffprobe fotobunker-server:ci \
+            -v error -show_entries stream_group=type -of csv=p=0 /fixtures/quadrants-grid.heic | grep -q "Tile Grid"
 
       - name: image starts and answers the health check
         run: |

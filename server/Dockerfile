@@ -20,7 +20,8 @@ COPY src ./src
 RUN npm run build
 
 # A static ffmpeg and ffprobe (with zscale for HDR tone mapping) instead of Debian's ffmpeg package,
-# whose dependencies make the image far larger. Pinned by digest; bump it on purpose.
+# whose dependencies make the image far larger. Pinned by digest; bump it on purpose. Version 8 is needed
+# for HEIC and AVIF thumbnails: older ffmpeg returns one 512 px tile of a tiled photo. CI checks it.
 FROM mwader/static-ffmpeg:8.0@sha256:415a41fa3167b890b9703d20bd0f00bf1e9dab8a4b6c27fef1445b2bf5f1ab4a AS ffmpeg
 
 # node:24-bookworm-slim, same digest as above
