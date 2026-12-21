@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -47,78 +47,78 @@ fun UploadScreen(
     onClearFinished: () -> Unit,
     onWifiOnlyChange: (Boolean) -> Unit,
     onChargingOnlyForVideosChange: (Boolean) -> Unit,
+    onSwitchesPanelOpenChange: (Boolean) -> Unit,
     onAutoBackupChange: (Boolean) -> Unit,
     onOpenAppSettings: () -> Unit,
     /** The "Free up space" card; empty until some uploaded files can be removed from the phone. */
     freeSpace: @Composable () -> Unit = {},
 ) {
     val colors = FotobunkerTheme.colors
-    // One scrolling list, so nothing is cut off at a narrow width or a large font size.
-    LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        item {
-            FlowRow(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.title_upload),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Button(
-                    onClick = onPick,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
-                ) { Text(stringResource(R.string.upload_pick)) }
-            }
-        }
-        if (!pickedKeepsLocation) item { PickedLocationNotice(onGrantOriginalsAccess) }
-        item { Column(Modifier.padding(horizontal = 16.dp)) { freeSpace() } }
-        item { QueueHeader(state) }
-        if (state.items.isEmpty()) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // One scrolling list, so nothing is cut off at a narrow width or a large font size; the panel stays below it.
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 16.dp)) {
             item {
-                Text(
-                    stringResource(R.string.upload_queue_empty),
-                    modifier = Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.title_upload),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Button(
+                        onClick = onPick,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
+                    ) { Text(stringResource(R.string.upload_pick)) }
+                }
             }
-        }
-        items(state.items, key = { it.id }) { item ->
-            UploadItemRow(item, onRetry = { onRetry(item) }, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
-        }
-        item {
-            Column(Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                if (state.items.any { it.status == UploadStatus.FAILED } || state.finishedCount > 0) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!pickedKeepsLocation) item { PickedLocationNotice(onGrantOriginalsAccess) }
+            item { Column(Modifier.padding(horizontal = 16.dp)) { freeSpace() } }
+            item { QueueHeader(state) }
+            if (state.items.isEmpty()) {
+                item {
+                    Text(
+                        stringResource(R.string.upload_queue_empty),
+                        modifier = Modifier.padding(16.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            items(state.items, key = { it.id }) { item ->
+                UploadItemRow(item, onRetry = { onRetry(item) }, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
+            }
+            if (state.items.any { it.status == UploadStatus.FAILED } || state.finishedCount > 0) {
+                item {
+                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (state.items.any { it.status == UploadStatus.FAILED }) {
-                            TextButton(
-                                onClick = onRetryFailed,
-                                Modifier.heightIn(min = 48.dp),
-                            ) { Text(stringResource(R.string.upload_retry_failed)) }
+                            TextButton(onClick = onRetryFailed, Modifier.heightIn(min = 48.dp)) {
+                                Text(stringResource(R.string.upload_retry_failed))
+                            }
                         }
                         if (state.finishedCount > 0) {
-                            TextButton(
-                                onClick = onClearFinished,
-                                Modifier.heightIn(min = 48.dp),
-                            ) { Text(stringResource(R.string.upload_clear_finished)) }
+                            TextButton(onClick = onClearFinished, Modifier.heightIn(min = 48.dp)) {
+                                Text(stringResource(R.string.upload_clear_finished))
+                            }
                         }
                     }
-                    HorizontalDivider(color = colors.divider)
                 }
-                SettingSwitch(R.string.upload_setting_wifi, state.settings.wifiOnly, onWifiOnlyChange)
-                SettingSwitch(R.string.upload_setting_charging, state.settings.chargingOnlyForVideos, onChargingOnlyForVideosChange)
-                SettingSwitch(
-                    R.string.upload_setting_backup,
-                    state.settings.autoBackup && backupAccess != MediaAccessLevel.NONE,
-                    onAutoBackupChange,
-                )
-                BackupAccessNotice(state.settings.autoBackup, backupAccess, backupDenied, onOpenAppSettings)
             }
         }
+        UploadSettingsPanel(
+            settings = state.settings,
+            backupAccess = backupAccess,
+            backupDenied = backupDenied,
+            onOpenChange = onSwitchesPanelOpenChange,
+            onWifiOnlyChange = onWifiOnlyChange,
+            onChargingOnlyForVideosChange = onChargingOnlyForVideosChange,
+            onAutoBackupChange = onAutoBackupChange,
+            onOpenAppSettings = onOpenAppSettings,
+        )
     }
 }
 

@@ -72,6 +72,10 @@ class UploadViewModel
             }
         }
 
+        fun setSwitchesPanelOpen(open: Boolean) {
+            viewModelScope.launch { settingsStore.setSwitchesPanelOpen(open) }
+        }
+
         private fun launchAndSchedule(change: suspend () -> Unit) {
             viewModelScope.launch {
                 change()
