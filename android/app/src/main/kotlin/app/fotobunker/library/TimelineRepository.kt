@@ -64,6 +64,8 @@ class TimelineRepository(
                 if (!reply.isSuccessful) throw LibraryRequestException(reply.code())
             } catch (_: IOException) {
                 return TrashOutcome(moved, ids.drop(moved.size))
+            } catch (_: SerializationException) {
+                return TrashOutcome(moved, ids.drop(moved.size))
             }
             moved += part
         }

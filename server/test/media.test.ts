@@ -110,6 +110,9 @@ describe("the trash", () => {
     const second = await seedMedia(app, alice, { content: Buffer.from("0123456789ab") });
     const kept = await seedMedia(app, alice, { content: Buffer.from("abcdefghijkl") });
     const body = { mediaIds: [first.id, second.id] };
+    const storage = async () =>
+      (await request(alice, "GET", "/me/storage")).json<{ usedBytes: number }>();
+    const before = await storage();
 
     expect((await request(alice, "POST", "/media/trash", body)).statusCode).toBe(204);
     expect((await request(alice, "POST", "/media/trash", body)).statusCode).toBe(204);
@@ -118,6 +121,8 @@ describe("the trash", () => {
     ]);
     const trash = (await request(alice, "GET", "/media/trash")).json<Page>();
     expect(trash.items.map((item) => item.id).sort()).toEqual([first.id, second.id].sort());
+    // The trash still counts until it is emptied.
+    expect(await storage()).toEqual(before);
   });
 
   it("refuses an empty list and more than 500 ids", async () => {

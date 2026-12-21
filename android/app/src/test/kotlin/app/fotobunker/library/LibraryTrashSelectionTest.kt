@@ -10,13 +10,14 @@ import app.fotobunker.session.Session
 import coil3.ImageLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
@@ -33,6 +34,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -43,6 +46,7 @@ class LibraryTrashSelectionTest {
     private val first = "11111111-1111-4111-8111-111111111111"
     private val second = "22222222-2222-4222-8222-222222222222"
     private val third = "33333333-3333-4333-8333-333333333333"
+    private lateinit var mainThread: ExecutorService
     private val trashRequests = CopyOnWriteArrayList<String>()
 
     @Volatile private var trashReply = MockResponse().setResponseCode(204)
@@ -54,7 +58,9 @@ class LibraryTrashSelectionTest {
 
     @Before
     fun start() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        // One thread for Main, so the view model always resumes there and never races the test thread.
+        mainThread = Executors.newSingleThreadExecutor()
+        Dispatchers.setMain(mainThread.asCoroutineDispatcher())
         server.dispatcher =
             object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
@@ -76,6 +82,7 @@ class LibraryTrashSelectionTest {
     fun stop() {
         server.shutdown()
         Dispatchers.resetMain()
+        mainThread.shutdown()
     }
 
     private fun viewModel(): LibraryViewModel {
@@ -94,23 +101,15 @@ class LibraryTrashSelectionTest {
             withTimeout(5_000) { first(predicate) }
         }
 
-    // The answer arrives on a network thread, so the grid can still be swapping its data when the snapshot starts.
-    private suspend fun idsInGrid(viewModel: LibraryViewModel): List<String> {
-        repeat(20) {
-            try {
-                return viewModel.items.asSnapshot().map { it.id }
-            } catch (_: IndexOutOfBoundsException) {
-                kotlinx.coroutines.delay(50)
-            }
-        }
-        return viewModel.items.asSnapshot().map { it.id }
-    }
+    // Read on Main, where the view model works, so the grid is never swapping its data while the snapshot loads.
+    private suspend fun idsInGrid(viewModel: LibraryViewModel) =
+        withContext(Dispatchers.Main) { viewModel.items.asSnapshot().map { it.id } }
 
     @Test
     fun `trashing the selection hides the items and clears the selection`() =
         runTest {
             val viewModel = viewModel()
-            assertEquals(listOf(first, second, third), viewModel.items.asSnapshot().map { it.id })
+            assertEquals(listOf(first, second, third), idsInGrid(viewModel))
             viewModel.selection.toggle(first)
             viewModel.selection.toggle(second)
 
@@ -128,7 +127,7 @@ class LibraryTrashSelectionTest {
         runTest {
             trashReply = MockResponse().setResponseCode(500).setBody("""{"code":"internal","message":"boom"}""")
             val viewModel = viewModel()
-            assertEquals(3, viewModel.items.asSnapshot().size)
+            assertEquals(3, idsInGrid(viewModel).size)
             viewModel.selection.toggle(first)
             viewModel.selection.toggle(second)
 
@@ -137,7 +136,7 @@ class LibraryTrashSelectionTest {
 
             assertEquals(2, state.trashNotMoved)
             assertEquals(setOf(first, second), viewModel.selection.ids.value)
-            assertEquals(3, viewModel.items.asSnapshot().size)
+            assertEquals(3, idsInGrid(viewModel).size)
         }
 
     @Test
