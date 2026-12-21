@@ -155,14 +155,19 @@ class AlbumDetailViewModel
             if (ids.isEmpty()) return
             mutableState.update { it.copy(working = true, actionFailure = null, trashNotMoved = 0) }
             viewModelScope.launch {
-                val outcome = timelineRepository.moveToTrash(ids)
-                if (outcome.moved.isNotEmpty()) {
-                    removedIds.update { it + outcome.moved }
-                    selection.removeAll(outcome.moved)
-                    libraryRefresh.itemsDeleted(outcome.moved)
-                    refresh()
+                var notMoved = ids.size
+                try {
+                    val outcome = timelineRepository.moveToTrash(ids)
+                    notMoved = outcome.notMoved.size
+                    if (outcome.moved.isNotEmpty()) {
+                        removedIds.update { it + outcome.moved }
+                        selection.removeAll(outcome.moved)
+                        libraryRefresh.itemsDeleted(outcome.moved)
+                        refresh()
+                    }
+                } finally {
+                    mutableState.update { it.copy(working = false, trashNotMoved = notMoved) }
                 }
-                mutableState.update { it.copy(working = false, trashNotMoved = outcome.notMoved.size) }
             }
         }
 

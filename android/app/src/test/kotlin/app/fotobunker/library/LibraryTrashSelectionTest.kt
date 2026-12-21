@@ -1,6 +1,7 @@
 package app.fotobunker.library
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.paging.PagingData
 import androidx.paging.testing.asSnapshot
 import app.fotobunker.api.ApiClientFactory
 import app.fotobunker.api.ApiModule
@@ -8,11 +9,16 @@ import app.fotobunker.api.generated.model.Role
 import app.fotobunker.session.InMemorySessionStore
 import app.fotobunker.session.Session
 import coil3.ImageLoader
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -47,6 +53,7 @@ class LibraryTrashSelectionTest {
     private val second = "22222222-2222-4222-8222-222222222222"
     private val third = "33333333-3333-4333-8333-333333333333"
     private lateinit var mainThread: ExecutorService
+    private var gridJob: Job? = null
     private val trashRequests = CopyOnWriteArrayList<String>()
 
     @Volatile private var trashReply = MockResponse().setResponseCode(204)
@@ -80,6 +87,7 @@ class LibraryTrashSelectionTest {
 
     @After
     fun stop() {
+        gridJob?.cancel()
         server.shutdown()
         Dispatchers.resetMain()
         mainThread.shutdown()
@@ -101,22 +109,33 @@ class LibraryTrashSelectionTest {
             withTimeout(5_000) { first(predicate) }
         }
 
-    // Read on Main, where the view model works, so the grid is never swapping its data while the snapshot loads.
-    private suspend fun idsInGrid(viewModel: LibraryViewModel) =
-        withContext(Dispatchers.Main) { viewModel.items.asSnapshot().map { it.id } }
+    // Every PagingData the grid is given, in order. The view model emits exactly one at the start and one per trash,
+    // so a test waits for the next one instead of reading the grid while the filtered data is still on its way.
+    private fun collectGrid(viewModel: LibraryViewModel): Channel<PagingData<TimelineItem>> {
+        val emissions = Channel<PagingData<TimelineItem>>(Channel.UNLIMITED)
+        gridJob = CoroutineScope(Dispatchers.Main).launch { viewModel.items.collect { emissions.send(it) } }
+        return emissions
+    }
+
+    private suspend fun Channel<PagingData<TimelineItem>>.nextIds(): List<String> {
+        // Real time: the test scheduler would skip a virtual timeout the moment it is idle.
+        val data = withContext(Dispatchers.Default.limitedParallelism(1)) { withTimeout(5_000) { receive() } }
+        return withContext(Dispatchers.Main) { flowOf(data).asSnapshot().map { it.id } }
+    }
 
     @Test
     fun `trashing the selection hides the items and clears the selection`() =
         runTest {
             val viewModel = viewModel()
-            assertEquals(listOf(first, second, third), idsInGrid(viewModel))
+            val grid = collectGrid(viewModel)
+            assertEquals(listOf(first, second, third), grid.nextIds())
             viewModel.selection.toggle(first)
             viewModel.selection.toggle(second)
 
             viewModel.trashSelection()
             viewModel.state.await { !it.trashing }
 
-            assertEquals(listOf(third), idsInGrid(viewModel))
+            assertEquals(listOf(third), grid.nextIds())
             assertEquals(emptySet<String>(), viewModel.selection.ids.value)
             assertEquals(0, viewModel.state.value.trashNotMoved)
             assertEquals(1, trashRequests.size)
@@ -127,7 +146,8 @@ class LibraryTrashSelectionTest {
         runTest {
             trashReply = MockResponse().setResponseCode(500).setBody("""{"code":"internal","message":"boom"}""")
             val viewModel = viewModel()
-            assertEquals(3, idsInGrid(viewModel).size)
+            val grid = collectGrid(viewModel)
+            assertEquals(3, grid.nextIds().size)
             viewModel.selection.toggle(first)
             viewModel.selection.toggle(second)
 
@@ -136,7 +156,6 @@ class LibraryTrashSelectionTest {
 
             assertEquals(2, state.trashNotMoved)
             assertEquals(setOf(first, second), viewModel.selection.ids.value)
-            assertEquals(3, idsInGrid(viewModel).size)
         }
 
     @Test

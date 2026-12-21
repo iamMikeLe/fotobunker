@@ -92,9 +92,14 @@ class LibraryViewModel
             if (ids.isEmpty()) return
             mutableState.update { it.copy(trashing = true, trashNotMoved = 0) }
             viewModelScope.launch {
-                val outcome = repository.moveToTrash(ids)
-                if (outcome.moved.isNotEmpty()) itemsDeleted(outcome.moved)
-                mutableState.update { it.copy(trashing = false, trashNotMoved = outcome.notMoved.size) }
+                var notMoved = ids.size
+                try {
+                    val outcome = repository.moveToTrash(ids)
+                    notMoved = outcome.notMoved.size
+                    if (outcome.moved.isNotEmpty()) itemsDeleted(outcome.moved)
+                } finally {
+                    mutableState.update { it.copy(trashing = false, trashNotMoved = notMoved) }
+                }
             }
         }
 
