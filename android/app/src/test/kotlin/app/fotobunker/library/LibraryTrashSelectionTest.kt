@@ -1,0 +1,141 @@
+package app.fotobunker.library
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.paging.testing.asSnapshot
+import app.fotobunker.api.ApiClientFactory
+import app.fotobunker.api.ApiModule
+import app.fotobunker.api.generated.model.Role
+import app.fotobunker.session.InMemorySessionStore
+import app.fotobunker.session.Session
+import coil3.ImageLoader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class LibraryTrashSelectionTest {
+    private val server = MockWebServer()
+    private val first = "11111111-1111-4111-8111-111111111111"
+    private val second = "22222222-2222-4222-8222-222222222222"
+    private val third = "33333333-3333-4333-8333-333333333333"
+    private val trashRequests = CopyOnWriteArrayList<String>()
+
+    @Volatile private var trashReply = MockResponse().setResponseCode(204)
+
+    private fun item(id: String) =
+        """{"id":"$id","kind":"photo","sha256":"${"a".repeat(64)}","bytes":10,"originalBytes":20,"width":4,"height":3,
+        "durationMs":null,"takenAt":"2025-03-31T11:30:00Z","timezone":null,"mime":"image/jpeg","hdr":false,"preset":null,
+        "gps":null,"createdAt":"2025-04-01T00:00:00Z","deletedAt":null}"""
+
+    @Before
+    fun start() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        server.dispatcher =
+            object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val path = request.path.orEmpty()
+                    return when {
+                        path.contains("/me/storage") -> MockResponse().setBody("""{"usedBytes":1,"savedBytes":0,"quotaBytes":null}""")
+                        request.method == "POST" && path.endsWith("/media/trash") -> {
+                            trashRequests += request.body.readUtf8()
+                            trashReply
+                        }
+                        else -> MockResponse().setBody("""{"items":[${item(first)},${item(second)},${item(third)}],"nextCursor":null}""")
+                    }
+                }
+            }
+        server.start()
+    }
+
+    @After
+    fun stop() {
+        server.shutdown()
+        Dispatchers.resetMain()
+    }
+
+    private fun viewModel(): LibraryViewModel {
+        val session = Session(server.url("/").toString(), "access", "refresh", UUID.randomUUID(), Role.USER)
+        val repository = TimelineRepository(ApiClientFactory(OkHttpClient(), ApiModule.provideJson()), InMemorySessionStore(session))
+        return LibraryViewModel(
+            repository,
+            LibraryRefresh(),
+            ImageLoader.Builder(RuntimeEnvironment.getApplication()).build(),
+            SavedStateHandle(),
+        )
+    }
+
+    private fun StateFlow<LibraryUiState>.await(predicate: (LibraryUiState) -> Boolean) = runBlocking { withTimeout(5_000) { first(predicate) } }
+
+    @Test
+    fun `trashing the selection hides the items and clears the selection`() =
+        runTest {
+            val viewModel = viewModel()
+            assertEquals(listOf(first, second, third), viewModel.items.asSnapshot().map { it.id })
+            viewModel.selection.toggle(first)
+            viewModel.selection.toggle(second)
+
+            viewModel.trashSelection()
+            viewModel.state.await { !it.trashing }
+
+            assertEquals(listOf(third), viewModel.items.asSnapshot().map { it.id })
+            assertEquals(emptySet<String>(), viewModel.selection.ids.value)
+            assertEquals(0, viewModel.state.value.trashNotMoved)
+            assertEquals(1, trashRequests.size)
+        }
+
+    @Test
+    fun `a failed trash keeps every photo selected and says how many were not moved`() =
+        runTest {
+            trashReply = MockResponse().setResponseCode(500).setBody("""{"code":"internal","message":"boom"}""")
+            val viewModel = viewModel()
+            assertEquals(3, viewModel.items.asSnapshot().size)
+            viewModel.selection.toggle(first)
+            viewModel.selection.toggle(second)
+
+            viewModel.trashSelection()
+            val state = viewModel.state.await { !it.trashing && it.trashNotMoved > 0 }
+
+            assertEquals(2, state.trashNotMoved)
+            assertEquals(setOf(first, second), viewModel.selection.ids.value)
+            assertEquals(3, viewModel.items.asSnapshot().size)
+        }
+
+    @Test
+    fun `a second press while the first is under way sends nothing more`() =
+        runTest {
+            trashReply = MockResponse().setResponseCode(204).setHeadersDelay(300, TimeUnit.MILLISECONDS)
+            val viewModel = viewModel()
+            viewModel.selection.toggle(first)
+
+            viewModel.trashSelection()
+            viewModel.trashSelection()
+            viewModel.state.await { !it.trashing }
+
+            assertEquals(1, trashRequests.size)
+        }
+}

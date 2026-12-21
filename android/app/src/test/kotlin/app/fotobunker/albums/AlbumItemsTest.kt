@@ -61,6 +61,7 @@ class AlbumItemsTest {
                     SavedStateHandle(mapOf("albumId" to ALBUM_ID)),
                     repositoryFor(server),
                     LibraryRefresh(),
+                    timelineRepositoryFor(server),
                 ) { error("no images") }
             assertEquals(listOf(MEDIA_A, MEDIA_B), viewModel.items.asSnapshot().map { it.id })
             viewModel.itemDeleted(MEDIA_A)

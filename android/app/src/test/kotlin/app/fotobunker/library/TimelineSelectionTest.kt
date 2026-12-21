@@ -117,4 +117,15 @@ class TimelineSelectionTest {
             parcel.recycle()
         }
     }
+
+    @Test
+    fun `removing many drops only those that are selected`() {
+        val selection = TimelineSelection(SavedStateHandle())
+        selection.toggle(A)
+        selection.toggle(B)
+
+        selection.removeAll(listOf(A, "33333333-3333-4333-8333-333333333333"))
+
+        assertEquals(setOf(B), selection.ids.value)
+    }
 }
