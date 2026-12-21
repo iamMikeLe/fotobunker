@@ -21,7 +21,14 @@ async function start() {
     user: { authorization: string },
     method: "GET" | "DELETE" | "POST",
     url: string,
-  ) => app.inject({ method, url: `/api/v1${url}`, headers: { authorization: user.authorization } });
+    payload?: object,
+  ) =>
+    app.inject({
+      method,
+      url: `/api/v1${url}`,
+      headers: { authorization: user.authorization },
+      ...(payload === undefined ? {} : { payload }),
+    });
   return { app, dataDirectory: testApp.dataDirectory, alice, bob, request };
 }
 
@@ -95,6 +102,34 @@ describe("the trash", () => {
       id,
     ]);
     expect((await request(alice, "GET", "/media/trash")).json<Page>().items).toEqual([]);
+  });
+
+  it("moves a selection to the trash in one request, and a repeat is harmless", async () => {
+    const { app, alice, request } = await start();
+    const first = await seedMedia(app, alice);
+    const second = await seedMedia(app, alice, { content: Buffer.from("0123456789ab") });
+    const kept = await seedMedia(app, alice, { content: Buffer.from("abcdefghijkl") });
+    const body = { mediaIds: [first.id, second.id] };
+
+    expect((await request(alice, "POST", "/media/trash", body)).statusCode).toBe(204);
+    expect((await request(alice, "POST", "/media/trash", body)).statusCode).toBe(204);
+    expect((await request(alice, "GET", "/media")).json<Page>().items.map((i) => i.id)).toEqual([
+      kept.id,
+    ]);
+    const trash = (await request(alice, "GET", "/media/trash")).json<Page>();
+    expect(trash.items.map((item) => item.id).sort()).toEqual([first.id, second.id].sort());
+  });
+
+  it("refuses an empty list and more than 500 ids", async () => {
+    const { alice, request } = await start();
+    const send = (mediaIds: string[]) => request(alice, "POST", "/media/trash", { mediaIds });
+    expect((await send([])).statusCode).toBe(400);
+    const many = Array.from(
+      { length: 501 },
+      (_, index) => `0b7a2c1e-6d52-4b57-9a77-${String(index).padStart(12, "0")}`,
+    );
+    expect((await send(many)).statusCode).toBe(400);
+    expect((await send(many.slice(0, 500))).statusCode).toBe(204);
   });
 
   it("answers 404 for another user's item and for an unknown id, and repeats a delete", async () => {

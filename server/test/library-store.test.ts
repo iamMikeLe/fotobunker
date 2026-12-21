@@ -109,6 +109,29 @@ function describeStore(
       expect((await store.listTimeline(userId, { limit: 10 })).map((row) => row.id)).toEqual([id]);
     });
 
+    it("moves many items to the trash at once, skipping other users' and trashed ones", async () => {
+      const first = await add();
+      const second = await add();
+      const already = await add();
+      const foreign = await add({}, await addUser());
+      await store.moveToTrash(userId, already, now);
+      const later = new Date(now.getTime() + day);
+
+      await store.moveManyToTrash(userId, [first, second, already, foreign, randomUUID()], later);
+
+      expect((await store.find(userId, first))?.deletedAt).toEqual(later);
+      expect((await store.find(userId, second))?.deletedAt).toEqual(later);
+      expect((await store.find(userId, already))?.deletedAt).toEqual(now);
+      expect(await store.find(userId, foreign)).toBeUndefined();
+      expect(await store.listTimeline(userId, { limit: 10 })).toEqual([]);
+    });
+
+    it("does nothing for an empty list", async () => {
+      const id = await add();
+      await store.moveManyToTrash(userId, [], now);
+      expect((await store.find(userId, id))?.deletedAt).toBeNull();
+    });
+
     it("keeps the first deletion time when an item is deleted twice", async () => {
       const id = await add();
       await store.moveToTrash(userId, id, now);
