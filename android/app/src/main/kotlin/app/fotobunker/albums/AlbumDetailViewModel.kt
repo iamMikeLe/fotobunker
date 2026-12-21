@@ -11,6 +11,7 @@ import androidx.paging.filter
 import app.fotobunker.library.LibraryRefresh
 import app.fotobunker.library.ThumbnailImages
 import app.fotobunker.library.TimelineItem
+import app.fotobunker.library.TimelineRepository
 import app.fotobunker.library.TimelineRow
 import app.fotobunker.library.TimelineSelection
 import app.fotobunker.library.withMonthHeaders
@@ -39,6 +40,8 @@ data class AlbumDetailUiState(
     val deleted: Boolean = false,
     /** A rename went through; the screen closes its dialog and calls [AlbumDetailViewModel.renameHandled]. */
     val renamed: Boolean = false,
+    /** How many photos the last move to the trash left behind; 0 when it went through. */
+    val trashNotMoved: Int = 0,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -49,6 +52,7 @@ class AlbumDetailViewModel
         savedStateHandle: SavedStateHandle,
         private val repository: AlbumsRepository,
         private val libraryRefresh: LibraryRefresh,
+        private val timelineRepository: TimelineRepository,
         @ThumbnailImages private val thumbnailLoader: Lazy<ImageLoader>,
     ) : ViewModel() {
         val imageLoader: ImageLoader get() = thumbnailLoader.get()
@@ -143,6 +147,26 @@ class AlbumDetailViewModel
                 }
             }
         }
+
+        /** Moves the selected photos to the trash, not only out of this album. The ones that failed stay selected. */
+        fun trashSelection() {
+            if (mutableState.value.working) return
+            val ids = selection.ids.value.toList()
+            if (ids.isEmpty()) return
+            mutableState.update { it.copy(working = true, actionFailure = null, trashNotMoved = 0) }
+            viewModelScope.launch {
+                val outcome = timelineRepository.moveToTrash(ids)
+                if (outcome.moved.isNotEmpty()) {
+                    removedIds.update { it + outcome.moved }
+                    selection.removeAll(outcome.moved)
+                    libraryRefresh.itemsDeleted(outcome.moved)
+                    refresh()
+                }
+                mutableState.update { it.copy(working = false, trashNotMoved = outcome.notMoved.size) }
+            }
+        }
+
+        fun clearTrashFailure() = mutableState.update { it.copy(trashNotMoved = 0) }
 
         fun clearActionFailure() = mutableState.update { it.copy(actionFailure = null) }
 

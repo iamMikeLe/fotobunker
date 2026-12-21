@@ -27,13 +27,17 @@ fun LibraryScreen(
     onToggleSelect: (mediaId: String) -> Unit,
     onClearSelection: () -> Unit,
     onAddToAlbum: () -> Unit,
+    onTrash: () -> Unit,
+    onDismissTrashFailure: () -> Unit,
 ) {
     Column {
         if (selected.isNotEmpty()) {
             SelectionBar(selected.size, isFull = selected.size >= MAX_SELECTION, onClear = onClearSelection) {
-                SelectionAction(stringResource(R.string.album_add_title), onAddToAlbum)
+                SelectionAction(stringResource(R.string.album_add_title), onAddToAlbum, enabled = !state.trashing)
+                SelectionAction(stringResource(R.string.trash_selection_action), onTrash, enabled = !state.trashing)
             }
         }
+        if (state.trashNotMoved > 0) TrashFailureRow(state.trashNotMoved, onDismissTrashFailure)
         TimelineGrid(
             rows = rows,
             serverAddress = state.serverAddress,

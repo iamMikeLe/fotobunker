@@ -27,6 +27,10 @@ data class LibraryUiState(
     val storage: StorageSummary? = null,
     /** Where thumbnails come from; null until the sign-in is read. */
     val serverAddress: String? = null,
+    /** Moving the selection to the trash is under way. */
+    val trashing: Boolean = false,
+    /** How many photos the last move to the trash left behind; 0 when it went through. */
+    val trashNotMoved: Int = 0,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -73,15 +77,32 @@ class LibraryViewModel
         val rows: Flow<PagingData<TimelineRow>> = items.map { it.withMonthHeaders() }.cachedIn(viewModelScope)
 
         /** An item was moved to the trash from the viewer: the grid drops it at once, the storage card is read again. */
-        fun itemDeleted(id: String) {
-            removedIds.update { it + id }
-            selection.remove(id)
+        fun itemDeleted(id: String) = itemsDeleted(listOf(id))
+
+        private fun itemsDeleted(ids: List<String>) {
+            removedIds.update { it + ids }
+            selection.removeAll(ids)
             refreshStorage()
         }
 
+        /** Moves the selected photos to the trash. The ones the server could not move stay selected. */
+        fun trashSelection() {
+            if (mutableState.value.trashing) return
+            val ids = selection.ids.value.toList()
+            if (ids.isEmpty()) return
+            mutableState.update { it.copy(trashing = true, trashNotMoved = 0) }
+            viewModelScope.launch {
+                val outcome = repository.moveToTrash(ids)
+                if (outcome.moved.isNotEmpty()) itemsDeleted(outcome.moved)
+                mutableState.update { it.copy(trashing = false, trashNotMoved = outcome.notMoved.size) }
+            }
+        }
+
+        fun clearTrashFailure() = mutableState.update { it.copy(trashNotMoved = 0) }
+
         init {
             // Deleted from an album: hide it and drop it from the selection, without reloading from the newest photo.
-            viewModelScope.launch { libraryRefresh.deleted.collect(::itemDeleted) }
+            viewModelScope.launch { libraryRefresh.deleted.collect(::itemsDeleted) }
             viewModelScope.launch {
                 val address =
                     try {

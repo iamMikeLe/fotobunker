@@ -39,7 +39,12 @@ class AlbumDetailViewModelTest {
         server.enqueue(errorResponse(500))
         server.enqueue(albumResponse(count = 2))
         val viewModel =
-            AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server), LibraryRefresh(), timelineRepositoryFor(server)) {
+            AlbumDetailViewModel(
+                SavedStateHandle(mapOf("albumId" to ALBUM_ID)),
+                repositoryFor(server),
+                LibraryRefresh(),
+                timelineRepositoryFor(server),
+            ) {
                 error("no images in this test")
             }
         viewModel.state.await { it.album?.mediaCount == 3 }
@@ -67,7 +72,12 @@ class AlbumDetailViewModelTest {
         server.enqueue(albumResponse(count = 1))
         server.enqueue(albumResponse(name = "Autumn", count = 1))
         val viewModel =
-            AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server), LibraryRefresh(), timelineRepositoryFor(server)) {
+            AlbumDetailViewModel(
+                SavedStateHandle(mapOf("albumId" to ALBUM_ID)),
+                repositoryFor(server),
+                LibraryRefresh(),
+                timelineRepositoryFor(server),
+            ) {
                 error("no images in this test")
             }
         viewModel.state.await { it.album != null }
@@ -87,7 +97,12 @@ class AlbumDetailViewModelTest {
         server.enqueue(albumResponse(count = 1))
         server.enqueue(errorResponse(500))
         val viewModel =
-            AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server), LibraryRefresh(), timelineRepositoryFor(server)) {
+            AlbumDetailViewModel(
+                SavedStateHandle(mapOf("albumId" to ALBUM_ID)),
+                repositoryFor(server),
+                LibraryRefresh(),
+                timelineRepositoryFor(server),
+            ) {
                 error("no images in this test")
             }
         viewModel.state.await { it.album != null }
@@ -99,7 +114,14 @@ class AlbumDetailViewModelTest {
     }
 
     private fun viewModel(refresh: LibraryRefresh) =
-        AlbumDetailViewModel(SavedStateHandle(mapOf("albumId" to ALBUM_ID)), repositoryFor(server), refresh, timelineRepositoryFor(server)) { error("no images") }
+        AlbumDetailViewModel(
+            SavedStateHandle(mapOf("albumId" to ALBUM_ID)),
+            repositoryFor(server),
+            refresh,
+            timelineRepositoryFor(server),
+        ) {
+            error("no images")
+        }
 
     @Test
     fun `an item moved to the trash is passed on to the library and the album is read again`() {
@@ -123,7 +145,7 @@ class AlbumDetailViewModelTest {
     fun `an item moved to the trash is dropped from the selection`() {
         server.enqueue(albumResponse(count = 2))
         server.enqueue(albumResponse(count = 1))
-        val viewModel = viewModel(LibraryRefresh(), timelineRepositoryFor(server))
+        val viewModel = viewModel(LibraryRefresh())
         viewModel.selection.toggle(MEDIA_A)
         viewModel.selection.toggle(MEDIA_B)
 
@@ -139,7 +161,7 @@ class AlbumDetailViewModelTest {
         server.enqueue(albumResponse(count = 1))
         val refresh = LibraryRefresh()
         val passedOn = mutableListOf<List<String>>()
-        val collecting = CoroutineScope(Dispatchers.Unconfined).launch { refresh.deleted.collect { passedOn += listOf(it) } }
+        val collecting = CoroutineScope(Dispatchers.Unconfined).launch { refresh.deleted.collect { passedOn.add(it) } }
         val viewModel = viewModel(refresh)
         viewModel.state.await { it.album?.mediaCount == 3 }
         listOf(MEDIA_A, MEDIA_B, MEDIA_C).forEach(viewModel.selection::toggle)
@@ -148,7 +170,7 @@ class AlbumDetailViewModelTest {
         viewModel.trashSelection()
         viewModel.state.await { !it.working && it.album?.mediaCount == 1 }
 
-        assertEquals(listOf(listOf(MEDIA_A, MEDIA_B).sorted()), passedOn.map { it.flatten().sorted() })
+        assertEquals(listOf(listOf(MEDIA_A, MEDIA_B).sorted()), passedOn.map { it.sorted() })
         assertEquals(emptySet<String>(), viewModel.selection.ids.value)
         assertEquals(0, viewModel.state.value.trashNotMoved)
         val paths = (1..server.requestCount).map { server.takeRequest().let { "${it.method} ${it.path}" } }
@@ -163,7 +185,6 @@ class AlbumDetailViewModelTest {
     fun `a failed trash keeps the photos selected and says how many were not moved`() {
         server.enqueue(albumResponse(count = 2))
         server.enqueue(errorResponse(500))
-        server.enqueue(albumResponse(count = 2))
         val viewModel = viewModel(LibraryRefresh())
         viewModel.state.await { it.album != null }
         listOf(MEDIA_A, MEDIA_B).forEach(viewModel.selection::toggle)

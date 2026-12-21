@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trash_selection_action">Move to trash</string>
+    <plurals name="trash_selection_title">
+        <item quantity="one">Move %1$d item to the trash?</item>
+        <item quantity="other">Move %1$d items to the trash?</item>
+    </plurals>
+    <string name="trash_selection_body">They stay in the trash for 30 days, then they are deleted for good.</string>
+    <string name="trash_selection_confirm">Move to trash</string>
+    <string name="trash_selection_cancel">Cancel</string>
+    <string name="trash_selection_dismiss">Dismiss</string>
+    <plurals name="trash_selection_failed">
+        <item quantity="one">%1$d item wasn\'t moved to the trash. It is still selected, so you can try again.</item>
+        <item quantity="other">%1$d items weren\'t moved to the trash. They are still selected, so you can try again.</item>
+    </plurals>
+</resources>

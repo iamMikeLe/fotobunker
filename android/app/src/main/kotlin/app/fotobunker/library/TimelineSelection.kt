@@ -41,6 +41,12 @@ class TimelineSelection(
         if (id in mutableIds.value) set(mutableIds.value - id)
     }
 
+    /** Drops photos that no longer exist, or that were just moved to the trash. */
+    fun removeAll(ids: Collection<String>) {
+        val remaining = mutableIds.value - ids.toSet()
+        if (remaining.size != mutableIds.value.size) set(remaining)
+    }
+
     fun clear() = set(emptySet())
 
     private fun set(ids: Set<String>) {

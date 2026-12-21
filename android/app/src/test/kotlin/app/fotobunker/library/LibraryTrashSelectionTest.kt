@@ -89,7 +89,22 @@ class LibraryTrashSelectionTest {
         )
     }
 
-    private fun StateFlow<LibraryUiState>.await(predicate: (LibraryUiState) -> Boolean) = runBlocking { withTimeout(5_000) { first(predicate) } }
+    private fun StateFlow<LibraryUiState>.await(predicate: (LibraryUiState) -> Boolean) =
+        runBlocking {
+            withTimeout(5_000) { first(predicate) }
+        }
+
+    // The answer arrives on a network thread, so the grid can still be swapping its data when the snapshot starts.
+    private suspend fun idsInGrid(viewModel: LibraryViewModel): List<String> {
+        repeat(20) {
+            try {
+                return viewModel.items.asSnapshot().map { it.id }
+            } catch (_: IndexOutOfBoundsException) {
+                kotlinx.coroutines.delay(50)
+            }
+        }
+        return viewModel.items.asSnapshot().map { it.id }
+    }
 
     @Test
     fun `trashing the selection hides the items and clears the selection`() =
@@ -102,7 +117,7 @@ class LibraryTrashSelectionTest {
             viewModel.trashSelection()
             viewModel.state.await { !it.trashing }
 
-            assertEquals(listOf(third), viewModel.items.asSnapshot().map { it.id })
+            assertEquals(listOf(third), idsInGrid(viewModel))
             assertEquals(emptySet<String>(), viewModel.selection.ids.value)
             assertEquals(0, viewModel.state.value.trashNotMoved)
             assertEquals(1, trashRequests.size)

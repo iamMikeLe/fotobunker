@@ -115,8 +115,12 @@ class TimelineRepositoryTest {
 
     private fun uuids(count: Int) = (1..count).map { UUID(0L, it.toLong()).toString() }
 
-    private fun requestedIds(request: okhttp3.mockwebserver.RecordedRequest) =
-        Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}").findAll(request.body.readUtf8()).map { it.value }.toList()
+    private fun idsIn(body: String) =
+        Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+            .findAll(body)
+            .map {
+                it.value
+            }.toList()
 
     @Test
     fun `moves a long selection to the trash in parts of 500`() =
@@ -129,8 +133,9 @@ class TimelineRepositoryTest {
             assertEquals(TrashOutcome(moved = ids, notMoved = emptyList()), outcome)
             val requests = (1..3).map { server.takeRequest() }
             assertEquals(listOf("POST /api/v1/media/trash"), requests.map { "${it.method} ${it.path}" }.distinct())
-            assertEquals(listOf(500, 500, 200), requests.map { requestedIds(it).size })
-            assertEquals(ids, requests.flatMap(::requestedIds))
+            val sent = requests.map { idsIn(it.body.readUtf8()) }
+            assertEquals(listOf(500, 500, 200), sent.map { it.size })
+            assertEquals(ids, sent.flatten())
         }
 
     @Test

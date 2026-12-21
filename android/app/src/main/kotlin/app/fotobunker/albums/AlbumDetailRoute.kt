@@ -18,6 +18,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import app.fotobunker.R
+import app.fotobunker.library.TrashSelectionDialog
 import app.fotobunker.theme.FotobunkerTheme
 
 /** Connects an album's grid to its view model, and owns the rename and delete dialogs. */
@@ -33,6 +34,7 @@ fun AlbumDetailRoute(
     var refreshGeneration by remember { mutableIntStateOf(0) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
+    var confirmingTrash by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.deleted) { if (state.deleted) onBack() }
     LaunchedEffect(state.renamed) {
         if (state.renamed) {
@@ -65,6 +67,8 @@ fun AlbumDetailRoute(
                 onClearSelection = viewModel.selection::clear,
                 onSetCover = viewModel::setCoverFromSelection,
                 onRemove = viewModel::removeSelection,
+                onTrash = { confirmingTrash = true },
+                onDismissTrashFailure = viewModel::clearTrashFailure,
                 onDismissFailure = viewModel::clearActionFailure,
             ),
     )
@@ -80,6 +84,16 @@ fun AlbumDetailRoute(
                 viewModel.clearActionFailure()
                 renaming = false
             },
+        )
+    }
+    if (confirmingTrash && selected.isNotEmpty()) {
+        TrashSelectionDialog(
+            count = selected.size,
+            onConfirm = {
+                confirmingTrash = false
+                viewModel.trashSelection()
+            },
+            onDismiss = { confirmingTrash = false },
         )
     }
     if (confirmingDelete) {

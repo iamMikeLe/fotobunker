@@ -16,18 +16,21 @@ class LibraryRefresh
     @Inject
     constructor() {
         private val mutableVersion = MutableStateFlow(0)
-        private val mutableDeleted = MutableSharedFlow<String>(extraBufferCapacity = 16)
+        private val mutableDeleted = MutableSharedFlow<List<String>>(extraBufferCapacity = 16)
 
         /** Goes up on every [request]; the library refreshes when the number differs from the one it last saw. */
         val version: StateFlow<Int> = mutableVersion.asStateFlow()
 
         /** The ids of items moved to the trash from another screen; the library hides them without reloading. */
-        val deleted: SharedFlow<String> = mutableDeleted.asSharedFlow()
+        val deleted: SharedFlow<List<String>> = mutableDeleted.asSharedFlow()
 
         fun request() = mutableVersion.update { it + 1 }
 
-        /** An item was moved to the trash from a screen other than the library. */
-        fun itemDeleted(id: String) {
-            mutableDeleted.tryEmit(id)
+        /** Items were moved to the trash from a screen other than the library. */
+        fun itemsDeleted(ids: List<String>) {
+            mutableDeleted.tryEmit(ids)
         }
+
+        /** An item was moved to the trash from a screen other than the library. */
+        fun itemDeleted(id: String) = itemsDeleted(listOf(id))
     }
