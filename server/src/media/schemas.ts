@@ -66,6 +66,11 @@ export const PageQuery = Type.Object({
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200, default: 50 })),
 });
 
+export const MoveToTrashBody = Type.Object(
+  { mediaIds: Type.Array(Id, { minItems: 1, maxItems: 500 }) },
+  { title: "MoveToTrashRequest" },
+);
+
 export const CheckQuery = Type.Object({ sha256: Sha256 });
 export const MediaParameters = Type.Object({ id: Id });
 export const RangeHeaders = Type.Object({

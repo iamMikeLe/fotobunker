@@ -14,6 +14,7 @@ import {
   MediaItem,
   MediaPage,
   MediaParameters,
+  MoveToTrashBody,
   PageQuery,
 } from "./schemas.js";
 
@@ -79,6 +80,24 @@ export const mediaRoutes: RoutePlugin = (app, _options, done) => {
         retainedSince: retainedSince(new Date()),
       });
       return toPage(rows, limit, (row) => row.deletedAt ?? row.takenAt);
+    },
+  );
+
+  app.post(
+    "/media/trash",
+    {
+      schema: {
+        tags: ["media"],
+        operationId: "moveMediaToTrash",
+        summary:
+          "Move several items to the trash; ids that are unknown, not yours or already there are skipped",
+        body: MoveToTrashBody,
+        response: { 204: NoContent, ...authenticatedErrors },
+      },
+    },
+    async (request, reply) => {
+      await library.moveManyToTrash(signedInUser(request).id, request.body.mediaIds, new Date());
+      return reply.code(204).send(null);
     },
   );
 
