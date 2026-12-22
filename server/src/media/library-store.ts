@@ -30,6 +30,11 @@ export interface LibraryStore {
   /** Puts the item in the trash, keeping the first deletion time. False when the user has no such item. */
   moveToTrash: (userId: string, id: string, now: Date) => Promise<boolean>;
   /**
+   * Puts the user's items in the trash in one statement. Ids that are unknown, somebody else's or
+   * already in the trash are skipped (the first deletion time is kept).
+   */
+  moveManyToTrash: (userId: string, ids: string[], now: Date) => Promise<void>;
+  /**
    * Takes the item out of the trash. Undefined when the user has no such item or it was deleted at
    * or before `retainedSince`; an item that is not in the trash comes back unchanged.
    */

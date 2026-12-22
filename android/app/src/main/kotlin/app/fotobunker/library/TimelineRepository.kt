@@ -4,10 +4,12 @@ import app.fotobunker.api.ApiClientFactory
 import app.fotobunker.api.generated.api.MediaApi
 import app.fotobunker.api.generated.api.StorageApi
 import app.fotobunker.api.generated.model.MediaItem
+import app.fotobunker.api.generated.model.MoveToTrashRequest
 import app.fotobunker.session.SessionStore
 import kotlinx.serialization.SerializationException
 import java.io.IOException
 import java.time.Instant
+import java.util.UUID
 
 data class TimelinePage(
     val items: List<TimelineItem>,
@@ -26,6 +28,15 @@ class LibraryRequestException(
     val statusCode: Int,
 ) : IOException("The server answered $statusCode")
 
+/** The ids the server moved to the trash, and those it did not (a part failed, so it and the parts after it). */
+data class TrashOutcome(
+    val moved: List<String>,
+    val notMoved: List<String>,
+)
+
+/** The most ids one trash request carries; the server refuses more. */
+const val TRASH_BATCH_SIZE = 500
+
 /** Reads the signed-in person's timeline and storage from the server. */
 class TimelineRepository(
     private val factory: ApiClientFactory,
@@ -41,6 +52,24 @@ class TimelineRepository(
         val body = reply.body()
         if (!reply.isSuccessful || body == null) throw LibraryRequestException(reply.code())
         return TimelinePage(body.items.map(MediaItem::toTimelineItem), body.nextCursor)
+    }
+
+    /** Moves the items to the trash in parts of [TRASH_BATCH_SIZE], stopping at the first part that fails. */
+    suspend fun moveToTrash(ids: List<String>): TrashOutcome {
+        val moved = mutableListOf<String>()
+        for (part in ids.chunked(TRASH_BATCH_SIZE)) {
+            try {
+                val api = factory.create(serverAddress(), MediaApi::class.java)
+                val reply = api.moveMediaToTrash(MoveToTrashRequest(part.map(UUID::fromString)))
+                if (!reply.isSuccessful) throw LibraryRequestException(reply.code())
+            } catch (_: IOException) {
+                return TrashOutcome(moved, ids.drop(moved.size))
+            } catch (_: SerializationException) {
+                return TrashOutcome(moved, ids.drop(moved.size))
+            }
+            moved += part
+        }
+        return TrashOutcome(moved, emptyList())
     }
 
     suspend fun storage(): StorageSummary {

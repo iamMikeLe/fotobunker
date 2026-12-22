@@ -54,6 +54,12 @@ export function createPostgresLibraryStore(db: NodePgDatabase): LibraryStore {
       const [item] = await db.select({ id: media.id }).from(media).where(owned(userId, id));
       return item !== undefined;
     },
+    moveManyToTrash: async (userId, ids, now) => {
+      await db
+        .update(media)
+        .set({ deletedAt: now })
+        .where(and(eq(media.userId, userId), inArray(media.id, ids), isNull(media.deletedAt)));
+    },
     restore: async (userId, id, retainedSince) => {
       await db
         .update(media)

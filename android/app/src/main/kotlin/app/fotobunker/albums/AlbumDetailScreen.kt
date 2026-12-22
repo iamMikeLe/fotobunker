@@ -36,6 +36,7 @@ import app.fotobunker.library.SelectionAction
 import app.fotobunker.library.SelectionBar
 import app.fotobunker.library.TimelineGrid
 import app.fotobunker.library.TimelineRow
+import app.fotobunker.library.TrashFailureRow
 import app.fotobunker.theme.FotobunkerTheme
 import coil3.ImageLoader
 
@@ -50,6 +51,8 @@ data class AlbumDetailActions(
     val onClearSelection: () -> Unit,
     val onSetCover: () -> Unit,
     val onRemove: () -> Unit,
+    val onTrash: () -> Unit,
+    val onDismissTrashFailure: () -> Unit,
     val onDismissFailure: () -> Unit,
 )
 
@@ -72,11 +75,13 @@ fun AlbumDetailScreen(
                     SelectionAction(stringResource(R.string.album_set_cover), actions.onSetCover, enabled = !state.working)
                 }
                 SelectionAction(stringResource(R.string.album_remove_items), actions.onRemove, enabled = !state.working)
+                SelectionAction(stringResource(R.string.trash_selection_action), actions.onTrash, enabled = !state.working)
             }
         } else {
             AlbumTopBar(state.album, state.working, actions)
         }
         state.actionFailure?.let { FailureRow(it, actions.onDismissFailure) }
+        if (state.trashNotMoved > 0) TrashFailureRow(state.trashNotMoved, actions.onDismissTrashFailure)
         if (state.loadFailure == AlbumFailure.NotFound) {
             Message(stringResource(R.string.album_gone_title), stringResource(R.string.album_gone_body))
         } else {

@@ -57,6 +57,15 @@ describeOnEachDatabase("security: who can reach what", (open) => {
     expect((await send(alice, "GET", `/media/${id}/file`)).statusCode).toBe(200);
   });
 
+  it("skips another user's media when moving a selection to the trash", async () => {
+    const { app, alice, bob, send } = await start();
+    const { id } = await seedMedia(app, alice);
+    const response = await send(bob, "POST", "/media/trash", { mediaIds: [id, unknownId] });
+    expect(response.statusCode).toBe(204);
+    const timeline = await send(alice, "GET", "/media");
+    expect(timeline.json<{ items: unknown[] }>().items).toHaveLength(1);
+  });
+
   it("does not reveal another user's file through the duplicate check or the trash", async () => {
     const { app, alice, bob, send } = await start();
     const { id, sha256 } = await seedMedia(app, alice);

@@ -36,6 +36,7 @@ fun LibraryRoute(
         }
     }
     var choosingAlbum by rememberSaveable { mutableStateOf(false) }
+    var confirmingTrash by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = selected.isNotEmpty()) { viewModel.selection.clear() }
     LibraryScreen(
         rows = rows,
@@ -52,7 +53,19 @@ fun LibraryRoute(
         onToggleSelect = viewModel.selection::toggle,
         onClearSelection = viewModel.selection::clear,
         onAddToAlbum = { choosingAlbum = true },
+        onTrash = { confirmingTrash = true },
+        onDismissTrashFailure = viewModel::clearTrashFailure,
     )
+    if (confirmingTrash && selected.isNotEmpty()) {
+        TrashSelectionDialog(
+            count = selected.size,
+            onConfirm = {
+                confirmingTrash = false
+                viewModel.trashSelection()
+            },
+            onDismiss = { confirmingTrash = false },
+        )
+    }
     if (choosingAlbum && selected.isNotEmpty()) {
         AddToAlbumDialog(
             mediaIds = selected.toList(),

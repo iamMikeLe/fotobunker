@@ -3,6 +3,7 @@ package app.fotobunker.albums
 import app.fotobunker.api.ApiClientFactory
 import app.fotobunker.api.ApiModule
 import app.fotobunker.api.generated.model.Role
+import app.fotobunker.library.TimelineRepository
 import app.fotobunker.session.InMemorySessionStore
 import app.fotobunker.session.Session
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,12 @@ const val MEDIA_C = "33333333-3333-4333-8333-333333333333"
 fun repositoryFor(server: MockWebServer): AlbumsRepository {
     val session = Session(server.url("/").toString(), "access", "refresh", UUID.randomUUID(), Role.USER)
     return AlbumsRepository(ApiClientFactory(OkHttpClient(), ApiModule.provideJson()), InMemorySessionStore(session))
+}
+
+/** The timeline repository the album screen uses to move photos to the trash, talking to [server]. */
+fun timelineRepositoryFor(server: MockWebServer): TimelineRepository {
+    val session = Session(server.url("/").toString(), "access", "refresh", UUID.randomUUID(), Role.USER)
+    return TimelineRepository(ApiClientFactory(OkHttpClient(), ApiModule.provideJson()), InMemorySessionStore(session))
 }
 
 fun albumResponse(

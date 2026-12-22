@@ -112,4 +112,43 @@ class TimelineRepositoryTest {
                 assertTrue("$body gave $failure", failure is java.io.IOException)
             }
         }
+
+    private fun uuids(count: Int) = (1..count).map { UUID(0L, it.toLong()).toString() }
+
+    private fun idsIn(body: String) =
+        Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+            .findAll(body)
+            .map {
+                it.value
+            }.toList()
+
+    @Test
+    fun `moves a long selection to the trash in parts of 500`() =
+        runTest {
+            repeat(3) { server.enqueue(MockResponse().setResponseCode(204)) }
+            val ids = uuids(1_200)
+
+            val outcome = repository.moveToTrash(ids)
+
+            assertEquals(TrashOutcome(moved = ids, notMoved = emptyList()), outcome)
+            val requests = (1..3).map { server.takeRequest() }
+            assertEquals(listOf("POST /api/v1/media/trash"), requests.map { "${it.method} ${it.path}" }.distinct())
+            val sent = requests.map { idsIn(it.body.readUtf8()) }
+            assertEquals(listOf(500, 500, 200), sent.map { it.size })
+            assertEquals(ids, sent.flatten())
+        }
+
+    @Test
+    fun `stops at the first part that fails and reports what was not moved`() =
+        runTest {
+            server.enqueue(MockResponse().setResponseCode(204))
+            server.enqueue(MockResponse().setResponseCode(500).setBody("""{"code":"internal","message":"boom"}"""))
+            val ids = uuids(1_200)
+
+            val outcome = repository.moveToTrash(ids)
+
+            assertEquals(ids.take(500), outcome.moved)
+            assertEquals(ids.drop(500), outcome.notMoved)
+            assertEquals(2, server.requestCount)
+        }
 }

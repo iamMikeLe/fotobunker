@@ -63,6 +63,13 @@ export function createSqliteLibraryStore(db: BetterSQLite3Database): LibraryStor
           );
         }),
       ),
+    moveManyToTrash: (userId, ids, now) => {
+      db.update(media)
+        .set({ deletedAt: now })
+        .where(and(eq(media.userId, userId), inArray(media.id, ids), isNull(media.deletedAt)))
+        .run();
+      return Promise.resolve();
+    },
     restore: (userId, id, retainedSince) =>
       Promise.resolve(
         db.transaction((tx) => {
