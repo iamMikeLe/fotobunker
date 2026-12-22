@@ -17,6 +17,8 @@ data class UploadSettings(
     val wifiOnly: Boolean = true,
     val chargingOnlyForVideos: Boolean = false,
     val autoBackup: Boolean = false,
+    /** Whether the panel with these switches on the upload screen is expanded. */
+    val switchesPanelOpen: Boolean = false,
 )
 
 interface UploadSettingsStore {
@@ -29,6 +31,8 @@ interface UploadSettingsStore {
     suspend fun setChargingOnlyForVideos(enabled: Boolean)
 
     suspend fun setAutoBackup(enabled: Boolean)
+
+    suspend fun setSwitchesPanelOpen(open: Boolean)
 
     /** The highest `MediaStore` id of the [collection] ("images" or "video") the backup scan has seen. */
     suspend fun backupWatermark(collection: String): Long
@@ -50,9 +54,9 @@ interface UploadSettingsStore {
 private val Context.uploadSettingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "upload_settings")
 
 class DataStoreUploadSettings(
-    context: Context,
+    private val dataStore: DataStore<Preferences>,
 ) : UploadSettingsStore {
-    private val dataStore = context.uploadSettingsDataStore
+    constructor(context: Context) : this(context.uploadSettingsDataStore)
 
     override val settings: Flow<UploadSettings> =
         dataStore.data.map {
@@ -60,6 +64,7 @@ class DataStoreUploadSettings(
                 wifiOnly = it[WIFI_ONLY] ?: true,
                 chargingOnlyForVideos = it[CHARGING_ONLY_VIDEOS] ?: false,
                 autoBackup = it[AUTO_BACKUP] ?: false,
+                switchesPanelOpen = it[SWITCHES_PANEL_OPEN] ?: false,
             )
         }
 
@@ -73,6 +78,10 @@ class DataStoreUploadSettings(
 
     override suspend fun setAutoBackup(enabled: Boolean) {
         dataStore.edit { it[AUTO_BACKUP] = enabled }
+    }
+
+    override suspend fun setSwitchesPanelOpen(open: Boolean) {
+        dataStore.edit { it[SWITCHES_PANEL_OPEN] = open }
     }
 
     override suspend fun backupWatermark(collection: String): Long =
@@ -105,5 +114,6 @@ class DataStoreUploadSettings(
         val WIFI_ONLY = booleanPreferencesKey("wifi_only")
         val CHARGING_ONLY_VIDEOS = booleanPreferencesKey("charging_only_videos")
         val AUTO_BACKUP = booleanPreferencesKey("auto_backup")
+        val SWITCHES_PANEL_OPEN = booleanPreferencesKey("switches_panel_open")
     }
 }

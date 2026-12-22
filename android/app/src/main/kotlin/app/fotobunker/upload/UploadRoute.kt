@@ -76,6 +76,7 @@ fun UploadRoute(viewModel: UploadViewModel = hiltViewModel()) {
         onClearFinished = viewModel::clearFinished,
         onWifiOnlyChange = viewModel::setWifiOnly,
         onChargingOnlyForVideosChange = viewModel::setChargingOnlyForVideos,
+        onSwitchesPanelOpenChange = viewModel::setSwitchesPanelOpen,
         onAutoBackupChange = { enabled ->
             backupDenied = false
             when {

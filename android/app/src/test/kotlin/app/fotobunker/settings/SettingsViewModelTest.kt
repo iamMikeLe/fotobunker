@@ -49,6 +49,10 @@ class SettingsViewModelTest {
             state.value = state.value.copy(autoBackup = enabled)
         }
 
+        override suspend fun setSwitchesPanelOpen(open: Boolean) {
+            state.value = state.value.copy(switchesPanelOpen = open)
+        }
+
         override suspend fun backupWatermark(collection: String) = 0L
 
         override suspend fun setBackupWatermark(

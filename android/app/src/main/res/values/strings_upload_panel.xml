@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="upload_panel_title">Upload settings</string>
+    <string name="upload_panel_open">Open</string>
+    <string name="upload_panel_closed">Closed</string>
+    <string name="upload_summary_wifi_only">Wi-Fi only</string>
+    <string name="upload_summary_any_network">Any network</string>
+    <string name="upload_summary_videos_charging">videos while charging</string>
+    <string name="upload_summary_backup_on">camera backup on</string>
+    <string name="upload_summary_backup_off">camera backup off</string>
+    <string name="upload_summary_separator"> · </string>
+</resources>
