@@ -130,6 +130,46 @@ describe("albums", () => {
     ).toBe(404);
   });
 
+  it("removes several items in one request and ignores ids not in the album", async () => {
+    const { app, alice, bob, request, createAlbum } = await start();
+    const first = await seedMedia(app, alice, { takenAt: new Date("2026-01-01T00:00:00Z") });
+    const second = await seedMedia(app, alice, { takenAt: new Date("2026-01-02T00:00:00Z") });
+    const kept = await seedMedia(app, alice, { takenAt: new Date("2026-01-03T00:00:00Z") });
+    const outside = await seedMedia(app, alice);
+    const album = await createAlbum(alice);
+    const url = `/albums/${album.id}`;
+    await request(alice, "POST", `${url}/media`, { mediaIds: [first.id, second.id, kept.id] });
+    await request(alice, "PATCH", url, { coverMediaId: first.id });
+
+    const body = { mediaIds: [first.id, second.id, outside.id, unknownId] };
+    expect((await request(alice, "POST", `${url}/media/remove`, body)).statusCode).toBe(204);
+    expect((await request(alice, "POST", `${url}/media/remove`, body)).statusCode).toBe(204);
+    expect((await request(alice, "GET", url)).json<AlbumBody>()).toMatchObject({
+      mediaCount: 1,
+      coverMediaId: kept.id,
+    });
+    // Removed from the album only; still in the library.
+    const library = (await request(alice, "GET", "/media")).json<{ items: { id: string }[] }>();
+    expect(library.items.map((item) => item.id)).toContain(first.id);
+
+    expect((await request(bob, "POST", `${url}/media/remove`, body)).statusCode).toBe(404);
+    const missing = await request(alice, "POST", `/albums/${unknownId}/media/remove`, body);
+    expect(missing.statusCode).toBe(404);
+  });
+
+  it("refuses an empty list and more than 500 ids when removing", async () => {
+    const { alice, request, createAlbum } = await start();
+    const album = await createAlbum(alice);
+    const send = (mediaIds: string[]) =>
+      request(alice, "POST", `/albums/${album.id}/media/remove`, { mediaIds });
+    expect((await send([])).statusCode).toBe(400);
+    const many = Array.from(
+      { length: 501 },
+      (_, index) => `0b7a2c1e-6d52-4b57-9a77-${String(index).padStart(12, "0")}`,
+    );
+    expect((await send(many)).statusCode).toBe(400);
+  });
+
   it("renames, and sets and clears the cover", async () => {
     const { app, alice, request, createAlbum } = await start();
     const older = await seedMedia(app, alice, { takenAt: new Date("2026-01-01T00:00:00Z") });

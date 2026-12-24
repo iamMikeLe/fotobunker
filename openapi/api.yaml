@@ -1826,6 +1826,59 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/albums/{id}/media/remove:
+    post:
+      operationId: removeManyMediaFromAlbum
+      summary: Remove several items from an album; they stay in the library
+      tags:
+        - albums
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - mediaIds
+              properties:
+                mediaIds:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                    description: Identifier
+                  minItems: 1
+                  maxItems: 500
+              title: RemoveMediaFromAlbumRequest
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          in: path
+          name: id
+          required: true
+          description: Identifier
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: The one error shape every route uses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/albums/{id}/media/{mediaId}:
     delete:
       operationId: removeMediaFromAlbum

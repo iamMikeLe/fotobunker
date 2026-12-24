@@ -91,6 +91,20 @@ export function createSqliteAlbumStore(db: BetterSQLite3Database): AlbumStore {
           return true;
         }),
       ),
+    removeManyMedia: (userId, id, mediaIds) =>
+      Promise.resolve(
+        db.transaction((tx) => {
+          if (!hasAlbum(tx, userId, id)) return false;
+          tx.delete(albumMedia)
+            .where(and(eq(albumMedia.albumId, id), inArray(albumMedia.mediaId, mediaIds)))
+            .run();
+          tx.update(albums)
+            .set({ coverMediaId: null })
+            .where(and(eq(albums.id, id), inArray(albums.coverMediaId, mediaIds)))
+            .run();
+          return true;
+        }),
+      ),
     listMedia: (userId, id, { before, limit }) =>
       Promise.resolve(
         db.transaction((tx) => {

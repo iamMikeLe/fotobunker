@@ -36,4 +36,8 @@ export const AddAlbumMediaBody = Type.Object(
   { mediaIds: Type.Array(Id, { minItems: 1, maxItems: 500 }) },
   { title: "AddMediaToAlbumRequest" },
 );
+export const RemoveAlbumMediaBody = Type.Object(
+  { mediaIds: Type.Array(Id, { minItems: 1, maxItems: 500 }) },
+  { title: "RemoveMediaFromAlbumRequest" },
+);
 export const AlbumMediaParameters = Type.Object({ id: Id, mediaId: Id });
