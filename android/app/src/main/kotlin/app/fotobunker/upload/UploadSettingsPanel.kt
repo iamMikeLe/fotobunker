@@ -9,17 +9,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,15 +107,17 @@ fun UploadSettingsPanel(
             }
             Spacer(Modifier.width(8.dp))
             // Decorative: the row already says whether it is open.
-            Text(
-                "▾",
-                Modifier.rotate(if (open) 180f else 0f).clearAndSetSemantics {},
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Icon(
+                painterResource(R.drawable.ic_expand),
+                contentDescription = null,
+                modifier = Modifier.size(24.dp).rotate(if (open) 180f else 0f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         AnimatedVisibility(open) {
-            Column(Modifier.padding(horizontal = 16.dp)) {
+            // About 40% of the screen at most; at large text sizes the body scrolls inside the panel.
+            val maxBodyHeight = (LocalConfiguration.current.screenHeightDp * 0.4f).dp
+            Column(Modifier.heightIn(max = maxBodyHeight).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                 SettingSwitch(R.string.upload_setting_wifi, settings.wifiOnly, onWifiOnlyChange)
                 SettingSwitch(R.string.upload_setting_charging, settings.chargingOnlyForVideos, onChargingOnlyForVideosChange)
                 SettingSwitch(R.string.upload_setting_backup, settings.autoBackup && backupActive, onAutoBackupChange)
