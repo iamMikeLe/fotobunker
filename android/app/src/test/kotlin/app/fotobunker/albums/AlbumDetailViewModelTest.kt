@@ -15,6 +15,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import java.util.UUID
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AlbumDetailViewModelTest {
@@ -33,20 +34,11 @@ class AlbumDetailViewModelTest {
     }
 
     @Test
-    fun `a remove that fails partway reloads the album and keeps the selection`() {
+    fun `a failed remove reloads the album and keeps the selection`() {
         server.enqueue(albumResponse(count = 3))
-        server.enqueue(MockResponse().setResponseCode(204))
         server.enqueue(errorResponse(500))
         server.enqueue(albumResponse(count = 2))
-        val viewModel =
-            AlbumDetailViewModel(
-                SavedStateHandle(mapOf("albumId" to ALBUM_ID)),
-                repositoryFor(server),
-                LibraryRefresh(),
-                timelineRepositoryFor(server),
-            ) {
-                error("no images in this test")
-            }
+        val viewModel = viewModel(LibraryRefresh())
         viewModel.state.await { it.album?.mediaCount == 3 }
         listOf(MEDIA_A, MEDIA_B, MEDIA_C).forEach(viewModel.selection::toggle)
 
@@ -59,12 +51,35 @@ class AlbumDetailViewModelTest {
         assertEquals(
             listOf(
                 "GET /api/v1/albums/$ALBUM_ID",
-                "DELETE /api/v1/albums/$ALBUM_ID/media/$MEDIA_A",
-                "DELETE /api/v1/albums/$ALBUM_ID/media/$MEDIA_B",
+                "POST /api/v1/albums/$ALBUM_ID/media/remove",
                 "GET /api/v1/albums/$ALBUM_ID",
             ),
             paths,
         )
+    }
+
+    @Test
+    fun `removing 1200 selected items takes three requests and one album read`() {
+        val ids = List(1200) { UUID.randomUUID().toString() }
+        server.enqueue(albumResponse(count = 1200))
+        repeat(3) { server.enqueue(MockResponse().setResponseCode(204)) }
+        server.enqueue(albumResponse(count = 0))
+        val viewModel = viewModel(LibraryRefresh())
+        viewModel.state.await { it.album?.mediaCount == 1200 }
+        ids.forEach(viewModel.selection::toggle)
+
+        viewModel.removeSelection()
+        viewModel.state.await { !it.working && it.album?.mediaCount == 0 }
+
+        assertEquals(emptySet<String>(), viewModel.selection.ids.value)
+        val requests = (1..server.requestCount).map { server.takeRequest() }
+        assertEquals(
+            listOf("GET") + List(3) { "POST" } + "GET",
+            requests.map { it.method },
+        )
+        assertEquals(List(3) { "/api/v1/albums/$ALBUM_ID/media/remove" }, requests.subList(1, 4).map { it.path })
+        val sent = requests.subList(1, 4).map { Regex("[0-9a-f]{8}-[0-9a-f-]{27}").findAll(it.body.readUtf8()).count() }
+        assertEquals(listOf(500, 500, 200), sent)
     }
 
     @Test

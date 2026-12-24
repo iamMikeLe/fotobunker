@@ -5,6 +5,7 @@ import app.fotobunker.api.generated.api.AlbumsApi
 import app.fotobunker.api.generated.model.AddMediaToAlbumRequest
 import app.fotobunker.api.generated.model.Album
 import app.fotobunker.api.generated.model.CreateAlbumRequest
+import app.fotobunker.api.generated.model.RemoveMediaFromAlbumRequest
 import app.fotobunker.api.generated.model.UpdateAlbumRequest
 import app.fotobunker.library.LibraryRequestException
 import app.fotobunker.library.TimelinePage
@@ -21,7 +22,7 @@ data class AlbumSummary(
     val mediaCount: Int,
 )
 
-/** The most ids one add request takes. */
+/** The most ids one add or remove request takes. */
 const val ADD_BATCH_SIZE = 500
 
 /** Reads and changes the signed-in person's albums on the server. Failures are [LibraryRequestException] or [IOException]. */
@@ -76,6 +77,17 @@ class AlbumsRepository(
         val api = api()
         mediaIds.chunked(ADD_BATCH_SIZE).forEach { batch ->
             api.addMediaToAlbum(UUID.fromString(albumId), AddMediaToAlbumRequest(batch.map(UUID::fromString))).check()
+        }
+    }
+
+    /** Removes in batches of [ADD_BATCH_SIZE]; the items stay in the library. Ids not in the album are ignored. */
+    suspend fun removeManyMedia(
+        albumId: String,
+        mediaIds: List<String>,
+    ) {
+        val api = api()
+        mediaIds.chunked(ADD_BATCH_SIZE).forEach { batch ->
+            api.removeManyMediaFromAlbum(UUID.fromString(albumId), RemoveMediaFromAlbumRequest(batch.map(UUID::fromString))).check()
         }
     }
 
