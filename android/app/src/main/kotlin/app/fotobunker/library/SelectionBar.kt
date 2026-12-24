@@ -3,6 +3,8 @@ package app.fotobunker.library
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -22,6 +24,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.fotobunker.R
 import app.fotobunker.theme.FotobunkerTheme
@@ -38,35 +41,32 @@ fun SelectionBar(
     modifier: Modifier = Modifier,
     actions: @Composable () -> Unit,
 ) {
-    Row(
-        modifier.fillMaxWidth().background(FotobunkerTheme.colors.surface).padding(horizontal = 4.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onClear) {
-            Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.selection_clear))
-        }
-        Text(
-            pluralStringResource(R.plurals.selection_count, count, count),
-            modifier = Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-        )
-        Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            actions()
-            if (isFull) {
-                Text(
-                    stringResource(R.string.selection_limit, MAX_SELECTION),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
+    Column(modifier.fillMaxWidth().background(FotobunkerTheme.colors.surface).padding(horizontal = 4.dp, vertical = 4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClear) {
+                Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.selection_clear))
             }
+            Text(
+                pluralStringResource(R.plurals.selection_count, count, count),
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) { actions() }
+        }
+        if (isFull) {
+            Text(
+                stringResource(R.string.selection_limit, MAX_SELECTION),
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -83,6 +83,7 @@ fun SelectionAction(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.heightIn(min = 48.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
         colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
     ) { Text(label) }
 }
