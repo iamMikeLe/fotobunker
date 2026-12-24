@@ -1,12 +1,13 @@
 package app.fotobunker.library
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -25,8 +26,10 @@ import androidx.compose.ui.unit.dp
 import app.fotobunker.R
 import app.fotobunker.theme.FotobunkerTheme
 
-/** Replaces the screen's title while photos are selected: clear, the count, and the actions that apply. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Replaces the screen's title while photos are selected: clear, the count, and the actions that apply.
+ * Everything stays on one line; when the actions don't fit they scroll sideways while clear and the count stay put.
+ */
 @Composable
 fun SelectionBar(
     count: Int,
@@ -35,11 +38,10 @@ fun SelectionBar(
     modifier: Modifier = Modifier,
     actions: @Composable () -> Unit,
 ) {
-    FlowRow(
+    Row(
         modifier.fillMaxWidth().background(FotobunkerTheme.colors.surface).padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.Center,
-        itemVerticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onClear) {
             Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.selection_clear))
@@ -49,14 +51,22 @@ fun SelectionBar(
             modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
         )
-        actions()
-        if (isFull) {
-            Text(
-                stringResource(R.string.selection_limit, MAX_SELECTION),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            actions()
+            if (isFull) {
+                Text(
+                    stringResource(R.string.selection_limit, MAX_SELECTION),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
