@@ -21,7 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -116,8 +116,13 @@ fun UploadSettingsPanel(
         }
         AnimatedVisibility(open) {
             // About 40% of the screen at most; at large text sizes the body scrolls inside the panel.
-            val maxBodyHeight = (LocalConfiguration.current.screenHeightDp * 0.4f).dp
-            Column(Modifier.heightIn(max = maxBodyHeight).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            val maxBodyHeight = LocalWindowInfo.current.containerDpSize.height * 0.4f
+            Column(
+                Modifier
+                    .heightIn(max = maxBodyHeight)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+            ) {
                 SettingSwitch(R.string.upload_setting_wifi, settings.wifiOnly, onWifiOnlyChange)
                 SettingSwitch(R.string.upload_setting_charging, settings.chargingOnlyForVideos, onChargingOnlyForVideosChange)
                 SettingSwitch(R.string.upload_setting_backup, settings.autoBackup && backupActive, onAutoBackupChange)
