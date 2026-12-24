@@ -8,5 +8,5 @@
     <string name="upload_summary_videos_charging">videos while charging</string>
     <string name="upload_summary_backup_on">camera backup on</string>
     <string name="upload_summary_backup_off">camera backup off</string>
-    <string name="upload_summary_separator"> · </string>
+    <string name="upload_summary_separator">" · "</string>
 </resources>
