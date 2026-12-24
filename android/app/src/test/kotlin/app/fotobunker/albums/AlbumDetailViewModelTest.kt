@@ -59,6 +59,26 @@ class AlbumDetailViewModelTest {
     }
 
     @Test
+    fun `a failure in the second batch reloads the album and keeps the whole selection`() {
+        val ids = List(501) { UUID.randomUUID().toString() }
+        server.enqueue(albumResponse(count = 501))
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(errorResponse(500))
+        server.enqueue(albumResponse(count = 1))
+        val viewModel = viewModel(LibraryRefresh())
+        viewModel.state.await { it.album?.mediaCount == 501 }
+        ids.forEach(viewModel.selection::toggle)
+
+        viewModel.removeSelection()
+        val state = viewModel.state.await { !it.working && it.album?.mediaCount == 1 }
+
+        assertEquals(AlbumFailure.Server, state.actionFailure)
+        // The 500 that were removed stay selected too; the selection is only cleared on full success.
+        assertEquals(ids.toSet(), viewModel.selection.ids.value)
+        assertEquals(listOf("GET", "POST", "POST", "GET"), (1..server.requestCount).map { server.takeRequest().method })
+    }
+
+    @Test
     fun `removing 1200 selected items takes three requests and one album read`() {
         val ids = List(1200) { UUID.randomUUID().toString() }
         server.enqueue(albumResponse(count = 1200))

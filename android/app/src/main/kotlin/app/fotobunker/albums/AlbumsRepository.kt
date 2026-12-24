@@ -23,7 +23,7 @@ data class AlbumSummary(
 )
 
 /** The most ids one add or remove request takes. */
-const val ADD_BATCH_SIZE = 500
+const val ALBUM_BATCH_SIZE = 500
 
 /** Reads and changes the signed-in person's albums on the server. Failures are [LibraryRequestException] or [IOException]. */
 class AlbumsRepository(
@@ -69,24 +69,24 @@ class AlbumsRepository(
         return TimelinePage(body.items.map { it.toTimelineItem() }, body.nextCursor)
     }
 
-    /** Adds in batches of [ADD_BATCH_SIZE]. The server answers 404 for a whole batch if one id is not the person's. */
+    /** Adds in batches of [ALBUM_BATCH_SIZE]. The server answers 404 for a whole batch if one id is not the person's. */
     suspend fun addMedia(
         albumId: String,
         mediaIds: List<String>,
     ) {
         val api = api()
-        mediaIds.chunked(ADD_BATCH_SIZE).forEach { batch ->
+        mediaIds.chunked(ALBUM_BATCH_SIZE).forEach { batch ->
             api.addMediaToAlbum(UUID.fromString(albumId), AddMediaToAlbumRequest(batch.map(UUID::fromString))).check()
         }
     }
 
-    /** Removes in batches of [ADD_BATCH_SIZE]; the items stay in the library. Ids not in the album are ignored. */
+    /** Removes in batches of [ALBUM_BATCH_SIZE]; the items stay in the library. Ids not in the album are ignored. */
     suspend fun removeManyMedia(
         albumId: String,
         mediaIds: List<String>,
     ) {
         val api = api()
-        mediaIds.chunked(ADD_BATCH_SIZE).forEach { batch ->
+        mediaIds.chunked(ALBUM_BATCH_SIZE).forEach { batch ->
             api.removeManyMediaFromAlbum(UUID.fromString(albumId), RemoveMediaFromAlbumRequest(batch.map(UUID::fromString))).check()
         }
     }
