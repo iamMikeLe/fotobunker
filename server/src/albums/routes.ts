@@ -12,6 +12,7 @@ import {
   AlbumList,
   AlbumMediaParameters,
   CreateAlbumBody,
+  RemoveAlbumMediaBody,
   UpdateAlbumBody,
 } from "./schemas.js";
 import { createAlbumStore, type AlbumSummary } from "./store.js";
@@ -171,6 +172,27 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
       );
       if (result === "no_album") throw noSuchAlbum();
       if (result === "no_media") throw new HttpError(404, "No such item");
+      return reply.code(204).send(null);
+    },
+  );
+
+  app.post(
+    "/albums/:id/media/remove",
+    {
+      schema: {
+        tags: ["albums"],
+        operationId: "removeManyMediaFromAlbum",
+        summary: "Remove several items from an album; they stay in the library",
+        params: IdParameters,
+        body: RemoveAlbumMediaBody,
+        response: { 204: NoContent, 404: ErrorResponse, ...authenticatedErrors },
+      },
+    },
+    async (request, reply) => {
+      const { mediaIds } = request.body;
+      if (!(await store.removeManyMedia(signedInUser(request).id, request.params.id, mediaIds))) {
+        throw noSuchAlbum();
+      }
       return reply.code(204).send(null);
     },
   );

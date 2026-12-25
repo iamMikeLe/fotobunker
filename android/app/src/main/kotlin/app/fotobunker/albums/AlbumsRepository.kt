@@ -5,6 +5,7 @@ import app.fotobunker.api.generated.api.AlbumsApi
 import app.fotobunker.api.generated.model.AddMediaToAlbumRequest
 import app.fotobunker.api.generated.model.Album
 import app.fotobunker.api.generated.model.CreateAlbumRequest
+import app.fotobunker.api.generated.model.RemoveMediaFromAlbumRequest
 import app.fotobunker.api.generated.model.UpdateAlbumRequest
 import app.fotobunker.library.LibraryRequestException
 import app.fotobunker.library.TimelinePage
@@ -21,8 +22,8 @@ data class AlbumSummary(
     val mediaCount: Int,
 )
 
-/** The most ids one add request takes. */
-const val ADD_BATCH_SIZE = 500
+/** The most ids one add or remove request takes. */
+const val ALBUM_BATCH_SIZE = 500
 
 /** Reads and changes the signed-in person's albums on the server. Failures are [LibraryRequestException] or [IOException]. */
 class AlbumsRepository(
@@ -68,14 +69,25 @@ class AlbumsRepository(
         return TimelinePage(body.items.map { it.toTimelineItem() }, body.nextCursor)
     }
 
-    /** Adds in batches of [ADD_BATCH_SIZE]. The server answers 404 for a whole batch if one id is not the person's. */
+    /** Adds in batches of [ALBUM_BATCH_SIZE]. The server answers 404 for a whole batch if one id is not the person's. */
     suspend fun addMedia(
         albumId: String,
         mediaIds: List<String>,
     ) {
         val api = api()
-        mediaIds.chunked(ADD_BATCH_SIZE).forEach { batch ->
+        mediaIds.chunked(ALBUM_BATCH_SIZE).forEach { batch ->
             api.addMediaToAlbum(UUID.fromString(albumId), AddMediaToAlbumRequest(batch.map(UUID::fromString))).check()
+        }
+    }
+
+    /** Removes in batches of [ALBUM_BATCH_SIZE]; the items stay in the library. Ids not in the album are ignored. */
+    suspend fun removeManyMedia(
+        albumId: String,
+        mediaIds: List<String>,
+    ) {
+        val api = api()
+        mediaIds.chunked(ALBUM_BATCH_SIZE).forEach { batch ->
+            api.removeManyMediaFromAlbum(UUID.fromString(albumId), RemoveMediaFromAlbumRequest(batch.map(UUID::fromString))).check()
         }
     }
 

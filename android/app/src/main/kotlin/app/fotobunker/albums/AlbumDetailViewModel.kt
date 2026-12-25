@@ -139,7 +139,7 @@ class AlbumDetailViewModel
             val ids = selection.ids.value.toList()
             change(onSuccess = selection::clear) {
                 try {
-                    ids.forEach { repository.removeMedia(albumId, it) }
+                    repository.removeManyMedia(albumId, ids)
                 } finally {
                     // Some may have gone before a failure; show what is really in the album.
                     generation.update { it + 1 }

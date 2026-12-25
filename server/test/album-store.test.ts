@@ -120,6 +120,26 @@ function describeStore(
       expect(await store.delete(userId, albumId)).toBe(false);
     });
 
+    it("removes many items, clears the cover and ignores ids not in the album", async () => {
+      const albumId = await addAlbum();
+      const first = await addMedia();
+      const second = await addMedia();
+      const kept = await addMedia();
+      const outside = await addMedia();
+      await store.addMedia(userId, albumId, [first, second, kept], now);
+      await store.update(userId, albumId, { coverMediaId: first });
+      const ids = [first, second, outside, randomUUID()];
+      expect(await store.removeManyMedia(userId, albumId, ids)).toBe(true);
+      expect(await store.removeManyMedia(userId, albumId, ids)).toBe(true);
+      expect(await store.find(userId, albumId)).toMatchObject({
+        mediaCount: 1,
+        coverMediaId: kept,
+      });
+      expect(await library.find(userId, first)).toBeDefined();
+      expect(await store.removeManyMedia(await addUser(), albumId, [kept])).toBe(false);
+      expect(await store.find(userId, albumId)).toMatchObject({ mediaCount: 1 });
+    });
+
     it("refuses a cover that is not in the album", async () => {
       const albumId = await addAlbum();
       const outside = await addMedia();
