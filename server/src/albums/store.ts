@@ -42,7 +42,6 @@ export interface AlbumStore {
     mediaIds: string[],
     now: Date,
   ) => Promise<"ok" | "no_album" | "no_media">;
-  /** Removes one item, and clears it as the cover. False when the user has no such album. */
   /**
    * Removes many items at once and clears the cover if it is one of them. Ids not in the album are
    * ignored. False when the user has no such album.
