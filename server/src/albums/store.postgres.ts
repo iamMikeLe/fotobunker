@@ -80,18 +80,6 @@ export function createPostgresAlbumStore(db: NodePgDatabase): AlbumStore {
           .onConflictDoNothing();
         return "ok";
       }),
-    removeMedia: (userId, id, mediaId) =>
-      db.transaction(async (tx) => {
-        if (!(await hasAlbum(tx, userId, id))) return false;
-        await tx
-          .delete(albumMedia)
-          .where(and(eq(albumMedia.albumId, id), eq(albumMedia.mediaId, mediaId)));
-        await tx
-          .update(albums)
-          .set({ coverMediaId: null })
-          .where(and(eq(albums.id, id), eq(albums.coverMediaId, mediaId)));
-        return true;
-      }),
     removeManyMedia: (userId, id, mediaIds) =>
       db.transaction(async (tx) => {
         if (!(await hasAlbum(tx, userId, id))) return false;

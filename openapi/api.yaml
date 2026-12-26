@@ -1879,48 +1879,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-  /api/v1/albums/{id}/media/{mediaId}:
-    delete:
-      operationId: removeMediaFromAlbum
-      summary: Remove one item from an album
-      tags:
-        - albums
-      parameters:
-        - schema:
-            type: string
-            format: uuid
-          in: path
-          name: id
-          required: true
-          description: Identifier
-        - schema:
-            type: string
-            format: uuid
-          in: path
-          name: mediaId
-          required: true
-          description: Identifier
-      responses:
-        "204":
-          description: No content
-        "400":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "404":
-          description: The one error shape every route uses
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /api/v1/presets:
     get:
       operationId: listPresets
