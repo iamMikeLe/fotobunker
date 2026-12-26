@@ -5,7 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -90,7 +90,11 @@ class SelectionBarTest {
     fun `scrolls the actions into view and clicks them at a large font scale`() {
         show(count = MAX_SELECTION, isFull = true, fontScale = 2f)
 
-        composeRule.onNodeWithText("Move to trash").performScrollTo().assertIsDisplayed().performClick()
+        composeRule
+            .onNodeWithText("Move to trash")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
         assertEquals("trash", clicked)
         composeRule.onNodeWithText("At most 5000 at a time.").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Clear selection").assertIsDisplayed().performClick()
