@@ -119,14 +119,15 @@ describe("albums", () => {
     expect((await request(alice, "GET", `/albums/${album.id}`)).json<AlbumBody>().mediaCount).toBe(
       1,
     );
-    expect((await request(alice, "DELETE", `${url}/${item.id}`)).statusCode).toBe(204);
-    expect((await request(alice, "DELETE", `${url}/${item.id}`)).statusCode).toBe(204);
+    const remove = { mediaIds: [item.id] };
+    expect((await request(alice, "POST", `${url}/remove`, remove)).statusCode).toBe(204);
+    expect((await request(alice, "POST", `${url}/remove`, remove)).statusCode).toBe(204);
     expect((await request(alice, "GET", `/albums/${album.id}`)).json<AlbumBody>()).toMatchObject({
       mediaCount: 0,
       coverMediaId: null,
     });
     expect(
-      (await request(alice, "DELETE", `/albums/${unknownId}/media/${item.id}`)).statusCode,
+      (await request(alice, "POST", `/albums/${unknownId}/media/remove`, remove)).statusCode,
     ).toBe(404);
   });
 
@@ -187,7 +188,7 @@ describe("albums", () => {
     expect((await request(alice, "PATCH", url, { name: "" })).statusCode).toBe(400);
     expect((await request(alice, "PATCH", url, { name: "x".repeat(101) })).statusCode).toBe(400);
 
-    await request(alice, "DELETE", `${url}/media/${older.id}`);
+    await request(alice, "POST", `${url}/media/remove`, { mediaIds: [older.id] });
     expect((await request(alice, "GET", url)).json<AlbumBody>().coverMediaId).toBe(newer.id);
     await request(alice, "PATCH", url, { coverMediaId: newer.id });
     const cleared = await request(alice, "PATCH", url, { coverMediaId: null });
@@ -235,7 +236,7 @@ describe("albums", () => {
       request(bob, "DELETE", url),
       request(bob, "GET", `${url}/media`),
       request(bob, "POST", `${url}/media`, { mediaIds: [item.id] }),
-      request(bob, "DELETE", `${url}/media/${item.id}`),
+      request(bob, "POST", `${url}/media/remove`, { mediaIds: [item.id] }),
     ];
     for (const response of await Promise.all(attempts)) expect(response.statusCode).toBe(404);
     expect((await request(alice, "GET", url)).json<AlbumBody>().name).toBe("Holiday");

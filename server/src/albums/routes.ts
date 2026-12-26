@@ -10,7 +10,6 @@ import {
   AddAlbumMediaBody,
   Album,
   AlbumList,
-  AlbumMediaParameters,
   CreateAlbumBody,
   RemoveAlbumMediaBody,
   UpdateAlbumBody,
@@ -197,22 +196,5 @@ export const albumRoutes: RoutePlugin = (app, _options, done) => {
     },
   );
 
-  app.delete(
-    "/albums/:id/media/:mediaId",
-    {
-      schema: {
-        tags: ["albums"],
-        operationId: "removeMediaFromAlbum",
-        summary: "Remove one item from an album",
-        params: AlbumMediaParameters,
-        response: { 204: NoContent, 404: ErrorResponse, ...authenticatedErrors },
-      },
-    },
-    async (request, reply) => {
-      const { id, mediaId } = request.params;
-      if (!(await store.removeMedia(signedInUser(request).id, id, mediaId))) throw noSuchAlbum();
-      return reply.code(204).send(null);
-    },
-  );
   done();
 };

@@ -91,13 +91,6 @@ class AlbumsRepository(
         }
     }
 
-    suspend fun removeMedia(
-        albumId: String,
-        mediaId: String,
-    ) {
-        api().removeMediaFromAlbum(UUID.fromString(albumId), UUID.fromString(mediaId)).check()
-    }
-
     private fun toSummary(album: Album) = AlbumSummary(album.id.toString(), album.name, album.coverMediaId?.toString(), album.mediaCount)
 
     private fun <T> Response<T>.requireBody(): T {

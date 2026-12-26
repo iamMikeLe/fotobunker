@@ -77,20 +77,6 @@ export function createSqliteAlbumStore(db: BetterSQLite3Database): AlbumStore {
           return "ok";
         }),
       ),
-    removeMedia: (userId, id, mediaId) =>
-      Promise.resolve(
-        db.transaction((tx) => {
-          if (!hasAlbum(tx, userId, id)) return false;
-          tx.delete(albumMedia)
-            .where(and(eq(albumMedia.albumId, id), eq(albumMedia.mediaId, mediaId)))
-            .run();
-          tx.update(albums)
-            .set({ coverMediaId: null })
-            .where(and(eq(albums.id, id), eq(albums.coverMediaId, mediaId)))
-            .run();
-          return true;
-        }),
-      ),
     removeManyMedia: (userId, id, mediaIds) =>
       Promise.resolve(
         db.transaction((tx) => {

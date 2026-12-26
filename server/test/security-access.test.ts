@@ -95,11 +95,17 @@ describeOnEachDatabase("security: who can reach what", (open) => {
       ["DELETE", `/albums/${albumId}`],
       ["GET", `/albums/${albumId}/media`],
       ["POST", `/albums/${albumId}/media`, { mediaIds: [mediaId] }],
-      ["DELETE", `/albums/${albumId}/media/${mediaId}`],
+      ["POST", `/albums/${albumId}/media/remove`, { mediaIds: [mediaId] }],
     ];
     for (const [method, url, payload] of requests) {
       expect((await send(bob, method, url, payload)).statusCode, `${method} ${url}`).toBe(404);
     }
+    // The batch remove is a real route: its 404 comes from the ownership check, like the others.
+    const removal = await send(bob, "POST", `/albums/${albumId}/media/remove`, {
+      mediaIds: [mediaId],
+    });
+    const read = await send(bob, "GET", `/albums/${albumId}`);
+    expect(removal.json()).toEqual(read.json());
     const bobsAlbum = await send(bob, "POST", "/albums", { name: "Bob's" });
     const bobsAlbumId = bobsAlbum.json<{ id: string }>().id;
     const stolen = await send(bob, "POST", `/albums/${bobsAlbumId}/media`, { mediaIds: [mediaId] });

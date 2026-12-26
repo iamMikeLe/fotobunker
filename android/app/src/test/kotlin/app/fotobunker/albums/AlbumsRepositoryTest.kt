@@ -118,7 +118,7 @@ class AlbumsRepositoryTest {
 
             assertEquals("Autumn", repository.rename(albumId, "Autumn").name)
             assertEquals(coverId, repository.setCover(albumId, coverId).coverMediaId)
-            repository.removeMedia(albumId, coverId)
+            repository.removeManyMedia(albumId, listOf(coverId))
             repository.delete(albumId)
 
             assertEquals(
@@ -130,7 +130,10 @@ class AlbumsRepositoryTest {
                     .readUtf8(),
             )
             assertEquals("""{"coverMediaId":"$coverId"}""", server.takeRequest().body.readUtf8())
-            assertEquals("/api/v1/albums/$albumId/media/$coverId", server.takeRequest().also { assertEquals("DELETE", it.method) }.path)
+            val removal = server.takeRequest()
+            assertEquals("POST", removal.method)
+            assertEquals("/api/v1/albums/$albumId/media/remove", removal.path)
+            assertEquals("""{"mediaIds":["$coverId"]}""", removal.body.readUtf8())
             assertEquals("/api/v1/albums/$albumId", server.takeRequest().also { assertEquals("DELETE", it.method) }.path)
         }
 
